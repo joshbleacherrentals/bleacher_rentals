@@ -90754,3 +90754,27 @@ FROM given
 HAVING count(*) > 0;
 
 RESET ALL;
+
+
+-- The first installment is due the day the event is first booked
+-- (docs/specs/payment-first-installment-on-signing.md). The seed loads PaymentInstallments with the
+-- column's default (false) and with triggers off, so the migration's one-time marking and dating is
+-- repeated here by the same function (rule D6: booked / unsigned_changes events that are not
+-- finished keep their date, finished ones get the first-booked day, draft / quoted / lost are
+-- cleared), then the hashes move to the new formula and the active signatures are re-anchored as
+-- the migration does.
+SET session_replication_role = replica;
+
+SELECT public.backfill_first_installment_on_signing();
+
+SELECT public.recompute_quote_hashes(event_uuid)
+FROM (SELECT DISTINCT event_uuid FROM public."PaymentInstallments") s;
+
+UPDATE public."ContractSignatures" s
+SET signed_contract_hash = e.contract_hash
+FROM public."Events" e
+WHERE e.id = s.event_uuid
+  AND s.status = 'active'
+  AND EXISTS (SELECT 1 FROM public."PaymentInstallments" pi WHERE pi.event_uuid = e.id);
+
+RESET ALL;
