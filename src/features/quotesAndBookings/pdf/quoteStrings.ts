@@ -67,6 +67,13 @@ export const quoteStrings = {
     fr: (n: string) => `Bon de commande nº ${n}`,
   },
   phonePrefix: { en: "P:", fr: "T :" },
+  // The office's HST number (docs/specs/sales-office-hst-number.md D7). Written once per language
+  // like every entry, though the two are the same: HST is the name of the tax in both, and the line
+  // has no space before the colon in either.
+  hstNumberLine: {
+    en: (number: string) => `HST: ${number}`,
+    fr: (number: string) => `HST: ${number}`,
+  },
   contact: { en: "Contact", fr: "Personne-ressource" },
   customerCompany: { en: "Company", fr: "Entreprise" },
 

@@ -303,7 +303,11 @@ export const DATA_DICTIONARY: DataDictionary = {
   SalesOffices: {
     purpose:
       "Selling/billing entity: one QuickBooks file and one currency each (Ontario = CAD, Florida LLC = USD). Not a region.",
-    columns: { quickbook_uuid: "QuickBooks connection (not readable here); decides currency." },
+    columns: {
+      quickbook_uuid: "QuickBooks connection (not readable here); decides currency.",
+      hst_number:
+        "The office's HST registration number (9 digits, 2 letters, 4 digits). Printed as 'HST: ...' in the header of a quote or invoice PDF and of the customer's page, only when the quote is in CAD. Null prints nothing.",
+    },
   },
   ContractSignatures: {
     purpose: "Customer signatures; at most one active per event.",

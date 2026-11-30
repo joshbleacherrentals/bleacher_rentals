@@ -1420,6 +1420,7 @@ const SalesOfficesCols = {
   created_at: column.text,
   created_by_user_uuid: column.text,
   deleted: column.integer,
+  hst_number: column.text,
   name: column.text,
   payment_info: column.text,
   phone: column.text,
