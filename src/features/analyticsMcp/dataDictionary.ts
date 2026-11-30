@@ -100,9 +100,16 @@ export const BUSINESS_RULES: BusinessRule[] = [
   // --- Accounts receivable ---
   {
     topic: "Paid, balance and amount due",
-    rule: "Event total for AR = sum of non-deleted line items (value_cents × coalesce(quantity,1)) + coalesce(tax_amount_cents, round(lines × tax_percent/100)); if the event has no lines, contract_revenue_cents. Received = sum PaymentHistory.amount_cents where deleted_at IS NULL, status = 'succeeded' and currency = the event's currency (negative rows are refunds). Balance = max(total − received, 0). The schedule is PaymentInstallments: each is floor(total × percentage_bps / 10000) due on due_date (amount_cents is a deprecated old column). An event with no schedule is due in full on event_start. Amount due = unpaid installments due on or before today (Toronto).",
+    rule: "Event total for AR = sum of non-deleted line items (value_cents × coalesce(quantity,1)) + coalesce(tax_amount_cents, round(lines × tax_percent/100)); if the event has no lines, contract_revenue_cents. Received = sum PaymentHistory.amount_cents where deleted_at IS NULL, status = 'succeeded' and currency = the event's currency (negative rows are refunds). Balance = max(total − received, 0). The schedule is PaymentInstallments: each is floor(total × percentage_bps / 10000) due on due_date (amount_cents is a deprecated old column). The first installment of a schedule (due_on_signing = true) is due the day the event is first booked: its due_date is empty until the event has been booked, then it is the Toronto day of the event's first signature (any status), or of booked_at if the event was booked by hand and never signed, and nothing moves it afterwards. Events that already existed when this rule started (migration 20261128120000, rule by status and event_end, today = the Toronto day it ran): booked or unsigned_changes events that were not finished (event_end after that day) kept the first installment's original due_date, so it can differ from their signing day; booked or unsigned_changes events that were finished were set to the first-signature day (else the booked_at day); draft, quoted and lost events were left with an empty due_date. An event with no schedule is due in full on event_start. Amount due = unpaid installments due on or before today (Toronto).",
     source:
-      "supabase/migrations/20261030130000_ar_amount_due.sql, supabase/migrations/20261111140000_ar_no_schedule_due_on_start_day.sql, src/features/accountantCollections/utils/collectionsBalances.ts",
+      "supabase/migrations/20261030130000_ar_amount_due.sql, supabase/migrations/20261111140000_ar_no_schedule_due_on_start_day.sql, supabase/migrations/20261128120000_payment_first_installment_on_signing.sql, src/features/accountantCollections/utils/collectionsBalances.ts",
+  },
+
+  {
+    topic: "Days to collect (KPI)",
+    rule: "The KPI tab of the Accountant page shows two averages, 'Days to collect Deposit' and 'Days to collect Final Payment': whole days from a scheduled payment's due date (PaymentInstallments.due_date) to the day that payment was paid in full. Only events with event_status = 'booked' and deleted = false count. Deposit is the first row of the event's schedule (the due_on_signing row, then by due_date) and counts only when the schedule has two or more rows; Final Payment is the last row (latest due_date), and also the only row of a one-row schedule. An event with no PaymentInstallments counts as one row for the whole event total, due on the Toronto day of its first ContractSignatures.signed_at (any status), else of Events.booked_at; with neither it is skipped. A row counts only when it is paid in full: money fills the rows the way the Billing tab does (PaymentHistory with deleted_at IS NULL, status = 'succeeded', the event's currency; refunds are negative rows), so several payments can add up, and a partial payment does not count. The payment day is the America/Toronto day of the paid_at (else created_at) of the payment after which the row became full for the last time. Days = payment day minus due date in calendar days; a payment made before its due date (negative days) is left out, one on the due day is 0 and counts. A date range filters by the payment day, both ends included. Average = sum of days / number of payments, rounded UP to a whole number. A row not paid yet is in neither the average nor the count. Nothing is stored: editing a schedule or a payment changes past numbers at once.",
+    source:
+      "src/features/accountantKpi/utils/collectionDays.ts, src/features/accountantKpi/utils/kpiAverages.ts",
   },
 
   // --- Drivers ---
@@ -322,6 +329,10 @@ export const DATA_DICTIONARY: DataDictionary = {
     purpose: "An event's payment schedule.",
     columns: {
       percentage_bps: "Share of the event total, basis points (10000 = 100%).",
+      due_date:
+        "Day the installment is due. Empty only for the installment due on signing of an event that has never been booked.",
+      due_on_signing:
+        "True for the first installment of a schedule: due the day the event is first booked. Its due_date is written once by the database (first signature, else booked_at) and never moves.",
       amount_cents: "Deprecated; null on new rows. Use percentage_bps.",
       currency: "The event's currency.",
     },
