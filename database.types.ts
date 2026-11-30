@@ -1905,14 +1905,14 @@ isOneToOne: false
                   ]
                 },"PaymentInstallments": {
                   Row: {
-                    "amount_cents": number | null,"created_at": string,"currency": Database["public"]['Enums']["currency"],"due_date": string,"event_uuid": string,"id": string,"percentage_bps": number
+                    "amount_cents": number | null,"created_at": string,"currency": Database["public"]['Enums']["currency"],"due_date": string | null,"due_on_signing": boolean,"event_uuid": string,"id": string,"percentage_bps": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "amount_cents"?: number | null,"created_at"?: string,"currency": Database["public"]['Enums']["currency"],"due_date": string,"event_uuid": string,"id"?: string,"percentage_bps": number
+                    "amount_cents"?: number | null,"created_at"?: string,"currency": Database["public"]['Enums']["currency"],"due_date"?: string | null,"due_on_signing"?: boolean,"event_uuid": string,"id"?: string,"percentage_bps": number
                   }
                   Update: {
-                    "amount_cents"?: number | null,"created_at"?: string,"currency"?: Database["public"]['Enums']["currency"],"due_date"?: string,"event_uuid"?: string,"id"?: string,"percentage_bps"?: number
+                    "amount_cents"?: number | null,"created_at"?: string,"currency"?: Database["public"]['Enums']["currency"],"due_date"?: string | null,"due_on_signing"?: boolean,"event_uuid"?: string,"id"?: string,"percentage_bps"?: number
                   }
                   Relationships: [
                     {
@@ -2919,6 +2919,9 @@ isOneToOne: false
 "ar_sync_event_tasks":
 { Args: { "p_event": string,"p_today": string }; Returns: string
                            },
+"backfill_first_installment_on_signing":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
 "bleacher_change_reason_label":
 { Args: { "code": string }; Returns: string
                            },
@@ -2933,6 +2936,15 @@ isOneToOne: false
                            },
 "drivers_backfill_document":
 { Args: { "p_doc_type": string,"p_driver_id": string,"p_photo_path": string }; Returns: undefined
+                           },
+"event_has_been_booked":
+{ Args: { "p_event": string }; Returns: boolean
+                           },
+"fill_on_signing_installment":
+{ Args: { "p_event": string }; Returns: undefined
+                           },
+"first_booked_day":
+{ Args: { "p_event": string }; Returns: string
                            },
 "format_history_address":
 { Args: { "address_uuid": string }; Returns: string
