@@ -141,6 +141,12 @@ export const BUSINESS_RULES: BusinessRule[] = [
     source: "src/features/autoWorkTrackers/utils/runReview.ts",
   },
   {
+    topic: "Proof of delivery (GPS)",
+    rule: "DeliveryProofs has one row per completed work tracker checked against the hauled bleacher's Linxup GPS. 'Delivered and confirmed' = status 'verified'. Only 'not_found' means the GPS saw the bleacher elsewhere after the driver tapped Complete; 'no_gps' and 'waiting' mean there was no evidence either way, not a failed delivery. Trackers completed more than 7 days before the feature or the cron's last run have no row. Rows with final = false may still change. The app's Proof of Delivery page (Work Trackers → Verify) also calls a work tracker 'overdue' when its date is before today and its status is not completed, cancelled, declined or abandoned; that is derived, not stored.",
+    source:
+      "src/features/deliveryProof/logic/verdict.ts, src/features/deliveryProof/logic/proofList.ts",
+  },
+  {
     topic: "Distances and times",
     rule: "WorkTrackers.distance_meters / drive_minutes = the loaded haul, pickup to dropoff (miles = m / 1609.34). deadhead_in_* = empty drive to the pickup (from home or the previous trip); return_home_* = empty drive home after the day's last trip. Each driven km belongs to one tracker. These come from Google; the deadhead/return columns are only filled by the auto planner.",
     source: "supabase/migrations/20261125120000_auto_work_trackers_model_fields.sql",
@@ -164,9 +170,14 @@ export const BUSINESS_RULES: BusinessRule[] = [
   },
   {
     topic: "Repairs",
-    rule: "MaintenanceEvents = one repair = one vendor invoice. status: inbound → triaged → waiting_repair → in_repair → confirm_repair → completed (completed_at stamped). cost_cents = the invoice total = sum of non-deleted MaintenanceLineItems labor + parts + tax + freight (kept by a trigger), in MaintenanceEvents.currency. zone_uuid = the zone the bleacher was in at event_start. MaintenanceBudgets = one budget per year and currency (no page compares it yet).",
+    rule: "MaintenanceEvents = one repair = one vendor invoice. status: inbound → triaged → waiting_repair → in_repair → confirm_repair → completed (completed_at stamped). cost_cents = the invoice total = sum of non-deleted MaintenanceLineItems labor + parts + tax + freight (kept by a trigger), in MaintenanceEvents.currency. zone_uuid = the zone the bleacher was in at event_start. MaintenanceBudgets = one budget per year and currency; Dashboard & Analytics compares the USD budget (see Repair spend).",
     source:
       "src/features/repairs/utils/repairStatus.ts, supabase/migrations/20261123120000_maintenance_schema.sql",
+  },
+  {
+    topic: "Repair spend (Dashboard & Analytics)",
+    rule: "The Dashboard & Analytics page reports repair money in USD. It counts non-deleted MaintenanceEvents and their non-deleted MaintenanceLineItems; a repair belongs to the year of its event_start. A CAD repair is converted at the CAD→USD rate (Frankfurter) of its event_start day, or the latest earlier day with a rate; a repair with no rate yet is left out. Open repairs = status not completed. 'Budget used' = the year's total spend ÷ the USD MaintenanceBudgets row for that year (CAD budgets are ignored; none set = no comparison).",
+    source: "src/features/dashboardAnalytics/utils/buildAnalytics.ts",
   },
   {
     topic: "Annual inspections",
@@ -267,8 +278,27 @@ export const DATA_DICTIONARY: DataDictionary = {
   Companies: { purpose: "Customer organisations." },
   Venues: { purpose: "Named event locations; picking one copies its address onto the event." },
   Addresses: {
-    purpose: "Postal addresses with coordinates, shared by events, venues, offices, drivers.",
-    columns: { state_province: "Full name or code; decides an event's zone." },
+    purpose:
+      "Postal addresses with coordinates. An event linked to a venue shares the venue's row on purpose; anything else should have its own (a work tracker editing a shared one gets a copy).",
+    columns: {
+      state_province: "Full name or code; decides an event's zone.",
+      latitude:
+        "Null = never geocoded (most rows before 2026-11 had none). Set by the address field, by geocoding website leads on the server, or by the Address Backfill. Exclude nulls from anything distance-based.",
+      country: "ISO-2 code (US, CA) when set.",
+    },
+  },
+  AddressBackfillChanges: {
+    purpose:
+      "Log of the Address Backfill (Dev Tools): one row per address it gave a map position, so a run can be reverted. Not business data.",
+    columns: {
+      run_uuid: "One press of Run; every change of that run shares it.",
+      source: "twin = copied from an identical address; google = Google's confident answer.",
+      before:
+        "JSON { latitude, longitude, place_id, country } before the change (usually all null).",
+      after: "JSON of what the backfill wrote.",
+      reverted_at:
+        "Set when the change was reverted; the address then holds `before` again, unless someone had edited it since.",
+    },
   },
   SalesOffices: {
     purpose:
@@ -452,6 +482,24 @@ export const DATA_DICTIONARY: DataDictionary = {
         "The WorkTrackers row it created (no foreign key: a missing tracker means it was deleted).",
       snapshot:
         "JSON: { tracker: WorkTrackers columns, lineItems: WorkTrackerLineItems rows } as created.",
+    },
+  },
+  DeliveryProofs: {
+    purpose:
+      "GPS proof of delivery: one row per completed work tracker, written by a daily cron from the bleacher's Linxup GPS.",
+    columns: {
+      status:
+        "verified (within 500 m of the drop-off after Complete), not_found (reported after Complete, never within 500 m), waiting (no report yet), no_gps (no tracker, or nothing before the next move / within 3 days), no_location (drop-off has no coordinates).",
+      final: "True once the check is over; false rows are checked again by the next run.",
+      bleacher_uuid: "The bleacher actually hauled (actual_bleacher_uuid, else bleacher_uuid).",
+      distance_meters: "From the drop-off to the closest GPS stop/position in the window.",
+      window_end:
+        "When the bleacher's next move began (end of the window); null if it had not moved.",
+      evidence_place:
+        "Where the GPS saw it: Linxup's geofence name, else the stop's street and city.",
+      evidence_until: "When that GPS stop ended; null if still there when checked.",
+      gps_last_report_at:
+        "The tracker's last report of any kind when checked; an old one means a dead or unplugged tracker.",
     },
   },
   AutoWorkTrackerFeedback: {
