@@ -1,0 +1,113 @@
+"use client";
+
+import { useCallback, useMemo } from "react";
+import { db } from "@/components/providers/SystemProvider";
+import { buildKpiPaymentsQuery } from "@/features/accountantKpi/hooks/useKpiData";
+import { useOfficeCurrencies } from "@/features/quotesAndBookings/hooks/useOfficeCurrencies";
+import type { Currency } from "@/features/quotesAndBookings/types/quoteTypes";
+import type { ReceivablePaymentRow } from "@/features/quotesAndBookings/utils/accountsReceivable";
+import { pickEventCurrency } from "@/features/quotesAndBookings/utils/eventCurrency";
+import { expect, useTypedQuery } from "@/lib/powersync/typedQuery";
+import {
+  bleacherEarnings,
+  type RoiAssignedBleacherRow,
+  type RoiEarning,
+  type RoiEventRow,
+} from "../utils/bleacherEarnings";
+import type { RoiLineRow } from "../utils/eventPrices";
+
+/**
+ * The four local queries behind the revenue of the ROI tab, and the earnings worked out from them.
+ * docs/specs/accountant-roi-02-revenue.md §2.1 and §2.3 (R1, R7).
+ *
+ * Nothing here depends on the date range, so choosing another range never runs `bleacherEarnings`
+ * again: the range only filters the earnings this returns (spec 04). The queries are PowerSync
+ * watchers, so a changed event or a deleted payment changes past days at once (D1).
+ *
+ * The builders are exported for the SQL test. A payment query is not written again: it is the KPI
+ * one, which already reads the nine columns and keeps deleted payments for `allocatePayments` to
+ * decide.
+ */
+
+/** R1: booked events and events with unsigned changes, not deleted. */
+export function buildRoiEventsQuery() {
+  return db
+    .selectFrom("Events")
+    .select(["id", "sales_office_uuid", "tax_percent", "tax_amount_cents"])
+    .where("event_status", "in", ["booked", "unsigned_changes"])
+    .where("deleted", "=", 0);
+}
+
+/** One row per live line, not a sum: the price of a type needs each line. */
+export function buildRoiLinesQuery() {
+  return db
+    .selectFrom("EventLineItems")
+    .select(["event_uuid", "bleacher_type_uuid", "quantity", "value_cents"])
+    .where("deleted", "=", 0);
+}
+
+/**
+ * The bleachers of an event with their type. A deleted bleacher is not in the result (D13 of the
+ * plan). The bleacher id is read from `Bleachers`, which the join makes certain to exist.
+ */
+export function buildRoiAssignedQuery() {
+  return db
+    .selectFrom("BleacherEvents as be")
+    .innerJoin("Bleachers as b", "b.id", "be.bleacher_uuid")
+    .select([
+      "be.event_uuid as event_uuid",
+      "b.id as bleacher_uuid",
+      "b.bleacher_type_uuid as bleacher_type_uuid",
+    ])
+    .where("b.deleted", "=", 0);
+}
+
+export function useRoiRevenueData(): {
+  /** Undefined while anything is loading or has failed. */
+  earnings: RoiEarning[] | undefined;
+  isLoading: boolean;
+  error: Error | undefined;
+} {
+  const { currencyByOfficeId, isLoading: currenciesLoading } = useOfficeCurrencies();
+
+  const eventsCompiled = useMemo(() => buildRoiEventsQuery().compile(), []);
+  const linesCompiled = useMemo(() => buildRoiLinesQuery().compile(), []);
+  const assignedCompiled = useMemo(() => buildRoiAssignedQuery().compile(), []);
+  const paymentsCompiled = useMemo(() => buildKpiPaymentsQuery().compile(), []);
+
+  const events = useTypedQuery(eventsCompiled, expect<RoiEventRow>());
+  const lines = useTypedQuery(linesCompiled, expect<RoiLineRow>());
+  const assigned = useTypedQuery(assignedCompiled, expect<RoiAssignedBleacherRow>());
+  const payments = useTypedQuery(paymentsCompiled, expect<ReceivablePaymentRow>());
+
+  // Until the office currencies have loaded every event reads as USD, which would leave the
+  // payments of a Canadian event out, so that moment counts as loading.
+  const isLoading =
+    currenciesLoading ||
+    events.isLoading ||
+    lines.isLoading ||
+    assigned.isLoading ||
+    payments.isLoading;
+  const error = events.error ?? lines.error ?? assigned.error ?? payments.error;
+
+  const currencyOf = useCallback(
+    (event: RoiEventRow): Currency =>
+      pickEventCurrency(event.sales_office_uuid, currencyByOfficeId),
+    [currencyByOfficeId],
+  );
+
+  const earnings = useMemo(() => {
+    if (isLoading || error) return undefined;
+    return bleacherEarnings(
+      {
+        events: events.data,
+        lines: lines.data,
+        assigned: assigned.data,
+        payments: payments.data,
+      },
+      currencyOf,
+    );
+  }, [isLoading, error, events.data, lines.data, assigned.data, payments.data, currencyOf]);
+
+  return { earnings, isLoading, error };
+}

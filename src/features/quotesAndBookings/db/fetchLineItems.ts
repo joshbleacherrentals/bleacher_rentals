@@ -1,6 +1,11 @@
 import { db } from "@/components/providers/SystemProvider";
 import { typedGetAll, expect } from "@/lib/powersync/typedQuery";
-import { LineItem, LineItemCategory } from "../types/quoteTypes";
+import { inferCategory } from "@/features/accountantRoi/utils/lineCategory";
+import { LineItem } from "../types/quoteTypes";
+
+// `inferCategory` lives in a file that does not import the database, so a pure module can use it.
+// Re-exported so no other import changes.
+export { inferCategory };
 
 type Row = {
   id: string;
@@ -12,15 +17,6 @@ type Row = {
   /** 0/1. Whether the price was typed by hand; null only for a row synced without the column. */
   is_price_overridden: number | null;
 };
-
-export function inferCategory(
-  row: Omit<Row, "description" | "is_price_overridden">,
-): LineItemCategory {
-  if (row.bleacher_type_uuid) return "bleachers";
-  const cents = row.value_cents ?? 0;
-  if (cents < 0) return "discounts";
-  return "custom_service";
-}
 
 export async function fetchLineItemsForEvent(eventUuid: string): Promise<LineItem[]> {
   const compiled = db
