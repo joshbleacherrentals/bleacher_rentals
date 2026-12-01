@@ -336,6 +336,17 @@ const Drivers = new Table(DriversCols, {
   },
 });
 
+const DriverPayRangesCols = {
+  created_at: column.text,
+  driver_uuid: column.text,
+  min_value: column.integer,
+  max_value: column.integer,
+  rate: column.real, // numeric(10,2), dollars
+} satisfies PowerSyncColsFor<"DriverPayRanges">;
+const DriverPayRanges = new Table(DriverPayRangesCols, {
+  indexes: { driver_uuid: ["driver_uuid"] },
+});
+
 // Sync Health (/dev-tools/sync-health). Client-side names for rows of "Drivers"
 // and "Users" that the sync rules send to developers under an alias: a
 // developer with no office role syncs neither table otherwise, and the alias
@@ -1621,6 +1632,7 @@ export const AppSchema = new Schema({
   Events,
   HomeBases,
   Drivers,
+  DriverPayRanges,
   DriverSyncHealth,
   DriverSyncHealthUsers,
   DriverZones,
