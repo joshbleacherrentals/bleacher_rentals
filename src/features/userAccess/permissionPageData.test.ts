@@ -29,7 +29,7 @@ describe("permission matrix", () => {
     const accountant = (label: string) =>
       PERMISSIONS.find((p) => p.label === label)?.roles.accountant;
 
-    it("is only granted Work Trackers, the driver payment rows, Accounts Receivable, Quotes & Bookings, payments, the QuickBooks invoice and its alerts, the internal chat, Companies & Contacts, Vendors, Blocked Emails, Edit Team Members, and Quote Types", () => {
+    it("is only granted Work Trackers, the driver payment rows, Accounts Receivable, Quotes & Bookings, payments, the QuickBooks invoice and its alerts, the internal chat, Companies & Contacts, Vendors, Blocked Emails, Edit Team Members, Quote Types, and the read of repairs", () => {
       const granted = PERMISSIONS.filter((p) => p.roles.accountant.level !== "none").map(
         (p) => p.label,
       );
@@ -55,6 +55,7 @@ describe("permission matrix", () => {
         "Quote Files",
         "Quote Types",
         "Record a Payment",
+        "Repairs & Maintenance", // docs/specs/accountant-roi-01-access.md: read for the ROI tab, no page
         "Send Emails",
         "Vendors",
         "Work Trackers",
@@ -1590,5 +1591,38 @@ describe("Vendors", () => {
     expect(team?.roles.accountant.note).toContain(
       "the same vendors are managed on the Vendors page",
     );
+  });
+});
+
+// docs/specs/accountant-roi-01-access.md §2.3 (D21 of docs/specs/accountant-roi-plan.md): the
+// database lets an accountant read every repair and its services, because the ROI tab of the
+// Accountant page works out the cost of each bleacher from them. There is still no Repairs page and
+// no write. The text is pinned exactly, since the accountants read it on /permissions.
+describe("Repairs & Maintenance for an accountant (accountant ROI spec 01)", () => {
+  const row = PERMISSIONS.find((p) => p.label === "Repairs & Maintenance");
+
+  it("is custom, not none", () => {
+    expect(row?.roles.accountant.level).toBe("custom");
+  });
+
+  it("says what the role reads and what it does not, in exactly these words", () => {
+    expect(row?.roles.accountant.note).toBe(
+      "Has no Repairs page and cannot add, edit, delete or restore a repair, its services or its files. The database lets this role read every repair and its services, and the ROI tab of the Accountant page uses them to work out the cost of each bleacher.",
+    );
+  });
+
+  it("does not move any other role of the row", () => {
+    const levels = Object.fromEntries(
+      (Object.keys(ROLE_LABELS) as WebRole[]).map((role) => [role, row?.roles[role].level]),
+    );
+    expect(levels).toEqual({
+      admin: "full",
+      account_manager: "read",
+      developer: "none",
+      viewer: "read",
+      driver: "none",
+      maintainer: "full",
+      accountant: "custom",
+    });
   });
 });

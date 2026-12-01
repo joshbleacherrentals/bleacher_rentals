@@ -727,7 +727,10 @@ export const PERMISSIONS: PermissionEntry[] = [
       maintainer: full(
         'Can create, edit, delete, and restore any repair, including its services, bleachers and files, regardless of who created it. Uses the Repairs page to look repairs up, add them, edit their details, status and services (which also set the repair\'s bleachers, zone and damage report links), delete and restore them, and add and delete their files. Also adds a repair from the Dashboard, with "+ Create" and with the maintenance icon of a cell.',
       ),
-      accountant: none(ACCOUNTANT_NO_ACCESS_NOTE),
+      // docs/specs/accountant-roi-01-access.md §2.3 (D21): read for the ROI tab, no page, no write.
+      accountant: custom(
+        "Has no Repairs page and cannot add, edit, delete or restore a repair, its services or its files. The database lets this role read every repair and its services, and the ROI tab of the Accountant page uses them to work out the cost of each bleacher.",
+      ),
     },
   },
   // docs/specs/repairs-04-table.md §5: what the Repairs page shows. Editing comes with later specs.
