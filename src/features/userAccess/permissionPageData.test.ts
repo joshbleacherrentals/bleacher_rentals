@@ -36,6 +36,7 @@ describe("permission matrix", () => {
       expect(granted.sort()).toEqual([
         "Accounts Receivable",
         "Ask Claude About Our Data", // docs/specs/analytics-mcp.md D2: open to every active account
+        "Bleacher ROI", // docs/specs/accountant-roi-05-tab.md: the ROI tab of the Accountant page
         "Blocked Customer Emails",
         "Collection KPIs", // docs/specs/accountant-kpi.md: the KPI tab of the Accountant page
         "Collections",
@@ -575,6 +576,86 @@ describe("permission matrix", () => {
             "Everything else on the web dashboard is hidden from this role.",
           ),
         ).toBe(true);
+      });
+    });
+
+    // docs/specs/accountant-roi-05-tab.md §6: the ROI tab of the Accountant page.
+    describe("Bleacher ROI", () => {
+      const row = PERMISSIONS.find((p) => p.label === "Bleacher ROI");
+
+      it("sits in Day to Day Operations, right after Collection KPIs", () => {
+        const index = PERMISSIONS.findIndex((p) => p.label === "Bleacher ROI");
+        expect(PERMISSIONS[index - 1]?.label).toBe("Collection KPIs");
+        expect(row?.category).toBe("Day to Day Operations");
+        expect(PERMISSIONS.filter((p) => p.label === "Bleacher ROI")).toHaveLength(1);
+      });
+
+      it("is read for an admin and an accountant, and none for the other five roles", () => {
+        const levels = Object.fromEntries(
+          Object.entries(row?.roles ?? {}).map(([role, access]) => [role, access.level]),
+        );
+        expect(levels).toEqual({
+          admin: "read",
+          accountant: "read",
+          account_manager: "none",
+          viewer: "none",
+          developer: "none",
+          driver: "none",
+          maintainer: "none",
+        });
+      });
+
+      it("answers for all seven roles, with a note for each", () => {
+        expect(Object.keys(row?.roles ?? {}).sort()).toEqual(Object.keys(ROLE_LABELS).sort());
+        for (const [role, access] of Object.entries(row?.roles ?? {})) {
+          expect(access.note, role).toBeTruthy();
+        }
+      });
+
+      it("describes the table, the range, the money and the costs, that it is in US dollars and that it is read-only", () => {
+        expect(row?.description).toBe(
+          "The ROI tab of the Accountant page. A table of every bleacher with its revenue, costs, profit, ROI and margin for a date range the user chooses (a preset such as This month, or any From and To dates), all in US dollars. Revenue is the money received in the range from booked events, shared over their bleachers; costs are the bleacher's completed work trackers, its repairs and GPS. The table sorts by any column, both ways. The numbers follow the payments, work trackers and repairs as they are now. Read-only.",
+        );
+      });
+
+      it("tells an admin and an accountant what they can read, and what Export to CSV does here", () => {
+        const note =
+          "Can open the ROI tab of the Accountant page and read the revenue, costs, profit, ROI and margin of every bleacher for a date range. Nothing on the tab changes data. Export to CSV in the page header downloads the table.";
+        expect(row?.roles.admin.note).toBe(note);
+        expect(row?.roles.accountant.note).toBe(note);
+      });
+
+      it("tells an account manager and a viewer that the Accountant page is not theirs", () => {
+        const note = "The Accountant page is for accountants and administrators.";
+        expect(row?.roles.account_manager.note).toBe(note);
+        expect(row?.roles.viewer.note).toBe(note);
+      });
+
+      it("keeps the notes of the developer, driver and maintainer in the wording of the neighbouring rows", () => {
+        const kpi = PERMISSIONS.find((p) => p.label === "Collection KPIs");
+        expect(row?.roles.developer.note).toBe(kpi?.roles.developer.note);
+        expect(row?.roles.driver.note).toBe(kpi?.roles.driver.note);
+        expect(row?.roles.maintainer.note).toBe(kpi?.roles.maintainer.note);
+      });
+
+      it("is named in the accountant's role description, after the KPI tab and before the line about what is hidden", () => {
+        const roi =
+          "Also has the ROI tab of the Accountant page, where they see the revenue, costs, profit, ROI and margin of every bleacher for a date range.";
+        expect(ROLE_DESCRIPTIONS.accountant).toContain(roi);
+        expect(ROLE_DESCRIPTIONS.accountant.indexOf(roi)).toBeGreaterThan(
+          ROLE_DESCRIPTIONS.accountant.indexOf("Also has the KPI tab of the Accountant page"),
+        );
+        expect(
+          ROLE_DESCRIPTIONS.accountant.endsWith(
+            "Everything else on the web dashboard is hidden from this role.",
+          ),
+        ).toBe(true);
+      });
+
+      it("does not touch the administrator's description: full access", () => {
+        expect(ROLE_DESCRIPTIONS.admin).toBe(
+          "Full access to all features, settings, and team management.",
+        );
       });
     });
 
