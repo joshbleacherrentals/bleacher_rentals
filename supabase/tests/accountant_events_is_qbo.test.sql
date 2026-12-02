@@ -1,5 +1,7 @@
 -- ============================================================================
 -- Tests for the Accountant changing exactly one column of Events: is_qbo
+-- (Since 20261202130000 the status columns too: see accountant_changes_event_status.test.sql. What
+-- this file asserts about every OTHER column still holds.)
 -- Migration: 20261004140000_accountant_events_is_qbo.sql
 -- Spec:      docs/specs/accountant-quotes-05-is-qbo-column.md (§3, §7.1)
 -- ============================================================================
@@ -132,11 +134,14 @@ SELECT throws_ok(
 SELECT is((SELECT event_name FROM public."Events" WHERE id = :'event'), 'Flag probe event',
   '...and event_name is unchanged');
 
+-- event_status itself is no longer refused since 20261202130000_accountant_changes_event_status.sql
+-- (supabase/tests/accountant_changes_event_status.test.sql asserts that rule); another column of
+-- the same kind stands in here.
 SELECT throws_ok(
-  format('UPDATE public."Events" SET event_status = ''booked'' WHERE id = %L', :'event'),
-  '42501', NULL, 'an accountant cannot change event_status');
-SELECT is((SELECT event_status::text FROM public."Events" WHERE id = :'event'), 'quoted',
-  '...and event_status is unchanged');
+  format('UPDATE public."Events" SET must_be_clean = true WHERE id = %L', :'event'),
+  '42501', NULL, 'an accountant cannot change must_be_clean');
+SELECT is((SELECT must_be_clean FROM public."Events" WHERE id = :'event'), false,
+  '...and must_be_clean is unchanged');
 
 SELECT throws_ok(
   format('UPDATE public."Events" SET deleted = true WHERE id = %L', :'event'),

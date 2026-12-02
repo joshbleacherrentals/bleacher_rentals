@@ -29,7 +29,7 @@ describe("permission matrix", () => {
     const accountant = (label: string) =>
       PERMISSIONS.find((p) => p.label === label)?.roles.accountant;
 
-    it("is only granted Work Trackers, the driver payment rows, Accounts Receivable, Quotes & Bookings, payments, the QuickBooks invoice and its alerts, the internal chat, Companies & Contacts, Vendors, Blocked Emails, Edit Team Members, Quote Types, and the read of repairs", () => {
+    it("is only granted Work Trackers, the driver payment rows, Accounts Receivable, Quotes & Bookings, payments, the QuickBooks invoice and its alerts, the internal chat, Companies & Contacts, Vendors, Blocked Emails, Edit Team Members, Quote Types, the status of a quote, and the read of repairs", () => {
       const granted = PERMISSIONS.filter((p) => p.roles.accountant.level !== "none").map(
         (p) => p.label,
       );
@@ -55,6 +55,7 @@ describe("permission matrix", () => {
         "QuickBooks Invoice Alerts",
         "QuickBooks Invoice Flag",
         "Quote Files",
+        "Quote Status", // the status button on the quote card: admin, AM on their own quotes, accountant
         "Quote Types",
         "Record a Payment",
         "Repairs & Maintenance", // docs/specs/accountant-roi-01-access.md: read for the ROI tab, no page
@@ -78,12 +79,12 @@ describe("permission matrix", () => {
       // docs/specs/accountant-quotes-05-is-qbo-column.md: the QuickBooks flag is what an accountant
       // changes on a quote or booking itself, and the database refuses every other change; since
       // docs/specs/accountant-quotes-10-accountant-writes-payments.md the payments are the other thing.
-      it("ticks the QuickBooks Invoice Flag — apart from payments, the only thing it can change on a quote", () => {
+      it("ticks the QuickBooks Invoice Flag — apart from the status and payments, the only thing it can change on a quote", () => {
         const flag = accountant("QuickBooks Invoice Flag");
         expect(flag?.level).toBe("full");
         expect(flag?.note).toMatch(/any quote or booking, deleted ones included/i);
         expect(flag?.note).toMatch(
-          /apart from payments and the payment schedule \(see those rows\)/i,
+          /apart from the status, payments and the payment schedule \(see those rows\)/i,
         );
         expect(flag?.note).toMatch(/only thing an accountant can change/i);
         expect(flag?.note).toMatch(/database refuses every other change/i);
@@ -162,6 +163,41 @@ describe("permission matrix", () => {
       });
       expect(row?.roles.account_manager.note).toMatch(/only .* they created/i);
       expect(row?.description).toMatch(/12:00/);
+    });
+
+    // The status button on the Contract tab (QuoteStatusButton): Edit and Delete's rule for an
+    // account manager, any quote for an admin and for an accountant (the database lets an accountant
+    // change the status columns of any event).
+    it("has a Quote Status row: full for an admin and an accountant, custom for an account manager, none for everyone else", () => {
+      const row = PERMISSIONS.find((p) => p.label === "Quote Status");
+      expect(row?.category).toBe("Day to Day Operations");
+      expect(Object.keys(row?.roles ?? {}).sort()).toEqual([...roles].sort());
+      const levels = Object.fromEntries(
+        Object.entries(row?.roles ?? {}).map(([role, access]) => [role, access.level]),
+      );
+      expect(levels).toEqual({
+        admin: "full",
+        account_manager: "custom",
+        accountant: "full",
+        viewer: "none",
+        developer: "none",
+        driver: "none",
+        maintainer: "none",
+      });
+      expect(row?.roles.account_manager.note).toMatch(/only .* they created/i);
+      expect(row?.roles.accountant.note).toMatch(/any quote or booking/i);
+      expect(row?.roles.accountant.note).toMatch(/not of a deleted one/i);
+      expect(row?.description).toMatch(/Lost asks for the reason|reason/i);
+    });
+
+    it("says in the Events row and the role description that an accountant changes the status", () => {
+      expect(accountant("Events")?.note).toMatch(/its status/i);
+      expect(ROLE_DESCRIPTIONS.accountant).toMatch(/change its status/i);
+    });
+
+    it("keeps the Booked Date row at none for an accountant, and says the date follows the status", () => {
+      expect(accountant("Booked Date")?.level).toBe("none");
+      expect(accountant("Booked Date")?.note).toMatch(/follows the status/i);
     });
 
     // docs/specs/qbo-invoice-09-banner.md §5: the red notice on a quote whose QuickBooks invoice needs
@@ -957,7 +993,7 @@ describe("permission matrix", () => {
       expect(ROLE_DESCRIPTIONS.accountant).toMatch(/QuickBooks Invoice Flag/);
       expect(ROLE_DESCRIPTIONS.accountant).toMatch(/can record, edit and delete manual payments/i);
       expect(eventsRow?.roles.accountant.note).toMatch(
-        /What they can change is the QuickBooks Invoice Flag, the payments, the payment schedule/,
+        /What they can change is its status, the QuickBooks Invoice Flag, the payments, the payment schedule/,
       );
     });
 

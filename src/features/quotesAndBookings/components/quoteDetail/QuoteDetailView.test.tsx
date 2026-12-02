@@ -346,6 +346,51 @@ describe("QuoteDetailView", () => {
     });
   });
 
+  // The status button on the Contract tab: clickable by `changeStatus` — which an accountant has
+  // without `manageQuote` — and never on a deleted quote. Without it, only the status badge.
+  describe("the status button", () => {
+    const CLICKABLE = 'aria-haspopup="menu"';
+
+    it("is clickable for whoever may change the status", () => {
+      mocks.can = { changeStatus: true };
+      mocks.state = { quote: quote({ eventStatus: "quoted" }), isLoading: false, error: null };
+      const html = render();
+
+      expect(html).toContain(CLICKABLE);
+      expect(html).toContain("Quote Sent");
+    });
+
+    it("is clickable for a user who may change the status but not manage the quote (the accountant)", () => {
+      mocks.can = { manageQuote: false, changeStatus: true };
+      mocks.state = { quote: quote({ eventStatus: "quoted" }), isLoading: false, error: null };
+
+      expect(render()).toContain(CLICKABLE);
+    });
+
+    it("is only a badge for a user who may not change the status, even one who manages the quote", () => {
+      mocks.can = { manageQuote: true, changeStatus: false };
+      mocks.state = { quote: quote({ eventStatus: "quoted" }), isLoading: false, error: null };
+      const html = render();
+
+      expect(html).not.toContain(CLICKABLE);
+      expect(html).toContain("Quote Sent");
+
+      mocks.can = {};
+      expect(render()).not.toContain(CLICKABLE);
+    });
+
+    it("is only a badge on a deleted quote, whatever the capabilities say", () => {
+      mocks.can = { manageQuote: true, changeStatus: true };
+      mocks.state = {
+        quote: quote({ eventStatus: "quoted", deleted: true }),
+        isLoading: false,
+        error: null,
+      };
+
+      expect(render()).not.toContain(CLICKABLE);
+    });
+  });
+
   it("does not read the quote once itself: that is the hook's job now", () => {
     // A server render never runs effects, so a render cannot show a one-time read. The source can.
     const source = readFileSync(join(__dirname, "QuoteDetailView.tsx"), "utf8");
