@@ -30,7 +30,7 @@ const cost = (
   day: string,
   cents: number,
   currency: "USD" | "CAD" = "USD",
-): RoiCost => ({ bleacherId, day, currency, cents });
+): RoiCost => ({ bleacherId, day, currency, cents, kind: "tracker", sourceId: "T" });
 
 function numbersOf(
   input: Partial<Parameters<typeof roiNumbers>[0]> & { bleachers: readonly RoiBleacher[] },

@@ -33,6 +33,23 @@ export function toUsdCents(amount: RoiAmountInput, rates: Pick<RoiRates, "rateFo
   return { usdCents: amount.cents / FALLBACK_CAD_PER_USD, usedFallback: true };
 }
 
+/**
+ * The rate a row of the modal shows: USD per CAD on its day (R17). A USD row has none. A CAD row
+ * has the converter's rate of its day, or 1 / 1.37 and `usedFallback` when there is none. The row's
+ * amount in USD is `toUsdCents`, not this rate times the amount: the two can differ by float dust.
+ */
+export function usdRate(
+  day: string,
+  currency: Currency,
+  rates: Pick<RoiRates, "rateFor">,
+): { rate: number | null; usedFallback: boolean } {
+  if (currency === "USD") return { rate: null, usedFallback: false };
+
+  const rate = rates.rateFor(day);
+  if (rate !== null) return { rate, usedFallback: false };
+  return { rate: 1 / FALLBACK_CAD_PER_USD, usedFallback: true };
+}
+
 /** The oldest day among the CAD amounts of both lists, whatever the range; null with none. */
 export function oldestCadDay(...lists: readonly (readonly RoiAmountInput[])[]): string | null {
   let oldest: string | null = null;

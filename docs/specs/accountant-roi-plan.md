@@ -1,10 +1,12 @@
 # Accountant ROI tab: plan
 
-Status: **APPROVED 2026-12-01.** All 31 decisions (D1 to D31) are the user's answers; 0 are open.
+Status: **APPROVED 2026-12-01.** All 45 decisions (D1 to D45) are the user's answers; 0 are open.
 D22 to D25 were answered after approval, when the questions reserved for the spec stage were
 asked. Specs 01 to 05 were approved, implemented (01 to 04 on 2026-12-01, 05 on 2026-12-02) and
 committed (§2). Spec 06 (events with no line items, D26 to D31) was added on 2026-12-02, approved
-and implemented the same day. Page: the ROI tab of `/accountant`. Branch: `q4-sprint-4-finance`.
+and implemented the same day. Spec 07 (how Revenue and Costs were worked out, a modal on each
+number, D32 to D45) was written, approved and implemented on 2026-12-02. Page: the ROI tab of
+`/accountant`. Branch: `q4-sprint-4-finance`.
 Builds on: [accountant-kpi](accountant-kpi.md) (a tab with a range of its own),
 [accountant-audit-05](accountant-audit-05-drivers-table.md) (the range controls),
 [dashboard-analytics-03-converter](dashboard-analytics-03-converter.md) (CAD to USD) and
@@ -205,6 +207,29 @@ and a contract amount (3,211,329) but no line item and no payment, so by D1 they
   the series. Nothing is read from the address.
 - **D31, only the hint changes.** One more sentence in the Revenue hint; no mark and no note.
 
+Asked on 2026-12-02 for spec 07 (the request: see how the numbers of a period were made; a click
+on the Revenue of a bleacher opens a list of events and what they earned, a click on the Costs
+opens a list of all trackers, repairs and the rest). The modals list items; the table has no
+totals row and no row link, and the modals do not change that. Details are in
+[spec 07](accountant-roi-07-breakdown.md):
+
+- **D32, where the click is.** The Revenue number and the Costs number of each row are buttons;
+  a click opens a modal for that bleacher, that number and the range of the tab.
+- **D33, a Revenue row is a payment.** The event, the day, the payment and what the bleacher
+  earned; no price and no share.
+- **D34, Costs is one list.** A Type column (Work tracker, Repair, GPS) and one total.
+- **D35, rows that gave $0 are shown,** unmarked.
+- **D36, CAD and USD in separate columns,** with the rate of the day.
+- **D37, payments the numbers do not count are not shown.**
+- **D38, a short description:** the driver; the repair and its vendor; the days of GPS.
+- **D39, dollars and cents** in the modals; the table keeps whole dollars.
+- **D40, newest first,** GPS last, no sort on the headings.
+- **D41, no links** from a row.
+- **D42, an empty cell is still a button;** the modal says there is nothing in the period.
+- **D43, a tracker with no driver is not shown,** as the calculation skips it.
+- **D44, a repair is one row** for the bleacher.
+- **D45, GPS is a row only when it has days.**
+
 Settled by the request, so not asked: the tab's name and place (last, after KPI); that it lists
 bleachers with their number, ROI and margin for a range chosen like on KPI and Audit; sorting by
 number, ROI and margin in both directions; which events and payments make revenue; which work
@@ -367,6 +392,12 @@ changes 3 files of 02 and 05 and adds none.
   of its contract amount without tax. It changes `bleacherEarnings.ts` and `useRoiRevenueData.ts`
   of 02 and the Revenue hint of 05, and updates the data dictionary rule. 3 counted files, all
   changed. Needs 02 and 05 (already in the code).
+- **07, how the numbers were worked out** (`accountant-roi-07-breakdown.md`). D32 to D45, R14 to
+  R21. The Revenue and the Costs of a row open a modal listing the payments, or the work trackers,
+  repairs and GPS days, that the number is made of for the range, in dollars and cents, with the
+  CAD amount and the rate. It adds ids to the revenue and cost rows, reads the names of events,
+  drivers, repairs and vendors, and changes the permissions matrix text. 14 counted files (3 new,
+  11 changed), one logic. Written 2026-12-02, awaits "Approved". Needs 02 to 06 (in the code).
 
 ## 3. Order and rules to keep
 

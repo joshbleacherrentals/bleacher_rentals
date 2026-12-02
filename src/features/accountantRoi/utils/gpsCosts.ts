@@ -32,17 +32,30 @@ function laterDay(a: string | null, b: string | null): string | null {
   return a > b ? a : b;
 }
 
-/** How many days of GPS the bleacher has in the range; 0 for a bleacher with no device. */
-export function gpsDays(bleacher: RoiBleacher, range: RoiRange, today: string): number {
-  if (!bleacher.linxup_device_id?.trim()) return 0;
+/** The first and the last day of GPS in the range, and how many days that is (both ends included). */
+export type RoiGpsPeriod = { start: string; end: string; days: number };
+
+/** The days of GPS the bleacher has in the range; null for a bleacher with no device or no days. */
+export function gpsPeriod(
+  bleacher: RoiBleacher,
+  range: RoiRange,
+  today: string,
+): RoiGpsPeriod | null {
+  if (!bleacher.linxup_device_id?.trim()) return null;
 
   // The start is the later of the range start and the creation day. A bleacher with no readable
   // creation day takes the range start as it is; with an All time range there is no start at all.
   const start = laterDay(range.from, torontoDay(bleacher.created_at));
-  if (start === null) return 0;
+  if (start === null) return null;
 
   const end = range.to !== null && range.to < today ? range.to : today;
-  return Math.max(0, daysBetween(start, end) + 1);
+  const days = Math.max(0, daysBetween(start, end) + 1);
+  return days > 0 ? { start, end, days } : null;
+}
+
+/** How many days of GPS the bleacher has in the range; 0 for a bleacher with no device. */
+export function gpsDays(bleacher: RoiBleacher, range: RoiRange, today: string): number {
+  return gpsPeriod(bleacher, range, today)?.days ?? 0;
 }
 
 /** GPS cost in USD cents: 12,000 / 365 for each day. Exact, never rounded. */

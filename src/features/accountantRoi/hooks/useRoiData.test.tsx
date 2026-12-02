@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { RoiEarning } from "../utils/bleacherEarnings";
+import { toEarnings, type RoiEarningRow } from "../utils/bleacherEarnings";
 import type { RoiBleacher, RoiRange } from "../utils/gpsCosts";
 import type { RoiCost } from "../utils/trackerCosts";
 
@@ -11,13 +11,15 @@ import type { RoiCost } from "../utils/trackerCosts";
 // data hooks again" is checked: they take no range, and the converter gets the same pair.
 
 type RevenueResult = {
-  earnings: RoiEarning[] | undefined;
+  earnings: ReturnType<typeof toEarnings> | undefined;
+  earningRows: RoiEarningRow[] | undefined;
   isLoading: boolean;
   error: Error | undefined;
 };
 type CostResult = {
   costs: RoiCost[] | undefined;
   bleachers: RoiBleacher[] | undefined;
+  labels: Map<string, string> | undefined;
   isLoading: boolean;
   error: Error | undefined;
 };
@@ -67,9 +69,24 @@ const bleacher = (id: string, number: number, created: string | null = null): Ro
   created_at: created,
 });
 
+const EARNING_ROWS: RoiEarningRow[] = [
+  {
+    bleacherId: "B1",
+    eventId: "E1",
+    eventName: "Spring Fair",
+    paymentId: "p1",
+    day: "2026-11-03",
+    currency: "CAD",
+    paymentCents: 100_000,
+    cents: 100_000,
+  },
+];
+const LABELS = new Map([["T1", "Ada Lovelace"]]);
+
 function setRevenue(patch: Partial<RevenueResult> = {}) {
   fakes.revenue = {
-    earnings: [{ bleacherId: "B1", day: "2026-11-03", currency: "CAD", cents: 100_000 }],
+    earnings: toEarnings(EARNING_ROWS),
+    earningRows: EARNING_ROWS,
     isLoading: false,
     error: undefined,
     ...patch,
@@ -77,8 +94,18 @@ function setRevenue(patch: Partial<RevenueResult> = {}) {
 }
 function setCost(patch: Partial<CostResult> = {}) {
   fakes.cost = {
-    costs: [{ bleacherId: "B1", day: "2026-11-05", currency: "USD", cents: 30_000 }],
+    costs: [
+      {
+        bleacherId: "B1",
+        day: "2026-11-05",
+        currency: "USD",
+        cents: 30_000,
+        kind: "tracker",
+        sourceId: "T1",
+      },
+    ],
     bleachers: [bleacher("B1", 1)],
+    labels: LABELS,
     isLoading: false,
     error: undefined,
     ...patch,
@@ -154,14 +181,14 @@ describe("useRoiData: loading", () => {
   });
 
   it("is loading while the revenue data loads", () => {
-    setRevenue({ earnings: undefined, isLoading: true });
+    setRevenue({ earnings: undefined, earningRows: undefined, isLoading: true });
     render(NOV);
     expect(seen!.isLoading).toBe(true);
     expect(seen!.numbers).toBeUndefined();
   });
 
   it("is loading while the cost data loads", () => {
-    setCost({ costs: undefined, bleachers: undefined, isLoading: true });
+    setCost({ costs: undefined, bleachers: undefined, labels: undefined, isLoading: true });
     render(NOV);
     expect(seen!.isLoading).toBe(true);
     expect(seen!.numbers).toBeUndefined();
@@ -205,8 +232,22 @@ describe("useRoiData: the rate service", () => {
     });
     setCost({
       costs: [
-        { bleacherId: "B1", day: "2026-03-07", currency: "CAD", cents: 100 },
-        { bleacherId: "B1", day: "2026-01-02", currency: "USD", cents: 100 },
+        {
+          bleacherId: "B1",
+          day: "2026-03-07",
+          currency: "CAD",
+          cents: 100,
+          kind: "tracker",
+          sourceId: "T1",
+        },
+        {
+          bleacherId: "B1",
+          day: "2026-01-02",
+          currency: "USD",
+          cents: 100,
+          kind: "tracker",
+          sourceId: "T2",
+        },
       ],
     });
     render(NOV);
@@ -229,8 +270,8 @@ describe("useRoiData: the rate service", () => {
   });
 
   it("asks nothing while the data is still loading", () => {
-    setRevenue({ earnings: undefined, isLoading: true });
-    setCost({ costs: undefined, bleachers: undefined, isLoading: true });
+    setRevenue({ earnings: undefined, earningRows: undefined, isLoading: true });
+    setCost({ costs: undefined, bleachers: undefined, labels: undefined, isLoading: true });
     render(NOV);
     expect(fakes.converterCalls.at(-1)).toEqual({ oldestCadDay: null, today: "2026-12-01" });
   });
@@ -280,7 +321,7 @@ describe("useRoiData: today", () => {
 describe("useRoiData: errors", () => {
   it("gives the error of the revenue data and no numbers", () => {
     const failure = new Error("revenue read failed");
-    setRevenue({ earnings: undefined, error: failure });
+    setRevenue({ earnings: undefined, earningRows: undefined, error: failure });
     render(NOV);
     expect(seen!.error).toBe(failure);
     expect(seen!.numbers).toBeUndefined();
@@ -289,7 +330,7 @@ describe("useRoiData: errors", () => {
 
   it("gives the error of the cost data and no numbers", () => {
     const failure = new Error("cost read failed");
-    setCost({ costs: undefined, bleachers: undefined, error: failure });
+    setCost({ costs: undefined, bleachers: undefined, labels: undefined, error: failure });
     render(NOV);
     expect(seen!.error).toBe(failure);
     expect(seen!.numbers).toBeUndefined();
@@ -299,8 +340,8 @@ describe("useRoiData: errors", () => {
   it("gives the first error of the two when both fail: the revenue's", () => {
     const first = new Error("revenue read failed");
     const second = new Error("cost read failed");
-    setRevenue({ earnings: undefined, error: first });
-    setCost({ costs: undefined, bleachers: undefined, error: second });
+    setRevenue({ earnings: undefined, earningRows: undefined, error: first });
+    setCost({ costs: undefined, bleachers: undefined, labels: undefined, error: second });
     render(NOV);
     expect(seen!.error).toBe(first);
     expect(seen!.numbers).toBeUndefined();
@@ -310,5 +351,94 @@ describe("useRoiData: errors", () => {
     render(NOV);
     expect(seen!.error).toBeUndefined();
     expect(seen!.numbers).toBeDefined();
+  });
+});
+
+// docs/specs/accountant-roi-07-breakdown.md §2.1 and §5: what the modal is given. It is the same
+// data the numbers are made of, so the two cannot disagree.
+describe("useRoiData: the breakdown (spec 07)", () => {
+  it("is there exactly when the numbers are", () => {
+    render(NOV);
+    expect(seen!.numbers).toBeDefined();
+    expect(seen!.breakdown).toBeDefined();
+  });
+
+  it.each([
+    [
+      "the revenue data loads",
+      () => setRevenue({ earnings: undefined, earningRows: undefined, isLoading: true }),
+    ],
+    [
+      "the cost data loads",
+      () => setCost({ costs: undefined, bleachers: undefined, labels: undefined, isLoading: true }),
+    ],
+    [
+      "the converter has no rate and a request is open",
+      () => setConverter({ status: "loading", rateFor: () => null }),
+    ],
+    [
+      "the revenue data failed",
+      () => setRevenue({ earnings: undefined, earningRows: undefined, error: new Error("x") }),
+    ],
+    [
+      "the cost data failed",
+      () =>
+        setCost({
+          costs: undefined,
+          bleachers: undefined,
+          labels: undefined,
+          error: new Error("x"),
+        }),
+    ],
+  ])("is not there when %s, and the numbers are not either", (_name, arrange) => {
+    arrange();
+    render(NOV);
+    expect(seen!.numbers).toBeUndefined();
+    expect(seen!.breakdown).toBeUndefined();
+  });
+
+  it("holds the rows, the costs, the live bleachers and the labels the data hooks gave, as they are", () => {
+    render(NOV);
+    const costs = (fakes.cost as CostResult).costs;
+    expect(seen!.breakdown!.earningRows).toBe(EARNING_ROWS);
+    expect(seen!.breakdown!.costs).toBe(costs);
+    expect(seen!.breakdown!.bleachers).toBe((fakes.cost as CostResult).bleachers);
+    expect(seen!.breakdown!.labels).toBe(LABELS);
+  });
+
+  it("holds the range of the tab and the Toronto day of today", () => {
+    render(NOV);
+    expect(seen!.breakdown!.range).toEqual(NOV);
+    expect(seen!.breakdown!.today).toBe("2026-12-01");
+    render(ALL_TIME);
+    expect(seen!.breakdown!.range).toEqual(ALL_TIME);
+  });
+
+  it("holds the same rateFor as the numbers were worked out with", () => {
+    const rateFor = (day: string) => (day === "2026-11-03" ? 0.5 : null);
+    setConverter({ status: "ready", rateFor });
+    render(NOV);
+    expect(seen!.breakdown!.rates.rateFor).toBe(rateFor);
+    // C$1,000.00 at 0.50: the number of the table and the rate in the breakdown are the same one.
+    expect(seen!.numbers!.rows[0].revenueCents).toBeCloseTo(50_000, 6);
+  });
+
+  it("is the same data, so a new range changes only the range", () => {
+    render(NOV);
+    const first = seen!.breakdown!;
+    render(DEC);
+    const second = seen!.breakdown!;
+    expect(second.earningRows).toBe(first.earningRows);
+    expect(second.costs).toBe(first.costs);
+    expect(second.labels).toBe(first.labels);
+    expect(second.range).toEqual(DEC);
+    expect(first.range).toEqual(NOV);
+  });
+
+  it("is still there for a converter that is unavailable: the fixed rate is the rate", () => {
+    setConverter({ status: "unavailable", rateFor: () => null });
+    render(NOV);
+    expect(seen!.breakdown).toBeDefined();
+    expect(seen!.breakdown!.rates.rateFor("2026-11-03")).toBeNull();
   });
 });

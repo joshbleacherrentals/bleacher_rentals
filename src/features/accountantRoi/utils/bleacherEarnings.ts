@@ -17,6 +17,11 @@ import { paymentShares, type RoiPaymentRow } from "./paymentShares";
  * An event with no non-deleted line at all has no prices (docs/specs/accountant-roi-06-events-without-lines.md,
  * R4b to R7b, D26 to D31): its contract amount without tax is shared equally over every bleacher
  * attached to it, deleted ones included, and earned in step with its payments.
+ *
+ * `bleacherEarningRows` is the full list (docs/specs/accountant-roi-07-breakdown.md §2.1, R15): one
+ * row for each counted payment and each live bleacher of its event, with the ids and names the modal
+ * shows, and the rows that earned 0 kept (D35). `toEarnings` drops those, and `bleacherEarnings` is
+ * the two together, so it returns what it always did (R21).
  */
 
 export type RoiEarning = {
@@ -26,8 +31,21 @@ export type RoiEarning = {
   cents: number; // fractional, negative for a refund
 };
 
+/** One counted payment of an event, for one live bleacher attached to it (R15). */
+export type RoiEarningRow = {
+  bleacherId: string;
+  eventId: string;
+  eventName: string | null;
+  paymentId: string;
+  day: string; // YYYY-MM-DD, Toronto
+  currency: Currency; // the event's
+  paymentCents: number; // the payment as it is; negative for a refund
+  cents: number; // earned by the bleacher; fractional; 0 allowed; negative for a refund
+};
+
 export type RoiEventRow = {
   id: string;
+  event_name: string | null;
   sales_office_uuid: string | null;
   tax_percent: number | null;
   tax_amount_cents: number | null;
@@ -80,10 +98,10 @@ function distinctLiveBleachers(rows: readonly RoiAssignedBleacherRow[]): RoiAssi
   return distinct;
 }
 
-export function bleacherEarnings(
+export function bleacherEarningRows(
   sources: RevenueSources,
   currencyOf: (event: RoiEventRow) => Currency,
-): RoiEarning[] {
+): RoiEarningRow[] {
   const linesByEvent = groupByEvent(sources.lines);
   const assignedByEvent = groupByEvent(sources.assigned);
   const paymentsByEvent = groupByEvent(sources.payments);
@@ -93,7 +111,7 @@ export function bleacherEarnings(
     attachedByEvent.set(row.event_uuid, row.attached_count);
   }
 
-  const earnings: RoiEarning[] = [];
+  const rows: RoiEarningRow[] = [];
 
   for (const event of sources.events) {
     const eventLines = linesByEvent.get(event.id) ?? [];
@@ -109,41 +127,65 @@ export function bleacherEarnings(
       // R7b, D28, D29: k counts every attached bleacher, deleted ones too, and is never below the
       // live bleachers listed (the two come from separate queries).
       const k = Math.max(attachedByEvent.get(event.id) ?? 0, liveBleachers.length);
-      if (!(totalCents > 0) || !(amountCents > 0) || k === 0) continue;
+      // With nothing to share every live bleacher still has its rows, of 0 (R15).
+      const shareable = totalCents > 0 && amountCents > 0 && k > 0;
       earners = liveBleachers.map((row) => ({
         bleacherId: row.bleacher_uuid,
-        priceCents: amountCents / k,
+        priceCents: shareable ? amountCents / k : 0,
       }));
     } else {
       const { priceByType, lineTotalCents } = eventPrices(eventLines);
 
       // R4: never below 0; with no total the event earns nothing.
       totalCents = Math.max(0, eventTotalCents(lineTotalCents, event));
-      if (!(totalCents > 0) || priceByType.size === 0) continue;
 
       // R7, D4: each live bleacher once per event; it earns the price of its type, or nothing when
       // it has no type or the event has no line of its type.
-      earners = [];
-      for (const row of liveBleachers) {
-        const priceCents = row.bleacher_type_uuid
-          ? priceByType.get(row.bleacher_type_uuid)
-          : undefined;
-        if (priceCents === undefined) continue;
-        earners.push({ bleacherId: row.bleacher_uuid, priceCents });
-      }
+      earners = liveBleachers.map((row) => ({
+        bleacherId: row.bleacher_uuid,
+        priceCents:
+          (row.bleacher_type_uuid ? priceByType.get(row.bleacher_type_uuid) : undefined) ?? 0,
+      }));
     }
     if (earners.length === 0) continue;
 
+    const eventPayments = paymentsByEvent.get(event.id) ?? [];
+    const paymentCentsById = new Map(eventPayments.map((p) => [p.id, p.amount_cents ?? 0]));
     const currency = currencyOf(event);
-    for (const share of paymentShares(paymentsByEvent.get(event.id) ?? [], totalCents, currency)) {
-      if (share.deltaShare === 0) continue;
+    for (const share of paymentShares(eventPayments, totalCents, currency)) {
       for (const { bleacherId, priceCents } of earners) {
         const cents = priceCents * share.deltaShare;
-        if (cents === 0) continue;
-        earnings.push({ bleacherId, day: share.day, currency, cents });
+        rows.push({
+          bleacherId,
+          eventId: event.id,
+          eventName: event.event_name,
+          paymentId: share.paymentId,
+          day: share.day,
+          currency,
+          paymentCents: paymentCentsById.get(share.paymentId) ?? 0,
+          // A refund on a bleacher that earns nothing is 0, not -0.
+          cents: cents === 0 ? 0 : cents,
+        });
       }
     }
   }
 
+  return rows;
+}
+
+/** The rows that earned something, as `RoiEarning`: what the numbers of the table are made of. */
+export function toEarnings(rows: readonly RoiEarningRow[]): RoiEarning[] {
+  const earnings: RoiEarning[] = [];
+  for (const { bleacherId, day, currency, cents } of rows) {
+    if (cents === 0) continue;
+    earnings.push({ bleacherId, day, currency, cents });
+  }
   return earnings;
+}
+
+export function bleacherEarnings(
+  sources: RevenueSources,
+  currencyOf: (event: RoiEventRow) => Currency,
+): RoiEarning[] {
+  return toEarnings(bleacherEarningRows(sources, currencyOf));
 }

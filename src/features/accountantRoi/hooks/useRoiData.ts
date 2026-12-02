@@ -4,11 +4,28 @@ import { useMemo, useState } from "react";
 import { DateTime } from "luxon";
 import { KPI_TIMEZONE } from "@/features/accountantKpi/utils/collectionDays";
 import { useCadUsdRates } from "@/features/dashboardAnalytics/hooks/useCadUsdRates";
-import type { RoiRange } from "../utils/gpsCosts";
-import { oldestCadDay } from "../utils/roiCurrency";
+import type { RoiEarningRow } from "../utils/bleacherEarnings";
+import type { RoiBleacher, RoiRange } from "../utils/gpsCosts";
+import { oldestCadDay, type RoiRates } from "../utils/roiCurrency";
 import { roiNumbers, type RoiNumbers } from "../utils/roiNumbers";
+import type { RoiCost } from "../utils/trackerCosts";
 import { useRoiCostData } from "./useRoiCostData";
 import { useRoiRevenueData } from "./useRoiRevenueData";
+
+/**
+ * What the modal of a number is worked out from (docs/specs/accountant-roi-07-breakdown.md §2.1): the
+ * rows, costs, bleachers and rates that the numbers of the table were made of, with the range and the
+ * day of today, so a list and the cell it explains cannot disagree.
+ */
+export type RoiBreakdownInputs = {
+  earningRows: readonly RoiEarningRow[];
+  costs: readonly RoiCost[];
+  bleachers: readonly RoiBleacher[];
+  labels: ReadonlyMap<string, string>;
+  range: RoiRange;
+  today: string;
+  rates: Pick<RoiRates, "rateFor">;
+};
 
 /**
  * Revenue, costs, profit, ROI and margin of every live bleacher for a range, in USD.
@@ -20,9 +37,13 @@ import { useRoiRevenueData } from "./useRoiRevenueData";
  * the oldest CAD day among every amount, not only those in the range, so a new range never asks
  * the rate service again. The rate service never gives an error: its failure is `unavailable`, which
  * D20 turns into the fixed rate 1.37.
+ *
+ * `breakdown` is the data of those numbers for the modal of a cell (spec 07). It is there exactly when
+ * `numbers` is, and holds the same `rateFor`: the modal asks nothing and reads nothing of its own.
  */
 export function useRoiData(range: RoiRange): {
   numbers: RoiNumbers | undefined; // undefined while loading or after an error
+  breakdown: RoiBreakdownInputs | undefined; // undefined whenever `numbers` is
   isLoading: boolean;
   error: Error | undefined;
 } {
@@ -33,8 +54,8 @@ export function useRoiData(range: RoiRange): {
   // the old day until it is reloaded.
   const [today] = useState(() => DateTime.now().setZone(KPI_TIMEZONE).toISODate() ?? "");
 
-  const { earnings, isLoading: revenueLoading, error: revenueError } = revenue;
-  const { costs, bleachers, isLoading: costLoading, error: costError } = cost;
+  const { earnings, earningRows, isLoading: revenueLoading, error: revenueError } = revenue;
+  const { costs, bleachers, labels, isLoading: costLoading, error: costError } = cost;
 
   // With no CAD amount this is null and the converter is idle: nothing is read or asked.
   const oldestDay = useMemo(() => oldestCadDay(earnings ?? [], costs ?? []), [earnings, costs]);
@@ -51,5 +72,10 @@ export function useRoiData(range: RoiRange): {
     return roiNumbers({ bleachers, earnings, costs, range, today, rates: { rateFor } });
   }, [isLoading, error, earnings, costs, bleachers, range, today, rateFor]);
 
-  return { numbers, isLoading, error };
+  const breakdown = useMemo((): RoiBreakdownInputs | undefined => {
+    if (!numbers || !earningRows || !costs || !bleachers || !labels) return undefined;
+    return { earningRows, costs, bleachers, labels, range, today, rates: { rateFor } };
+  }, [numbers, earningRows, costs, bleachers, labels, range, today, rateFor]);
+
+  return { numbers, breakdown, isLoading, error };
 }

@@ -200,6 +200,8 @@ describe("E8 (D8): a tracker with an amount is taken as it is; one without is wo
         day: "2026-11-10",
         currency: "CAD",
         cents: 0,
+        kind: "tracker",
+        sourceId: "T1",
       });
     }
   });
@@ -225,6 +227,28 @@ describe("E11 (D7): the bleacher of a tracker", () => {
   it("is the confirmed one when there is no planned one", () => {
     const cost = one({ bleacher_uuid: null, actual_bleacher_uuid: "B-actual" });
     expect(cost.bleacherId).toBe("B-actual");
+  });
+});
+
+describe("spec 07 (R16): every cost says what it is and where it came from", () => {
+  it("is a tracker cost, with the id of its tracker", () => {
+    const cost = one({ id: "T-77", pay_cents: 30_000 });
+    expect(cost.kind).toBe("tracker");
+    expect(cost.sourceId).toBe("T-77");
+  });
+
+  it("a tracker whose amount is worked out has them too", () => {
+    const cost = one({ id: "T-78", pay_cents: null });
+    expect(cost).toMatchObject({ kind: "tracker", sourceId: "T-78" });
+  });
+
+  it("each of several trackers carries its own id", () => {
+    const result = trackerCosts(
+      [tracker({ id: "T-a", pay_cents: 100 }), tracker({ id: "T-b", pay_cents: 200 })],
+      [driver()],
+      [],
+    );
+    expect(result.map((c) => c.sourceId)).toEqual(["T-a", "T-b"]);
   });
 });
 
@@ -318,9 +342,30 @@ describe("several trackers", () => {
       [],
     );
     expect(sorted(result)).toEqual([
-      { bleacherId: "B1", day: "2026-11-10", currency: "USD", cents: 30_000 },
-      { bleacherId: "B1", day: "2026-11-12", currency: "USD", cents: 30_000 },
-      { bleacherId: "B2", day: "2026-11-10", currency: "USD", cents: expect.closeTo(84_800, 6) },
+      {
+        bleacherId: "B1",
+        day: "2026-11-10",
+        currency: "USD",
+        cents: 30_000,
+        kind: "tracker",
+        sourceId: "T1",
+      },
+      {
+        bleacherId: "B1",
+        day: "2026-11-12",
+        currency: "USD",
+        cents: 30_000,
+        kind: "tracker",
+        sourceId: "T2",
+      },
+      {
+        bleacherId: "B2",
+        day: "2026-11-10",
+        currency: "USD",
+        cents: expect.closeTo(84_800, 6),
+        kind: "tracker",
+        sourceId: "T3",
+      },
     ]);
   });
 

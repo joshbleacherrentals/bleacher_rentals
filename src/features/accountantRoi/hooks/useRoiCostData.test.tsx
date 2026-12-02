@@ -39,7 +39,11 @@ const state = vi.hoisted(() => ({ results: {} as Record<string, unknown> }));
 vi.mock("@/lib/powersync/typedQuery", () => ({
   expect: () => undefined,
   useTypedQuery: (compiled: { sql: string }) => {
-    const table = Object.keys(state.results).find((t) => compiled.sql.includes(`from "${t}"`));
+    // The driver-names query reads Drivers like the pay one does; it is the one that joins Users, so it
+    // has a key of its own.
+    const table = compiled.sql.includes('"Users"')
+      ? "DriverNames"
+      : Object.keys(state.results).find((t) => compiled.sql.includes(`from "${t}"`));
     return table ? state.results[table] : { data: undefined, isLoading: true, error: undefined };
   },
 }));
@@ -62,14 +66,17 @@ beforeEach(() => {
     );
     create table "Drivers" (
       id text primary key, pay_rate_cents integer, pay_currency text, pay_per_unit text,
-      is_active integer
+      is_active integer, user_uuid text
     );
+    create table "Users" (id text primary key, first_name text, last_name text);
+    create table "Vendors" (id text primary key, display_name text, is_active integer);
     create table "DriverPayRanges" (
       id text primary key, created_at text, driver_uuid text, min_value integer, max_value integer,
       rate real
     );
     create table "MaintenanceEvents" (
-      id text primary key, event_start text, currency text, deleted integer, status text
+      id text primary key, event_start text, currency text, deleted integer, status text,
+      event_name text, vendor_uuid text
     );
     create table "MaintenanceLineItems" (
       id text primary key, maintenance_event_uuid text, bleacher_uuid text, labor_cents integer,
@@ -135,9 +142,9 @@ describe("the drivers query", () => {
   it("returns every driver, the inactive ones too, with four columns", () => {
     sqlite.exec(`
       insert into "Drivers" values
-        ('D1', 530, 'USD', 'KM', 1),
-        ('D2', 400, 'CAD', 'MI', 0),
-        ('D3', null, null, null, null);
+        ('D1', 530, 'USD', 'KM', 1, 'U1'),
+        ('D2', 400, 'CAD', 'MI', 0, 'U2'),
+        ('D3', null, null, null, null, null);
     `);
     const rows = run(queries.buildRoiDriversQuery().compile());
     expect(rows.toSorted((a, b) => a.id.localeCompare(b.id))).toEqual([
@@ -164,20 +171,35 @@ describe("the pay bands query", () => {
 });
 
 describe("the repairs query (D11)", () => {
-  it("returns repairs that are not deleted, whatever their status, with three columns", () => {
+  it("returns repairs that are not deleted, whatever their status, with five columns (spec 07: the name and the vendor too)", () => {
     sqlite.exec(`
       insert into "MaintenanceEvents" values
-        ('R1', '2026-11-03', 'USD', 0, 'completed'),
-        ('R2', '2026-11-04', 'CAD', 0, 'reported'),
-        ('R3', '2026-11-05', 'USD', 0, 'in_progress'),
-        ('R4', '2026-11-06', 'USD', 1, 'completed');
+        ('R1', '2026-11-03', 'USD', 0, 'completed', 'Brake repair', 'V1'),
+        ('R2', '2026-11-04', 'CAD', 0, 'reported', null, null),
+        ('R3', '2026-11-05', 'USD', 0, 'in_progress', 'Welding', 'V2'),
+        ('R4', '2026-11-06', 'USD', 1, 'completed', 'Deleted', 'V1');
     `);
     const rows = run(queries.buildRoiRepairsQuery().compile());
     expect(rows.toSorted((a, b) => a.id.localeCompare(b.id))).toEqual([
-      { id: "R1", event_start: "2026-11-03", currency: "USD" },
-      { id: "R2", event_start: "2026-11-04", currency: "CAD" },
-      { id: "R3", event_start: "2026-11-05", currency: "USD" },
+      {
+        id: "R1",
+        event_start: "2026-11-03",
+        currency: "USD",
+        event_name: "Brake repair",
+        vendor_uuid: "V1",
+      },
+      { id: "R2", event_start: "2026-11-04", currency: "CAD", event_name: null, vendor_uuid: null },
+      {
+        id: "R3",
+        event_start: "2026-11-05",
+        currency: "USD",
+        event_name: "Welding",
+        vendor_uuid: "V2",
+      },
     ]);
+    expect(Object.keys(rows[0]).sort()).toEqual(
+      ["currency", "event_name", "event_start", "id", "vendor_uuid"].sort(),
+    );
   });
 });
 
@@ -214,6 +236,53 @@ describe("the repair services query (D11)", () => {
   });
 });
 
+// docs/specs/accountant-roi-07-breakdown.md §2.3: the names of drivers and vendors, for the modal.
+describe("the driver names query (spec 07)", () => {
+  it("joins Drivers to Users: a driver with a Users row has its name, one with none has no row", () => {
+    sqlite.exec(`
+      insert into "Users" values ('U1', 'Ada', 'Lovelace'), ('U2', 'Grace', null), ('U3', null, null);
+      insert into "Drivers" values
+        ('D1', 530, 'USD', 'KM', 1, 'U1'),
+        ('D2', 400, 'CAD', 'MI', 0, 'U2'),
+        ('D3', 400, 'CAD', 'MI', 1, 'U3'),
+        ('D4', 400, 'CAD', 'MI', 1, 'U-missing'),
+        ('D5', 400, 'CAD', 'MI', 1, null);
+    `);
+    const rows = run(queries.buildRoiDriverNamesQuery().compile());
+    expect(rows.toSorted((a, b) => a.id.localeCompare(b.id))).toEqual([
+      { id: "D1", first_name: "Ada", last_name: "Lovelace" },
+      { id: "D2", first_name: "Grace", last_name: null },
+      { id: "D3", first_name: null, last_name: null },
+    ]);
+    expect(Object.keys(rows[0]).sort()).toEqual(["first_name", "id", "last_name"]);
+  });
+
+  it("returns the id of the driver, not of the user, and includes the inactive drivers", () => {
+    sqlite.exec(`
+      insert into "Users" values ('U1', 'Ada', 'Lovelace');
+      insert into "Drivers" values ('D-inactive', 530, 'USD', 'KM', 0, 'U1');
+    `);
+    expect(run(queries.buildRoiDriverNamesQuery().compile())).toEqual([
+      { id: "D-inactive", first_name: "Ada", last_name: "Lovelace" },
+    ]);
+  });
+});
+
+describe("the vendors query (spec 07)", () => {
+  it("returns every vendor with its id and name, a deleted or inactive one too", () => {
+    sqlite.exec(`
+      insert into "Vendors" values ('V1', 'Acme Welding', 1), ('V2', null, 0), ('V3', 'Old Co', 0);
+    `);
+    const rows = run(queries.buildRoiVendorsQuery().compile());
+    expect(rows.toSorted((a, b) => a.id.localeCompare(b.id))).toEqual([
+      { id: "V1", display_name: "Acme Welding" },
+      { id: "V2", display_name: null },
+      { id: "V3", display_name: "Old Co" },
+    ]);
+    expect(Object.keys(rows[0]).sort()).toEqual(["display_name", "id"]);
+  });
+});
+
 describe("the bleachers query (D13)", () => {
   it("returns every live bleacher, even with no GPS, and leaves a deleted one out", () => {
     sqlite.exec(`
@@ -245,12 +314,12 @@ describe("the bleachers query (D13)", () => {
 describe("the queries together", () => {
   it("feed the cost functions: a trip with no amount, a band, and a repair", () => {
     sqlite.exec(`
-      insert into "Drivers" values ('D1', 530, 'USD', 'KM', 1);
+      insert into "Drivers" values ('D1', 530, 'USD', 'KM', 1, 'U1');
       insert into "DriverPayRanges" values ('R1', '2026-08-14 12:00:00+00', 'D1', 100, null, 3.5);
       insert into "WorkTrackers" values
         ('T1', 'completed', '2026-11-10', null, 'B1', null, 'D1', 160000, 120),
         ('T2', 'completed', '2026-11-11', 30000, 'B1', 'B2', 'D1', null, null);
-      insert into "MaintenanceEvents" values ('M1', '2026-11-03', 'USD', 0, 'completed');
+      insert into "MaintenanceEvents" values ('M1', '2026-11-03', 'USD', 0, 'completed', 'Brake repair', null);
       insert into "MaintenanceLineItems" values ('L1', 'M1', 'B1', 10000, 8000, 1300, 700, 0);
     `);
     const trackers = trackerCosts(
@@ -266,9 +335,30 @@ describe("the queries together", () => {
       (a, b) => a.bleacherId.localeCompare(b.bleacherId) || a.day.localeCompare(b.day),
     );
     expect(all).toEqual([
-      { bleacherId: "B1", day: "2026-11-03", currency: "USD", cents: 20_000 },
-      { bleacherId: "B1", day: "2026-11-10", currency: "USD", cents: expect.closeTo(56_000, 6) },
-      { bleacherId: "B2", day: "2026-11-11", currency: "USD", cents: 30_000 },
+      {
+        bleacherId: "B1",
+        day: "2026-11-03",
+        currency: "USD",
+        cents: 20_000,
+        kind: "repair",
+        sourceId: "M1",
+      },
+      {
+        bleacherId: "B1",
+        day: "2026-11-10",
+        currency: "USD",
+        cents: expect.closeTo(56_000, 6),
+        kind: "tracker",
+        sourceId: "T1",
+      },
+      {
+        bleacherId: "B2",
+        day: "2026-11-11",
+        currency: "USD",
+        cents: 30_000,
+        kind: "tracker",
+        sourceId: "T2",
+      },
     ]);
   });
 });
@@ -282,6 +372,8 @@ describe("the hook", () => {
     "MaintenanceEvents",
     "MaintenanceLineItems",
     "Bleachers",
+    "DriverNames",
+    "Vendors",
   ] as const;
   let seen: ReturnType<typeof useRoiCostData> | null = null;
   function Probe() {
@@ -307,7 +399,15 @@ describe("the hook", () => {
       ]),
       Drivers: ready([{ id: "D1", pay_rate_cents: 530, pay_currency: "USD", pay_per_unit: "KM" }]),
       DriverPayRanges: ready([]),
-      MaintenanceEvents: ready([{ id: "M1", event_start: "2026-11-03", currency: "CAD" }]),
+      MaintenanceEvents: ready([
+        {
+          id: "M1",
+          event_start: "2026-11-03",
+          currency: "CAD",
+          event_name: "Brake repair",
+          vendor_uuid: "V1",
+        },
+      ]),
       MaintenanceLineItems: ready([
         {
           maintenance_event_uuid: "M1",
@@ -321,6 +421,8 @@ describe("the hook", () => {
       Bleachers: ready([
         { id: "B1", bleacher_number: 1, linxup_device_id: "LX-1", created_at: null },
       ]),
+      DriverNames: ready([{ id: "D1", first_name: "Ada", last_name: "Lovelace" }]),
+      Vendors: ready([{ id: "V1", display_name: "Acme Welding" }]),
     };
   });
 
@@ -331,8 +433,22 @@ describe("the hook", () => {
     expect(seen!.costs).toHaveLength(2);
     expect(seen!.costs).toEqual(
       expect.arrayContaining([
-        { bleacherId: "B1", day: "2026-11-10", currency: "USD", cents: 30_000 },
-        { bleacherId: "B1", day: "2026-11-03", currency: "CAD", cents: 20_000 },
+        {
+          bleacherId: "B1",
+          day: "2026-11-10",
+          currency: "USD",
+          cents: 30_000,
+          kind: "tracker",
+          sourceId: "T1",
+        },
+        {
+          bleacherId: "B1",
+          day: "2026-11-03",
+          currency: "CAD",
+          cents: 20_000,
+          kind: "repair",
+          sourceId: "M1",
+        },
       ]),
     );
     expect(seen!.bleachers).toEqual([
@@ -396,5 +512,47 @@ describe("the hook", () => {
     state.results.Bleachers = ready([]);
     render();
     expect(seen!.bleachers).toEqual([]);
+  });
+
+  describe("the labels (spec 07)", () => {
+    it("names a tracker by its driver, and a repair by its name and its vendor", () => {
+      render();
+      expect(seen!.labels).toBeInstanceOf(Map);
+      expect(seen!.labels!.get("T1")).toBe("Ada Lovelace");
+      expect(seen!.labels!.get("M1")).toBe("Brake repair · Acme Welding");
+    });
+
+    it("a driver with no name row is Unknown driver, and a repair with no vendor is its name", () => {
+      state.results.DriverNames = ready([]);
+      state.results.Vendors = ready([]);
+      render();
+      expect(seen!.labels!.get("T1")).toBe("Unknown driver");
+      expect(seen!.labels!.get("M1")).toBe("Brake repair");
+    });
+
+    it.each(TABLES)("has no labels while the %s query is loading", (table) => {
+      state.results[table] = { data: undefined, isLoading: true, error: undefined };
+      render();
+      expect(seen!.labels).toBeUndefined();
+    });
+
+    it.each(["DriverNames", "Vendors"] as const)(
+      "reports the error of the %s query and has no labels and no costs",
+      (table) => {
+        const boom = new Error(`boom ${table}`);
+        state.results[table] = { data: undefined, isLoading: false, error: boom };
+        render();
+        expect(seen!.error).toBe(boom);
+        expect(seen!.labels).toBeUndefined();
+        expect(seen!.costs).toBeUndefined();
+      },
+    );
+
+    it("has labels, though empty, when there is nothing to name", () => {
+      state.results.WorkTrackers = ready([]);
+      state.results.MaintenanceEvents = ready([]);
+      render();
+      expect(seen!.labels).toEqual(new Map());
+    });
   });
 });

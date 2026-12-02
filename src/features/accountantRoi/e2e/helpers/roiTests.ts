@@ -6,7 +6,8 @@ import { createRoiFixtures, type RoiBleacher, type RoiFixtures } from "./roiFixt
  * The ROI tab of /accountant (docs/specs/accountant-roi-05-tab.md §4, S1 to S13), written once and
  * run as the accountant and as the administrator by `roi.accountant.spec.ts` and
  * `roi.admin.spec.ts`. S14 (who cannot reach the tab) is `roiAccess.am.spec.ts` and
- * `roiAccess.viewer.spec.ts`; that an administrator and an accountant can is S1 and S13.
+ * `roiAccess.viewer.spec.ts`; that an administrator and an accountant can is S1 and S13. S16 to S19
+ * (docs/specs/accountant-roi-07-breakdown.md §5) are the modals of the Revenue and the Costs of a row.
  *
  * The table lists every live bleacher, so a scenario that needs numbers makes a bleacher of its own
  * (./roiFixtures.ts), finds its row by `data-bleacher-number`, and opens the tab on a month of a year
@@ -65,6 +66,21 @@ function isSorted(values: (number | null)[], direction: "asc" | "desc"): boolean
   }
   return true;
 }
+
+const MONTH_NAMES = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
 
 const header = (page: Page, key: string) =>
   page.getByTestId(`roi-sort-${key}`).locator("xpath=ancestor::th");
@@ -381,5 +397,152 @@ export function defineRoiTests(role: "accountant" | "admin") {
     await page.goto(month("07"));
 
     await expectRow(page, bleacher, ["$0", "$350", "-$350", "-100.00%", DASH]);
+  });
+
+  /** A day as the modals write it: "Sep 20, 2031". */
+  const dayLabel = (m: string, dayOfMonth: string) =>
+    `${MONTH_NAMES[Number(m) - 1]} ${Number(dayOfMonth)}, ${year}`;
+
+  test("S16: a click on Revenue lists the two payments, the 20th first, and the total is the number of the cell", async ({
+    page,
+  }) => {
+    // The bleacher of S5: two payments of $1,947.50 on the 5th and the 20th, in a month of its own.
+    const bleacher = await paidBleacher("09", "S16");
+    await page.goto(month("09"));
+    await expectRow(page, bleacher, ["$3,895", "$0", "$3,895", DASH, "100.00%"]);
+
+    const cell = rowOf(page, bleacher).getByTestId("roi-open-revenue");
+    await expect(cell).toHaveText("$3,895");
+    await cell.click();
+
+    const modal = page.getByTestId("roi-breakdown");
+    await expect(modal).toBeVisible(SYNC);
+    await expect(modal).toContainText(`Bleacher ${bleacher.number} \u00b7 Revenue`);
+    const rows = modal.getByTestId("roi-breakdown-row");
+    await expect(rows).toHaveCount(2);
+    // The 20th is first; a USD row has a dash in Earned and in Rate.
+    await expect(rows.nth(0).locator("td")).toHaveText([
+      name("S16"),
+      dayLabel("09", "20"),
+      "$1,947.50",
+      DASH,
+      DASH,
+      "$1,947.50",
+    ]);
+    await expect(rows.nth(1).locator("td")).toHaveText([
+      name("S16"),
+      dayLabel("09", "05"),
+      "$1,947.50",
+      DASH,
+      DASH,
+      "$1,947.50",
+    ]);
+    await expect(modal.getByTestId("roi-breakdown-total")).toContainText("$3,895.00");
+
+    // Opening it changed neither the range nor the sort.
+    await expect(page).toHaveURL(new RegExp(`roifrom=${day("09", "01")}`));
+    await expect(header(page, "number")).toHaveAttribute("aria-sort", "ascending");
+
+    await page.keyboard.press("Escape");
+    await expect(modal).toHaveCount(0);
+  });
+
+  test("S17: a click on Costs lists the repair and the two work trackers in the order of their days, and totals $800.00", async ({
+    page,
+  }) => {
+    // The bleacher of S6: two completed trackers of 300 on the 12th and the 13th, a repair of 200 on
+    // the 14th. No GPS device, so there is no GPS row.
+    const bleacher = await paidBleacher("10", "S17");
+    await fx.completedTracker({ bleacher, day: day("10", "12"), payCents: 30_000 });
+    await fx.completedTracker({ bleacher, day: day("10", "13"), payCents: 30_000 });
+    await fx.repair({ bleacher, day: day("10", "14"), laborCents: 20_000 });
+
+    await page.goto(month("10"));
+    await expectRow(page, bleacher, ["$3,895", "$800", "$3,095", "386.88%", "79.46%"]);
+
+    const cell = rowOf(page, bleacher).getByTestId("roi-open-costs");
+    await expect(cell).toHaveText("$800");
+    await cell.click();
+
+    const modal = page.getByTestId("roi-breakdown");
+    await expect(modal).toBeVisible(SYNC);
+    await expect(modal).toContainText(`Bleacher ${bleacher.number} \u00b7 Costs`);
+    const rows = modal.getByTestId("roi-breakdown-row");
+    await expect(rows).toHaveCount(3);
+    // The types in the order of the days, the latest first: the repair, then the two trackers.
+    await expect(rows.locator("td:nth-child(2)")).toHaveText([
+      "Repair",
+      "Work tracker",
+      "Work tracker",
+    ]);
+    await expect(rows.locator("td:nth-child(1)")).toHaveText([
+      dayLabel("10", "14"),
+      dayLabel("10", "13"),
+      dayLabel("10", "12"),
+    ]);
+    await expect(rows.locator("td:nth-child(6)")).toHaveText(["$200.00", "$300.00", "$300.00"]);
+    await expect(modal.getByTestId("roi-breakdown-total")).toContainText("$800.00");
+
+    await page.keyboard.press("Escape");
+    await expect(modal).toHaveCount(0);
+  });
+
+  test("S18: a bleacher with nothing in the month opens two modals that say Nothing in this period.", async ({
+    page,
+  }) => {
+    const bleacher = await fx.bleacher();
+    await page.goto(month("11"));
+    await expectRow(page, bleacher, ["$0", "$0", "$0", DASH, DASH]);
+
+    const modal = page.getByTestId("roi-breakdown");
+    for (const kind of ["revenue", "costs"] as const) {
+      await rowOf(page, bleacher).getByTestId(`roi-open-${kind}`).click();
+      await expect(modal).toBeVisible(SYNC);
+      await expect(modal.getByTestId("roi-breakdown-empty")).toHaveText("Nothing in this period.");
+      await expect(modal.getByTestId("roi-breakdown-row")).toHaveCount(0);
+      await expect(modal.getByTestId("roi-breakdown-total")).toHaveCount(0);
+      await page.keyboard.press("Escape");
+      await expect(modal).toHaveCount(0);
+    }
+  });
+
+  test("S19: with the exchange-rate service blocked, the Revenue modal of a CAD booking shows C$, the rate with an asterisk and the note", async ({
+    page,
+  }) => {
+    // The booking of S11: C$1,370.00 paid in full on a past business day, in a Canadian sales office.
+    const typeId = await fx.bleacherTypeId();
+    const bleacher = await fx.bleacher({ typeId });
+    const paidDay = "2026-11-10";
+    await fx.booking({
+      name: name("S19"),
+      currency: "CAD",
+      lines: [{ typeId, quantity: 1, valueCents: 137_000 }],
+      bleachers: [bleacher],
+      payments: [{ amountCents: 137_000, paidDay }],
+    });
+
+    await failRates(page);
+    await page.goto(roiUrl(paidDay, paidDay));
+    await expectRow(page, bleacher, ["$1,000", "$0", "$1,000", DASH, "100.00%"]);
+
+    await rowOf(page, bleacher).getByTestId("roi-open-revenue").click();
+
+    const modal = page.getByTestId("roi-breakdown");
+    await expect(modal).toBeVisible(SYNC);
+    const rows = modal.getByTestId("roi-breakdown-row");
+    await expect(rows).toHaveCount(1);
+    // 1 / 1.37 is 0.7299, and C$1,370.00 at the fixed rate is $1,000.00.
+    await expect(rows.first().locator("td")).toHaveText([
+      name("S19"),
+      "Nov 10, 2026",
+      "C$1,370.00",
+      "C$1,370.00",
+      "0.7299*",
+      "$1,000.00",
+    ]);
+    await expect(modal.getByTestId("roi-breakdown-total")).toContainText("$1,000.00");
+    await expect(modal.getByTestId("roi-breakdown-note")).toHaveText(
+      "* Converted at the fixed rate 1 USD = 1.37 CAD because the exchange rates are not available.",
+    );
   });
 }

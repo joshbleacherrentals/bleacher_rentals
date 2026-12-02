@@ -5,6 +5,7 @@ import { db } from "@/components/providers/SystemProvider";
 import { expect, useTypedQuery } from "@/lib/powersync/typedQuery";
 import type { RoiBleacher } from "../utils/gpsCosts";
 import { repairCosts, type RoiRepairLineRow, type RoiRepairRow } from "../utils/repairCosts";
+import { roiCostLabels, type RoiDriverNameRow, type RoiVendorRow } from "../utils/roiCostLabels";
 import {
   trackerCosts,
   type RoiCost,
@@ -14,8 +15,10 @@ import {
 } from "../utils/trackerCosts";
 
 /**
- * The six local queries behind the costs of the ROI tab, and the work tracker and repair costs
- * worked out from them. docs/specs/accountant-roi-03-costs.md §2.1 and §2.4.
+ * The eight local queries behind the costs of the ROI tab, and the work tracker and repair costs
+ * worked out from them. docs/specs/accountant-roi-03-costs.md §2.1 and §2.4, and
+ * docs/specs/accountant-roi-07-breakdown.md §2.3 (the names of drivers and vendors, and the name and
+ * vendor of a repair, which the modal shows).
  *
  * Nothing here depends on the date range: GPS depends on it and comes from `gpsCents` (spec 04), so
  * choosing another range never runs `trackerCosts` or `repairCosts` again. The queries are PowerSync
@@ -57,8 +60,24 @@ export function buildRoiPayRangesQuery() {
 export function buildRoiRepairsQuery() {
   return db
     .selectFrom("MaintenanceEvents")
-    .select(["id", "event_start", "currency"])
+    .select(["id", "event_start", "currency", "event_name", "vendor_uuid"])
     .where("deleted", "=", 0);
+}
+
+/**
+ * The name of each driver, for the description of a work tracker. A driver with no `Users` row has no
+ * name row here and is "Unknown driver" in the modal; the inactive drivers are here too.
+ */
+export function buildRoiDriverNamesQuery() {
+  return db
+    .selectFrom("Drivers as d")
+    .innerJoin("Users as u", "u.id", "d.user_uuid")
+    .select(["d.id as id", "u.first_name as first_name", "u.last_name as last_name"]);
+}
+
+/** Every vendor, deleted or inactive ones too: a repair of the past can still name one. */
+export function buildRoiVendorsQuery() {
+  return db.selectFrom("Vendors").select(["id", "display_name"]);
 }
 
 /** One row per service that is not deleted: the cost of a repair is the sum of its services. */
@@ -89,6 +108,8 @@ export function useRoiCostData(): {
   costs: RoiCost[] | undefined; // undefined while loading or after an error
   /** Every live bleacher (D13). */
   bleachers: RoiBleacher[] | undefined;
+  /** The description of each work tracker and repair by its id, for the modal (spec 07, D38). */
+  labels: Map<string, string> | undefined;
   isLoading: boolean;
   error: Error | undefined;
 } {
@@ -98,6 +119,8 @@ export function useRoiCostData(): {
   const repairsCompiled = useMemo(() => buildRoiRepairsQuery().compile(), []);
   const linesCompiled = useMemo(() => buildRoiRepairLinesQuery().compile(), []);
   const bleachersCompiled = useMemo(() => buildRoiBleachersQuery().compile(), []);
+  const driverNamesCompiled = useMemo(() => buildRoiDriverNamesQuery().compile(), []);
+  const vendorsCompiled = useMemo(() => buildRoiVendorsQuery().compile(), []);
 
   const trackers = useTypedQuery(trackersCompiled, expect<RoiTrackerRow>());
   const drivers = useTypedQuery(driversCompiled, expect<RoiDriverRow>());
@@ -105,6 +128,8 @@ export function useRoiCostData(): {
   const repairs = useTypedQuery(repairsCompiled, expect<RoiRepairRow>());
   const lines = useTypedQuery(linesCompiled, expect<RoiRepairLineRow>());
   const bleachers = useTypedQuery(bleachersCompiled, expect<RoiBleacher>());
+  const driverNames = useTypedQuery(driverNamesCompiled, expect<RoiDriverNameRow>());
+  const vendors = useTypedQuery(vendorsCompiled, expect<RoiVendorRow>());
 
   const isLoading =
     trackers.isLoading ||
@@ -112,14 +137,18 @@ export function useRoiCostData(): {
     ranges.isLoading ||
     repairs.isLoading ||
     lines.isLoading ||
-    bleachers.isLoading;
+    bleachers.isLoading ||
+    driverNames.isLoading ||
+    vendors.isLoading;
   const error =
     trackers.error ??
     drivers.error ??
     ranges.error ??
     repairs.error ??
     lines.error ??
-    bleachers.error;
+    bleachers.error ??
+    driverNames.error ??
+    vendors.error;
 
   const costs = useMemo(() => {
     if (isLoading || error) return undefined;
@@ -129,9 +158,20 @@ export function useRoiCostData(): {
     ];
   }, [isLoading, error, trackers.data, drivers.data, ranges.data, repairs.data, lines.data]);
 
+  const labels = useMemo(() => {
+    if (isLoading || error) return undefined;
+    return roiCostLabels({
+      trackers: trackers.data,
+      drivers: driverNames.data,
+      repairs: repairs.data,
+      vendors: vendors.data,
+    });
+  }, [isLoading, error, trackers.data, driverNames.data, repairs.data, vendors.data]);
+
   return {
     costs,
     bleachers: isLoading || error ? undefined : bleachers.data,
+    labels,
     isLoading,
     error,
   };

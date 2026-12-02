@@ -2,6 +2,7 @@
 
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { InfoTooltip } from "@/components/InfoTooltip";
+import type { RoiBreakdownKind } from "../utils/roiBreakdown";
 import { DASH, formatDollars, formatPercent } from "../utils/roiFormat";
 import type { RoiRowNumbers } from "../utils/roiNumbers";
 import type { RoiSort, RoiSortKey } from "../utils/roiSort";
@@ -28,6 +29,8 @@ export type RoiTableProps = {
   rows: RoiRowNumbers[]; // already sorted
   sort: RoiSort;
   onSort: (key: RoiSortKey) => void;
+  /** A click on the Revenue or the Costs of a row: the tab opens the modal of that number (D32). */
+  onOpen: (row: RoiRowNumbers, kind: RoiBreakdownKind) => void;
 };
 
 type Align = "left" | "right";
@@ -46,6 +49,35 @@ const HEADER_CELL = "px-5 py-3 text-xs font-semibold uppercase tracking-wider";
 
 /** The cell of a number: right-aligned, never wrapped, digits of one width. */
 const NUMBER_CELL = "whitespace-nowrap px-5 py-3.5 text-right text-sm tabular-nums";
+
+/**
+ * The number of a cell that opens a modal (D32): the text the cell has always had, drawn like a link.
+ * It has no colour of its own, so it keeps the one of its column, and it is darker on hover.
+ */
+const OPEN_BUTTON =
+  "cursor-pointer underline decoration-dotted underline-offset-4 hover:text-gray-900";
+
+function OpenButton({
+  testId,
+  onClick,
+  children,
+}: {
+  testId: string;
+  onClick: () => void;
+  children: string;
+}) {
+  return (
+    <button
+      type="button"
+      data-testid={testId}
+      aria-haspopup="dialog"
+      onClick={onClick}
+      className={OPEN_BUTTON}
+    >
+      {children}
+    </button>
+  );
+}
 
 /** The column the rows are sorted by reads darker than the rest, so the order is easy to follow. */
 function tone(sort: RoiSort, key: RoiSortKey): string {
@@ -103,10 +135,12 @@ function SortHeader({
 /**
  * The table of the ROI tab: a card with a header row of six columns and one row for each live
  * bleacher, in the order it is given (the tab sorts). Money in whole dollars, ROI and margin with two
- * decimals, a dash where there is no number; no row link, no totals row, no pager (D13 to D17).
- * docs/specs/accountant-roi-05-tab.md §1.2, §1.3 and §2.1.
+ * decimals, a dash where there is no number; no row link, no totals row, no pager (D13 to D17). The
+ * Revenue and the Costs of every row, a $0 too, are buttons that open a modal (spec 07, D32, D42).
+ * docs/specs/accountant-roi-05-tab.md §1.2, §1.3 and §2.1, and
+ * docs/specs/accountant-roi-07-breakdown.md §2.4.
  */
-export function RoiTable({ rows, sort, onSort }: RoiTableProps) {
+export function RoiTable({ rows, sort, onSort, onOpen }: RoiTableProps) {
   return (
     <div
       data-testid="roi-table"
@@ -141,10 +175,14 @@ export function RoiTable({ rows, sort, onSort }: RoiTableProps) {
                   {row.bleacherNumber ?? DASH}
                 </td>
                 <td className={`${NUMBER_CELL} ${tone(sort, "revenue")}`}>
-                  {formatDollars(row.revenueCents)}
+                  <OpenButton testId="roi-open-revenue" onClick={() => onOpen(row, "revenue")}>
+                    {formatDollars(row.revenueCents)}
+                  </OpenButton>
                 </td>
                 <td className={`${NUMBER_CELL} ${tone(sort, "costs")}`}>
-                  {formatDollars(row.costsCents)}
+                  <OpenButton testId="roi-open-costs" onClick={() => onOpen(row, "costs")}>
+                    {formatDollars(row.costsCents)}
+                  </OpenButton>
                 </td>
                 <td className={`${NUMBER_CELL} ${tone(sort, "profit")}`}>
                   {formatDollars(row.profitCents)}

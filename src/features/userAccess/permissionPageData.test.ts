@@ -612,15 +612,15 @@ describe("permission matrix", () => {
         }
       });
 
-      it("describes the table, the range, the money and the costs, that it is in US dollars and that it is read-only", () => {
+      it("describes the table, the range, the money and the costs, what a click on a number opens, that it is in US dollars and that it is read-only", () => {
         expect(row?.description).toBe(
-          "The ROI tab of the Accountant page. A table of every bleacher with its revenue, costs, profit, ROI and margin for a date range the user chooses (a preset such as This month, or any From and To dates), all in US dollars. Revenue is the money received in the range from booked events, shared over their bleachers; costs are the bleacher's completed work trackers, its repairs and GPS. The table sorts by any column, both ways. The numbers follow the payments, work trackers and repairs as they are now. Read-only.",
+          "The ROI tab of the Accountant page. A table of every bleacher with its revenue, costs, profit, ROI and margin for a date range the user chooses (a preset such as This month, or any From and To dates), all in US dollars. Revenue is the money received in the range from booked events, shared over their bleachers; costs are the bleacher's completed work trackers, its repairs and GPS. The table sorts by any column, both ways. A click on the Revenue or the Costs of a bleacher opens a list of what the number is made of for the range: the payments, work trackers, repairs and GPS days. The numbers follow the payments, work trackers and repairs as they are now. Read-only.",
         );
       });
 
-      it("tells an admin and an accountant what they can read, and what Export to CSV does here", () => {
+      it("tells an admin and an accountant what they can read, what a click on a number lists, and what Export to CSV does here", () => {
         const note =
-          "Can open the ROI tab of the Accountant page and read the revenue, costs, profit, ROI and margin of every bleacher for a date range. Nothing on the tab changes data. Export to CSV in the page header downloads the table.";
+          "Can open the ROI tab of the Accountant page and read the revenue, costs, profit, ROI and margin of every bleacher for a date range. Nothing on the tab changes data. A click on the Revenue or the Costs of a bleacher lists what the number is made of: the events and payments, the work trackers with their drivers, the repairs with their vendors, and the GPS days. Export to CSV in the page header downloads the table.";
         expect(row?.roles.admin.note).toBe(note);
         expect(row?.roles.accountant.note).toBe(note);
       });

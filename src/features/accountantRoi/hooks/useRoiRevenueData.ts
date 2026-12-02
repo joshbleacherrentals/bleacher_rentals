@@ -9,10 +9,12 @@ import type { ReceivablePaymentRow } from "@/features/quotesAndBookings/utils/ac
 import { pickEventCurrency } from "@/features/quotesAndBookings/utils/eventCurrency";
 import { expect, useTypedQuery } from "@/lib/powersync/typedQuery";
 import {
-  bleacherEarnings,
+  bleacherEarningRows,
+  toEarnings,
   type RoiAssignedBleacherRow,
   type RoiAttachedCountRow,
   type RoiEarning,
+  type RoiEarningRow,
   type RoiEventRow,
 } from "../utils/bleacherEarnings";
 import type { RoiLineRow } from "../utils/eventPrices";
@@ -23,9 +25,13 @@ import type { RoiLineRow } from "../utils/eventPrices";
  * docs/specs/accountant-roi-06-events-without-lines.md §2.3 (the contract amount and the count of
  * attached bleachers, for an event with no line items).
  *
- * Nothing here depends on the date range, so choosing another range never runs `bleacherEarnings`
+ * Nothing here depends on the date range, so choosing another range never runs `bleacherEarningRows`
  * again: the range only filters the earnings this returns (spec 04). The queries are PowerSync
  * watchers, so a changed event or a deleted payment changes past days at once (D1).
+ *
+ * The rows are worked out once and handed over as they are, for the modal of the ROI tab (spec 07,
+ * which also reads the name of each event), and `earnings` is made from them: the same rows without
+ * those that earned 0.
  *
  * The builders are exported for the SQL test. A payment query is not written again: it is the KPI
  * one, which already reads the nine columns and keeps deleted payments for `allocatePayments` to
@@ -38,6 +44,7 @@ export function buildRoiEventsQuery() {
     .selectFrom("Events")
     .select([
       "id",
+      "event_name",
       "sales_office_uuid",
       "tax_percent",
       "tax_amount_cents",
@@ -91,6 +98,8 @@ export function buildRoiAttachedQuery() {
 export function useRoiRevenueData(): {
   /** Undefined while anything is loading or has failed. */
   earnings: RoiEarning[] | undefined;
+  /** One row for each counted payment and bleacher, those that earned 0 too: what the modal lists. */
+  earningRows: RoiEarningRow[] | undefined;
   isLoading: boolean;
   error: Error | undefined;
 } {
@@ -125,9 +134,9 @@ export function useRoiRevenueData(): {
     [currencyByOfficeId],
   );
 
-  const earnings = useMemo(() => {
+  const earningRows = useMemo(() => {
     if (isLoading || error) return undefined;
-    return bleacherEarnings(
+    return bleacherEarningRows(
       {
         events: events.data,
         lines: lines.data,
@@ -148,5 +157,10 @@ export function useRoiRevenueData(): {
     currencyOf,
   ]);
 
-  return { earnings, isLoading, error };
+  const earnings = useMemo(
+    () => (earningRows ? toEarnings(earningRows) : undefined),
+    [earningRows],
+  );
+
+  return { earnings, earningRows, isLoading, error };
 }

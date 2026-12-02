@@ -4,6 +4,7 @@ import {
   GPS_DAYS_PER_YEAR,
   gpsCents,
   gpsDays,
+  gpsPeriod,
   type RoiBleacher,
   type RoiRange,
 } from "./gpsCosts";
@@ -229,6 +230,92 @@ describe("boundaries", () => {
     ];
     for (const range of ranges) {
       expect(gpsCents(gpsBleacher, range, TODAY)).toBeGreaterThanOrEqual(0);
+    }
+  });
+});
+
+// docs/specs/accountant-roi-07-breakdown.md §2.1 and §5 (R16, D45): the first and the last day of the
+// GPS days, and their count; `gpsDays` is worked out from it.
+describe("gpsPeriod (D45)", () => {
+  it("E10, November: from Nov 1 to Nov 30, 30 days (B5)", () => {
+    const range = { from: "2026-11-01", to: "2026-11-30" };
+    expect(gpsPeriod(gpsBleacher, range, TODAY)).toEqual({
+      start: "2026-11-01",
+      end: "2026-11-30",
+      days: 30,
+    });
+  });
+
+  it("E10, All time: from the creation day to today, 33 days", () => {
+    expect(gpsPeriod(gpsBleacher, ALL_TIME, TODAY)).toEqual({
+      start: "2026-10-30",
+      end: "2026-12-01",
+      days: 33,
+    });
+  });
+
+  it("E10, December: the one day of today", () => {
+    const range = { from: "2026-12-01", to: "2026-12-31" };
+    expect(gpsPeriod(gpsBleacher, range, TODAY)).toEqual({
+      start: "2026-12-01",
+      end: "2026-12-01",
+      days: 1,
+    });
+  });
+
+  it("starts on the later of the range start and the creation day, and ends on the earlier of the range end and today", () => {
+    expect(gpsPeriod(gpsBleacher, { from: "2026-01-01", to: "2099-12-31" }, TODAY)).toMatchObject({
+      start: "2026-10-30",
+      end: "2026-12-01",
+    });
+    expect(gpsPeriod(gpsBleacher, { from: "2026-11-15", to: "2026-11-20" }, TODAY)).toMatchObject({
+      start: "2026-11-15",
+      end: "2026-11-20",
+      days: 6,
+    });
+  });
+
+  it("is a Toronto day: 2026-10-30T03:00:00Z is Oct 29 in Toronto", () => {
+    const before = bleacher({ created_at: "2026-10-30T03:00:00.000Z" });
+    expect(gpsPeriod(before, ALL_TIME, TODAY)).toMatchObject({ start: "2026-10-29", days: 34 });
+  });
+
+  it("is null when there are no days: next year, a range that ends before the bleacher was created, a start after the end", () => {
+    expect(gpsPeriod(gpsBleacher, { from: "2027-01-01", to: "2027-12-31" }, TODAY)).toBeNull();
+    expect(gpsPeriod(gpsBleacher, { from: null, to: "2026-10-29" }, TODAY)).toBeNull();
+    expect(gpsPeriod(gpsBleacher, { from: "2026-12-01", to: "2026-11-01" }, TODAY)).toBeNull();
+  });
+
+  it("is null for a bleacher with no device or a blank one, and for All time with no creation day", () => {
+    expect(gpsPeriod(bleacher({ linxup_device_id: null }), ALL_TIME, TODAY)).toBeNull();
+    expect(gpsPeriod(bleacher({ linxup_device_id: "  " }), ALL_TIME, TODAY)).toBeNull();
+    expect(gpsPeriod(bleacher({ created_at: null }), ALL_TIME, TODAY)).toBeNull();
+  });
+
+  it("a null creation day with a bounded range takes the range as it is", () => {
+    const unknown = bleacher({ created_at: null });
+    expect(gpsPeriod(unknown, { from: "2026-11-01", to: "2026-11-30" }, TODAY)).toEqual({
+      start: "2026-11-01",
+      end: "2026-11-30",
+      days: 30,
+    });
+  });
+
+  it("gpsDays is its count, and gpsCents is 12,000 / 365 for each of them", () => {
+    const ranges: RoiRange[] = [
+      ALL_TIME,
+      { from: "2026-11-01", to: "2026-11-30" },
+      { from: "2026-12-01", to: "2026-12-31" },
+      { from: "2027-01-01", to: null },
+      { from: "2026-12-01", to: "2026-11-01" },
+    ];
+    for (const range of ranges) {
+      const period = gpsPeriod(gpsBleacher, range, TODAY);
+      expect(gpsDays(gpsBleacher, range, TODAY)).toBe(period?.days ?? 0);
+      expect(gpsCents(gpsBleacher, range, TODAY)).toBeCloseTo(
+        ((period?.days ?? 0) * 12_000) / 365,
+        9,
+      );
     }
   });
 });

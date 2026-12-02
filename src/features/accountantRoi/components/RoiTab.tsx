@@ -7,6 +7,8 @@ import { AuditRangeControls } from "@/features/accountantAudit/components/AuditR
 import { KPI_TIMEZONE } from "@/features/accountantKpi/utils/collectionDays";
 import { useRoiData } from "../hooks/useRoiData";
 import { useRoiRange } from "../hooks/useRoiRange";
+import type { RoiRowNumbers } from "../utils/roiNumbers";
+import type { RoiBreakdownKind } from "../utils/roiBreakdown";
 import { buildRoiCsv } from "../utils/roiCsv";
 import {
   DEFAULT_ROI_SORT,
@@ -15,6 +17,7 @@ import {
   type RoiSort,
   type RoiSortKey,
 } from "../utils/roiSort";
+import { RoiBreakdownModal } from "./RoiBreakdownModal";
 import { RoiTable } from "./RoiTable";
 
 // The texts of the (i) are in spec §3 and live beside the table that draws them (RoiTable.tsx);
@@ -26,6 +29,9 @@ export function rateNote(count: number): string {
   const amounts = count === 1 ? "1 amount in CAD was" : `${count} amounts in CAD were`;
   return `${amounts} converted at the fixed rate 1 USD = 1.37 CAD because the exchange rates are not available.`;
 }
+
+/** The modal that is open: which bleacher, and which number of it (spec 07, §2.5). */
+type OpenBreakdown = { bleacherId: string; number: number | null; kind: RoiBreakdownKind };
 
 function Message({ children }: { children: string }) {
   return (
@@ -44,7 +50,10 @@ function Message({ children }: { children: string }) {
  * It reads the range from the URL (`useRoiRange`) and the numbers from the local database
  * (`useRoiData`), keeps the sort in its own state (D25: not in the URL) and registers the CSV with
  * the page's Export to CSV button. While anything loads it shows `Loading...`, never zeros.
- * docs/specs/accountant-roi-05-tab.md §1 and §2.1 (D13 to D25).
+ * A click on the Revenue or the Costs of a row opens a modal of that number, which is this tab's
+ * state: it is given the data of the numbers, and another tab of the page unmounts it with the rest.
+ * docs/specs/accountant-roi-05-tab.md §1 and §2.1 (D13 to D25), and
+ * docs/specs/accountant-roi-07-breakdown.md §2.5.
  */
 export function RoiTab() {
   const { range, setRange, isInverted } = useRoiRange();
@@ -52,7 +61,7 @@ export function RoiTab() {
   // The range object is new on every render; the numbers are worked out again only when a date changes.
   const { from, to } = range;
   const stableRange = useMemo(() => ({ from, to }), [from, to]);
-  const { numbers, isLoading, error } = useRoiData(stableRange);
+  const { numbers, breakdown, isLoading, error } = useRoiData(stableRange);
 
   // Today as a Toronto day, so that the presets agree with the days of the numbers (§1.1); taken
   // once, so a tab left open past midnight keeps its day until it is reloaded (§5).
@@ -63,6 +72,14 @@ export function RoiTab() {
     (key: RoiSortKey) => setSort((current) => nextRoiSort(current, key)),
     [],
   );
+
+  const [open, setOpen] = useState<OpenBreakdown | null>(null);
+  const handleOpen = useCallback(
+    (row: RoiRowNumbers, kind: RoiBreakdownKind) =>
+      setOpen({ bleacherId: row.bleacherId, number: row.bleacherNumber, kind }),
+    [],
+  );
+  const handleClose = useCallback(() => setOpen(null), []);
 
   const rows = numbers?.rows;
   const sortedRows = useMemo(() => (rows ? sortRoiRows(rows, sort) : []), [rows, sort]);
@@ -90,7 +107,7 @@ export function RoiTab() {
       </div>
     );
   } else {
-    body = <RoiTable rows={sortedRows} sort={sort} onSort={handleSort} />;
+    body = <RoiTable rows={sortedRows} sort={sort} onSort={handleSort} onOpen={handleOpen} />;
   }
 
   const fallbackCount = !isInverted && !error && !isLoading ? (numbers?.fallbackCount ?? 0) : 0;
@@ -109,6 +126,14 @@ export function RoiTab() {
         </p>
       )}
       <div className="mt-4">{body}</div>
+      {open && (
+        <RoiBreakdownModal
+          bleacher={{ id: open.bleacherId, number: open.number }}
+          kind={open.kind}
+          inputs={breakdown}
+          onClose={handleClose}
+        />
+      )}
     </div>
   );
 }

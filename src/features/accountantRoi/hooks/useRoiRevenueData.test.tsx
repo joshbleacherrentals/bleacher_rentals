@@ -58,7 +58,7 @@ vi.mock("@/features/quotesAndBookings/hooks/useOfficeCurrencies", () => ({
 const queries = await import("./useRoiRevenueData");
 const { useRoiRevenueData } = queries;
 const { buildKpiPaymentsQuery } = await import("@/features/accountantKpi/hooks/useKpiData");
-const { bleacherEarnings } = await import("../utils/bleacherEarnings");
+const { bleacherEarnings, toEarnings } = await import("../utils/bleacherEarnings");
 
 let sqlite: DatabaseSync;
 const run = (compiled: { sql: string; parameters: readonly unknown[] }) =>
@@ -69,7 +69,7 @@ beforeEach(() => {
   sqlite.exec(`
     create table "Events" (
       id text primary key, event_status text, deleted integer, sales_office_uuid text,
-      tax_percent real, tax_amount_cents integer, contract_revenue_cents integer
+      tax_percent real, tax_amount_cents integer, contract_revenue_cents integer, event_name text
     );
     create table "EventLineItems" (
       id text primary key, event_uuid text, bleacher_type_uuid text, quantity integer,
@@ -92,19 +92,20 @@ describe("the events query (R1)", () => {
   it("returns booked and unsigned-changes events that are not deleted, and nothing else", () => {
     sqlite.exec(`
       insert into "Events" values
-        ('b1', 'booked', 0, 'o1', 13, 100, 3070000),
-        ('u1', 'unsigned_changes', 0, null, null, null, null),
-        ('b2', 'booked', 1, null, null, null, null),
-        ('u2', 'unsigned_changes', 1, null, null, null, null),
-        ('q1', 'quoted', 0, null, null, null, null),
-        ('l1', 'lost', 0, null, null, null, null),
-        ('d1', 'draft', 0, null, null, null, null),
-        ('n1', null, 0, null, null, null, null);
+        ('b1', 'booked', 0, 'o1', 13, 100, 3070000, 'Spring Fair'),
+        ('u1', 'unsigned_changes', 0, null, null, null, null, null),
+        ('b2', 'booked', 1, null, null, null, null, 'Deleted'),
+        ('u2', 'unsigned_changes', 1, null, null, null, null, 'Deleted'),
+        ('q1', 'quoted', 0, null, null, null, null, 'Quote'),
+        ('l1', 'lost', 0, null, null, null, null, 'Lost'),
+        ('d1', 'draft', 0, null, null, null, null, 'Draft'),
+        ('n1', null, 0, null, null, null, null, 'No status');
     `);
     const rows = run(queries.buildRoiEventsQuery().compile());
     expect(rows.toSorted((a, b) => a.id.localeCompare(b.id))).toEqual([
       {
         id: "b1",
+        event_name: "Spring Fair",
         sales_office_uuid: "o1",
         tax_percent: 13,
         tax_amount_cents: 100,
@@ -112,12 +113,24 @@ describe("the events query (R1)", () => {
       },
       {
         id: "u1",
+        event_name: null,
         sales_office_uuid: null,
         tax_percent: null,
         tax_amount_cents: null,
         contract_revenue_cents: null,
       },
     ]);
+    // Spec 07: the name of an event is read for the modal.
+    expect(Object.keys(rows[0]).sort()).toEqual(
+      [
+        "contract_revenue_cents",
+        "event_name",
+        "id",
+        "sales_office_uuid",
+        "tax_amount_cents",
+        "tax_percent",
+      ].sort(),
+    );
   });
 });
 
@@ -251,7 +264,7 @@ describe("the payments query", () => {
 describe("the five queries together", () => {
   it("feed bleacherEarnings: the event of the request, one 15-row bleacher, half paid", () => {
     sqlite.exec(`
-      insert into "Events" values ('E1', 'booked', 0, null, 8, null, null);
+      insert into "Events" values ('E1', 'booked', 0, null, 8, null, null, 'Spring Fair');
       insert into "EventLineItems" values
         ('l1', 'E1', 't15', 2, 410000, 0),
         ('l2', 'E1', 't10', 5, 310000, 0),
@@ -283,7 +296,7 @@ describe("the five queries together", () => {
       // 3,000,000 with 13% tax in it, three bleachers attached, one of them deleted. Paid in full,
       // the two live ones earn a third of the amount without the tax each.
       sqlite.exec(`
-        insert into "Events" values ('E', '${status}', 0, null, 13, null, 3000000);
+        insert into "Events" values ('E', '${status}', 0, null, 13, null, 3000000, 'No lines');
         insert into "Bleachers" values ('B1', 't10', 0), ('B2', 't7', 0), ('B3', 't10', 1);
         insert into "BleacherEvents" values ('be1', 'E', 'B1'), ('be2', 'E', 'B2'), ('be3', 'E', 'B3');
         insert into "PaymentHistory" values
@@ -323,6 +336,7 @@ describe("the hook", () => {
       Events: ready([
         {
           id: "E",
+          event_name: "Spring Fair",
           sales_office_uuid: null,
           tax_percent: null,
           tax_amount_cents: null,
@@ -391,6 +405,7 @@ describe("the hook", () => {
     state.results.Events = ready([
       {
         id: "E",
+        event_name: "No lines",
         sales_office_uuid: null,
         tax_percent: null,
         tax_amount_cents: null,
@@ -424,6 +439,80 @@ describe("the hook", () => {
     render();
     expect(seen!.isLoading).toBe(false);
     expect(seen!.earnings).toEqual([]);
+    expect(seen!.earningRows).toEqual([]);
+  });
+
+  // docs/specs/accountant-roi-07-breakdown.md §2.2: the hook also returns the rows behind the
+  // earnings, and the earnings are made from them once.
+  describe("the rows behind the earnings (spec 07)", () => {
+    const payment = (id: string, amount: number, paidAt: string) => ({
+      id,
+      event_uuid: "E",
+      installment_id: null,
+      amount_cents: amount,
+      currency: "USD",
+      status: "succeeded",
+      paid_at: paidAt,
+      created_at: paidAt,
+      deleted_at: null,
+    });
+
+    it("gives one row for each counted payment, with the event's name and the payment as it is", () => {
+      render();
+      expect(seen!.earningRows).toEqual([
+        {
+          bleacherId: "B10",
+          eventId: "E",
+          eventName: "Spring Fair",
+          paymentId: "P1",
+          day: "2026-11-03",
+          currency: "USD",
+          paymentCents: 310000,
+          cents: 310000,
+        },
+      ]);
+    });
+
+    it("keeps a payment that earned nothing as a row of 0, and leaves it out of the earnings", () => {
+      state.results.PaymentHistory = ready([
+        payment("P1", 310000, "2026-11-03 17:00:00+00"),
+        payment("P2", 50000, "2026-11-04 17:00:00+00"),
+      ]);
+      render();
+      expect(seen!.earningRows!.map((r) => [r.paymentId, r.cents])).toEqual([
+        ["P1", 310000],
+        ["P2", 0],
+      ]);
+      expect(seen!.earnings).toHaveLength(1);
+    });
+
+    it("earnings is the rows without the rows of 0", () => {
+      state.results.PaymentHistory = ready([
+        payment("P1", 310000, "2026-11-03 17:00:00+00"),
+        payment("P2", 50000, "2026-11-04 17:00:00+00"),
+      ]);
+      render();
+      expect(seen!.earnings).toEqual(toEarnings(seen!.earningRows!));
+    });
+
+    it.each(["Events", "EventLineItems", "BleacherEvents", "Attached", "PaymentHistory"])(
+      "has no rows while the %s query is loading",
+      (table) => {
+        state.results[table] = { data: undefined, isLoading: true, error: undefined };
+        render();
+        expect(seen!.earningRows).toBeUndefined();
+      },
+    );
+
+    it("has no rows after an error, and while the office currencies load", () => {
+      state.results.Attached = { data: undefined, isLoading: false, error: new Error("boom") };
+      render();
+      expect(seen!.earningRows).toBeUndefined();
+      state.results.Attached = ready([{ event_uuid: "E", attached_count: 1 }]);
+      state.currencies = { currencyByOfficeId: new Map(), isLoading: true };
+      render();
+      expect(seen!.earningRows).toBeUndefined();
+    });
   });
 
   it("takes the currency of an event from its sales office", () => {
@@ -431,6 +520,7 @@ describe("the hook", () => {
     state.results.Events = ready([
       {
         id: "E",
+        event_name: "Spring Fair",
         sales_office_uuid: "office-ca",
         tax_percent: null,
         tax_amount_cents: null,

@@ -13,7 +13,8 @@ import { calculateDriverPay } from "@/features/workTrackers/util";
  * employee's) is worked out the way the work tracker form does it, with `calculateDriverPay`: the
  * size of the loaded haul in the driver's own unit, at the rate of the band that holds it, else at
  * `pay_rate_cents`. A trip that cannot be worked out costs 0, silently (D10). Nothing is rounded.
- * Pure: no clock, no I/O, no mutation of the caller's rows.
+ * Every cost carries the id of its tracker (docs/specs/accountant-roi-07-breakdown.md §2.1). Pure: no
+ * clock, no I/O, no mutation of the caller's rows.
  */
 
 export type RoiTrackerRow = {
@@ -48,6 +49,9 @@ export type RoiCost = {
   day: string; // YYYY-MM-DD
   currency: Currency;
   cents: number; // fractional allowed; never negative
+  /** What the cost is, and the id of its tracker or repair: the modal names and joins costs by them. */
+  kind: "tracker" | "repair";
+  sourceId: string;
 };
 
 type PayUnit = "KM" | "MI" | "HR";
@@ -143,7 +147,7 @@ export function trackerCosts(
         ? (tracker.pay_cents as number)
         : workedOutCents(tracker, driver, currency, bands.get(driver.id) ?? []);
 
-    costs.push({ bleacherId, day, currency, cents });
+    costs.push({ bleacherId, day, currency, cents, kind: "tracker", sourceId: tracker.id });
   }
   return costs;
 }

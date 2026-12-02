@@ -9,6 +9,8 @@ const repair = (overrides: Partial<RoiRepairRow> = {}): RoiRepairRow => ({
   id: "R1",
   event_start: "2026-11-03",
   currency: "USD",
+  event_name: "Brake repair",
+  vendor_uuid: "V1",
   ...overrides,
 });
 
@@ -26,7 +28,14 @@ const line = (overrides: Partial<RoiRepairLineRow> = {}): RoiRepairLineRow => ({
 describe("E9 (D11): what a service costs", () => {
   it("labor + parts + tax + freight: 20,000 cents on the repair's event_start", () => {
     expect(repairCosts([repair()], [line()])).toEqual([
-      { bleacherId: "B1", day: "2026-11-03", currency: "USD", cents: 20_000 },
+      {
+        bleacherId: "B1",
+        day: "2026-11-03",
+        currency: "USD",
+        cents: 20_000,
+        kind: "repair",
+        sourceId: "R1",
+      },
     ]);
   });
 
@@ -38,13 +47,27 @@ describe("E9 (D11): what a service costs", () => {
       freight_cents: 250,
     });
     expect(repairCosts([repair()], [partial])).toEqual([
-      { bleacherId: "B1", day: "2026-11-03", currency: "USD", cents: 5_250 },
+      {
+        bleacherId: "B1",
+        day: "2026-11-03",
+        currency: "USD",
+        cents: 5_250,
+        kind: "repair",
+        sourceId: "R1",
+      },
     ]);
   });
 
   it("is in the currency of the repair", () => {
     expect(repairCosts([repair({ currency: "CAD" })], [line()])).toEqual([
-      { bleacherId: "B1", day: "2026-11-03", currency: "CAD", cents: 20_000 },
+      {
+        bleacherId: "B1",
+        day: "2026-11-03",
+        currency: "CAD",
+        cents: 20_000,
+        kind: "repair",
+        sourceId: "R1",
+      },
     ]);
   });
 
@@ -81,8 +104,22 @@ describe("a line gives one cost", () => {
       ],
     );
     expect(result.toSorted((a, b) => a.bleacherId.localeCompare(b.bleacherId))).toEqual([
-      { bleacherId: "B1", day: "2026-11-03", currency: "USD", cents: 20_000 },
-      { bleacherId: "B2", day: "2026-11-03", currency: "USD", cents: 1_000 },
+      {
+        bleacherId: "B1",
+        day: "2026-11-03",
+        currency: "USD",
+        cents: 20_000,
+        kind: "repair",
+        sourceId: "R1",
+      },
+      {
+        bleacherId: "B2",
+        day: "2026-11-03",
+        currency: "USD",
+        cents: 1_000,
+        kind: "repair",
+        sourceId: "R1",
+      },
     ]);
   });
 
@@ -114,9 +151,52 @@ describe("a line gives one cost", () => {
       ],
     );
     expect(result.toSorted((a, b) => a.day.localeCompare(b.day))).toEqual([
-      { bleacherId: "B1", day: "2026-10-01", currency: "CAD", cents: 700 },
-      { bleacherId: "B1", day: "2026-11-03", currency: "USD", cents: 20_000 },
+      {
+        bleacherId: "B1",
+        day: "2026-10-01",
+        currency: "CAD",
+        cents: 700,
+        kind: "repair",
+        sourceId: "R2",
+      },
+      {
+        bleacherId: "B1",
+        day: "2026-11-03",
+        currency: "USD",
+        cents: 20_000,
+        kind: "repair",
+        sourceId: "R1",
+      },
     ]);
+  });
+});
+
+describe("spec 07 (R16): every cost says what it is and where it came from", () => {
+  it("is a repair cost, with the id of its repair (not of the service)", () => {
+    const [cost] = repairCosts(
+      [repair({ id: "R-42" })],
+      [line({ maintenance_event_uuid: "R-42" })],
+    );
+    expect(cost.kind).toBe("repair");
+    expect(cost.sourceId).toBe("R-42");
+  });
+
+  it("two services of one repair carry the same repair id, so a list can add them into one row (D44)", () => {
+    const result = repairCosts(
+      [repair({ id: "R-42" })],
+      [
+        line({ maintenance_event_uuid: "R-42", labor_cents: 10_000 }),
+        line({ maintenance_event_uuid: "R-42", labor_cents: 5_000 }),
+      ],
+    );
+    expect(result.map((c) => c.sourceId)).toEqual(["R-42", "R-42"]);
+  });
+
+  it("the name and the vendor of a repair are not part of a cost: they reach the list through the labels", () => {
+    const [cost] = repairCosts([repair({ event_name: "Welding", vendor_uuid: "V9" })], [line()]);
+    expect(Object.keys(cost).sort()).toEqual(
+      ["bleacherId", "cents", "currency", "day", "kind", "sourceId"].sort(),
+    );
   });
 });
 

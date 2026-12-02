@@ -13,6 +13,7 @@ vi.mock("@/components/InfoTooltip", () => ({
   },
 }));
 
+import type { RoiBreakdownKind } from "../utils/roiBreakdown";
 import type { RoiRowNumbers } from "../utils/roiNumbers";
 import type { RoiSort } from "../utils/roiSort";
 import { COSTS_HINT, MARGIN_HINT, PROFIT_HINT, REVENUE_HINT, ROI_HINT, RoiTable } from "./RoiTable";
@@ -43,8 +44,12 @@ const e11 = (id: string, number: number | null) =>
   });
 
 const NUMBER_ASC: RoiSort = { key: "number", direction: "asc" };
-const render = (rows: RoiRowNumbers[], sort: RoiSort = NUMBER_ASC, onSort = () => {}) =>
-  renderToStaticMarkup(<RoiTable rows={rows} sort={sort} onSort={onSort} />);
+const render = (
+  rows: RoiRowNumbers[],
+  sort: RoiSort = NUMBER_ASC,
+  onSort = () => {},
+  onOpen: (row: RoiRowNumbers, kind: RoiBreakdownKind) => void = () => {},
+) => renderToStaticMarkup(<RoiTable rows={rows} sort={sort} onSort={onSort} onOpen={onOpen} />);
 
 /** The body rows of the table: the bleacher number of the attribute and the text of each cell. */
 function bodyRows(html: string) {
@@ -56,6 +61,15 @@ function bodyRows(html: string) {
     }));
     return { number, cells };
   });
+}
+
+/** Every element of a React tree with this test id, in the order they are drawn. */
+function findAllByTestId(node: any, testId: string): any[] {
+  if (node == null || typeof node !== "object") return [];
+  if (Array.isArray(node)) return node.flatMap((child) => findAllByTestId(child, testId));
+  if (node.props?.["data-testid"] === testId) return [node];
+  if (typeof node.type === "function") return findAllByTestId(node.type(node.props), testId);
+  return findAllByTestId(node.props?.children, testId);
 }
 
 /** The first element of a React tree with this test id; components are called to see inside them. */
@@ -112,7 +126,12 @@ describe("the headers (D14)", () => {
 
   it("a click on a header calls onSort with its key", () => {
     const keys: string[] = [];
-    const tree = RoiTable({ rows: [], sort: NUMBER_ASC, onSort: (key) => keys.push(key) });
+    const tree = RoiTable({
+      rows: [],
+      sort: NUMBER_ASC,
+      onSort: (key) => keys.push(key),
+      onOpen: () => {},
+    });
     for (const key of ["number", "revenue", "costs", "profit", "roi", "margin"]) {
       findByTestId(tree, `roi-sort-${key}`).props.onClick();
     }
@@ -253,6 +272,132 @@ describe("the rows (D13, D14)", () => {
     for (const tag of rowTags) expect(tag).not.toContain("cursor-pointer");
     expect(html).not.toMatch(/total/i);
     expect(html).not.toContain("<tfoot");
+  });
+});
+
+// docs/specs/accountant-roi-07-breakdown.md §2.4 and §5 (D32, D42): the Revenue number and the Costs
+// number of each row are buttons that open the modal; no other cell is.
+describe("the Revenue and Costs buttons (D32, D42)", () => {
+  const tableOf = (
+    rows: RoiRowNumbers[],
+    onOpen: (r: RoiRowNumbers, k: RoiBreakdownKind) => void,
+  ) => RoiTable({ rows, sort: NUMBER_ASC, onSort: () => {}, onOpen });
+
+  it("every row has a Revenue button and a Costs button, with the test ids of the spec", () => {
+    const html = render([e11("a", 1), e11("b", 2)]);
+    expect(html.match(/data-testid="roi-open-revenue"/g)).toHaveLength(2);
+    expect(html.match(/data-testid="roi-open-costs"/g)).toHaveLength(2);
+  });
+
+  it("each is a button of type button that says it opens a dialog", () => {
+    const html = render([e11("a", 1)]);
+    for (const testId of ["roi-open-revenue", "roi-open-costs"]) {
+      const tag = html.match(new RegExp(`<button[^>]*data-testid="${testId}"[^>]*>`))?.[0] ?? "";
+      expect(tag).toContain('type="button"');
+      expect(tag).toContain('aria-haspopup="dialog"');
+    }
+  });
+
+  it("the button holds the text the cell had: $3,895 and $810", () => {
+    const html = render([e11("a", 12)]);
+    expect(html).toMatch(/<button[^>]*data-testid="roi-open-revenue"[^>]*>\$3,895<\/button>/);
+    expect(html).toMatch(/<button[^>]*data-testid="roi-open-costs"[^>]*>\$810<\/button>/);
+  });
+
+  it("the cell text is the same as before, so the row still reads $3,895, $810, $3,085, 380.86%, 79.20%", () => {
+    const [first] = bodyRows(render([e11("a", 12)]));
+    expect(first.cells.map((c) => c.text)).toEqual([
+      "12",
+      "$3,895",
+      "$810",
+      "$3,085",
+      "380.86%",
+      "79.20%",
+    ]);
+  });
+
+  it("looks like a link: a dotted underline, the pointer, darker on hover, in the colour of the column", () => {
+    const html = render([e11("a", 1)]);
+    for (const testId of ["roi-open-revenue", "roi-open-costs"]) {
+      const tag = html.match(new RegExp(`<button[^>]*data-testid="${testId}"[^>]*>`))?.[0] ?? "";
+      expect(tag).toContain("underline");
+      expect(tag).toContain("decoration-dotted");
+      expect(tag).toContain("cursor-pointer");
+      expect(tag).toMatch(/hover:text-/);
+      // No colour of its own, so it keeps the one of its cell (grey, or dark blue when sorted).
+      expect(tag).not.toMatch(/(?<!hover:)text-(gray|darkBlue|red|blue)/);
+    }
+  });
+
+  it("a $0 cell is a button too (D42)", () => {
+    const html = render([row("a", 4)]);
+    expect(html).toMatch(/<button[^>]*data-testid="roi-open-revenue"[^>]*>\$0<\/button>/);
+    expect(html).toMatch(/<button[^>]*data-testid="roi-open-costs"[^>]*>\$0<\/button>/);
+  });
+
+  it("a row of a bleacher with no number has them too", () => {
+    expect(render([e11("a", null)])).toContain('data-testid="roi-open-revenue"');
+  });
+
+  it("no other cell is a button: the bleacher, Profit, ROI and Margin are plain text", () => {
+    const html = render([e11("a", 12)]);
+    const rowHtml = html.match(/<tr[^>]*data-testid="roi-row"[^>]*>([^]*?)<\/tr>/)![1];
+    expect(rowHtml.match(/<button/g)).toHaveLength(2);
+    const cells = [...rowHtml.matchAll(/<td[^>]*>([^]*?)<\/td>/g)].map((c) => c[1]);
+    expect(cells[0]).not.toContain("<button");
+    for (const i of [3, 4, 5]) expect(cells[i]).not.toContain("<button");
+  });
+
+  it("the headings are still the only other buttons: six sort buttons, and nothing else clickable", () => {
+    const html = render([e11("a", 1)]);
+    expect(html.match(/<button/g)).toHaveLength(6 + 2);
+  });
+
+  it("a click on Revenue calls onOpen with the row and revenue; a click on Costs with the row and costs", () => {
+    const calls: [RoiRowNumbers, RoiBreakdownKind][] = [];
+    const a = e11("a", 10);
+    const b = e11("b", 20);
+    const tree = tableOf([a, b], (r, k) => calls.push([r, k]));
+    const revenue = findAllByTestId(tree, "roi-open-revenue");
+    const costs = findAllByTestId(tree, "roi-open-costs");
+    expect(revenue).toHaveLength(2);
+    expect(costs).toHaveLength(2);
+
+    revenue[1].props.onClick();
+    costs[0].props.onClick();
+    revenue[0].props.onClick();
+    expect(calls).toEqual([
+      [b, "revenue"],
+      [a, "costs"],
+      [a, "revenue"],
+    ]);
+  });
+
+  it("the row handed to onOpen is the row of the table, so the modal knows the bleacher's id and number", () => {
+    const calls: RoiRowNumbers[] = [];
+    const only = e11("bleacher-id-9", 77);
+    findAllByTestId(
+      tableOf([only], (r) => calls.push(r)),
+      "roi-open-costs",
+    )[0].props.onClick();
+    expect(calls[0].bleacherId).toBe("bleacher-id-9");
+    expect(calls[0].bleacherNumber).toBe(77);
+  });
+
+  it("opening changes nothing in the sort: a click does not call onSort", () => {
+    const sorted: string[] = [];
+    const tree = RoiTable({
+      rows: [e11("a", 1)],
+      sort: NUMBER_ASC,
+      onSort: (key) => sorted.push(key),
+      onOpen: () => {},
+    });
+    findAllByTestId(tree, "roi-open-revenue")[0].props.onClick();
+    expect(sorted).toEqual([]);
+  });
+
+  it("while the table has no rows there is nothing to click", () => {
+    expect(render([])).not.toContain("roi-open-");
   });
 });
 

@@ -2,34 +2,47 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { DateTime } from "luxon";
 
-// docs/specs/accountant-roi-05-tab.md §1.1 to §1.5, §2.1, §3, §5 and §6 (D13 to D25).
+// docs/specs/accountant-roi-05-tab.md §1.1 to §1.5, §2.1, §3, §5 and §6 (D13 to D25), and
+// docs/specs/accountant-roi-07-breakdown.md §2.5 and §5 (the open modal is the tab's state).
 
 let range: { from: string | null; to: string | null } = { from: null, to: null };
 let isInverted = false;
 const setRange = vi.fn();
 let data: {
   numbers: { rows: RoiRowNumbers[]; fallbackCount: number } | undefined;
+  breakdown: RoiBreakdownInputs | undefined;
   isLoading: boolean;
   error: Error | undefined;
 };
 const dataCalls: { from: string | null; to: string | null }[] = [];
 const csvRegistrations: [string, () => string, boolean][] = [];
 const controlsProps: { range: unknown; onChange: unknown; today?: DateTime }[] = [];
-const tableProps: { onSort: (key: RoiSortKey) => void }[] = [];
+const tableProps: {
+  onSort: (key: RoiSortKey) => void;
+  onOpen: (row: RoiRowNumbers, kind: RoiBreakdownKind) => void;
+}[] = [];
+const modalProps: RoiBreakdownModalProps[] = [];
 
 // The sort is the tab's own state (D25). A static render cannot click, so the test holds the state:
 // it hands the tab the sort it wants and records the setter the tab calls on a click.
+// The open modal is the tab's other state (spec 07): it starts as null, the sort starts as an object.
 let currentSort: RoiSort = { key: "number", direction: "asc" };
+let currentOpen: { bleacherId: string; number: number | null; kind: RoiBreakdownKind } | null =
+  null;
 const setSortSpy = vi.fn();
+const setOpenSpy = vi.fn();
 vi.mock("react", async (orig) => {
   const actual = await orig<typeof import("react")>();
   return {
     ...actual,
-    // A lazy initial value (the day of "now") is left alone; the sort is a plain value.
+    // A lazy initial value (the day of "now") is left alone; the modal starts as null; the sort is
+    // a plain value.
     useState: (initial: unknown) =>
       typeof initial === "function"
         ? actual.useState(initial as () => unknown)
-        : [currentSort, setSortSpy],
+        : initial === null
+          ? [currentOpen, setOpenSpy]
+          : [currentSort, setSortSpy],
   };
 });
 
@@ -65,8 +78,19 @@ vi.mock("./RoiTable", async (orig) => {
   };
 });
 
+// The modal has its own test; here only what the tab hands it is recorded.
+vi.mock("./RoiBreakdownModal", () => ({
+  RoiBreakdownModal: (props: RoiBreakdownModalProps) => {
+    modalProps.push(props);
+    return <div data-testid="roi-breakdown-stub" />;
+  },
+}));
+
+import type { RoiBreakdownInputs } from "../hooks/useRoiData";
+import type { RoiBreakdownKind } from "../utils/roiBreakdown";
 import type { RoiRowNumbers } from "../utils/roiNumbers";
 import { DEFAULT_ROI_SORT, type RoiSort, type RoiSortKey } from "../utils/roiSort";
+import type { RoiBreakdownModalProps } from "./RoiBreakdownModal";
 import {
   COSTS_HINT,
   MARGIN_HINT,
@@ -101,6 +125,17 @@ const e11 = (id: string, number: number | null) =>
     roi: (3085 / 810) * 100,
     margin: (3085 / 3895) * 100,
   });
+
+/** What the modal is given: the data of the numbers, with the range of the tab. */
+const BREAKDOWN: RoiBreakdownInputs = {
+  earningRows: [],
+  costs: [],
+  bleachers: [],
+  labels: new Map(),
+  range: { from: "2026-11-01", to: "2026-11-30" },
+  today: "2026-12-01",
+  rates: { rateFor: () => null },
+};
 
 const render = () => renderToStaticMarkup(<RoiTab />);
 
@@ -139,13 +174,17 @@ beforeEach(() => {
   isInverted = false;
   setRange.mockReset();
   setSortSpy.mockReset();
+  setOpenSpy.mockReset();
   currentSort = DEFAULT_ROI_SORT;
+  currentOpen = null;
   dataCalls.length = 0;
   csvRegistrations.length = 0;
   controlsProps.length = 0;
   tableProps.length = 0;
+  modalProps.length = 0;
   data = {
     numbers: { rows: [e11("a", 20), e11("b", 10), e11("c", 30)], fallbackCount: 0 },
+    breakdown: BREAKDOWN,
     isLoading: false,
     error: undefined,
   };
@@ -206,9 +245,9 @@ describe("the layout (§1.2)", () => {
   });
 
   it("keeps the caption in every state, loading and error included", () => {
-    data = { numbers: undefined, isLoading: true, error: undefined };
+    data = { numbers: undefined, breakdown: undefined, isLoading: true, error: undefined };
     expect(element(render(), "roi-currency-caption")?.text).toBe("All amounts are in USD.");
-    data = { numbers: undefined, isLoading: false, error: new Error("x") };
+    data = { numbers: undefined, breakdown: undefined, isLoading: false, error: new Error("x") };
     expect(element(render(), "roi-currency-caption")?.text).toBe("All amounts are in USD.");
   });
 
@@ -237,7 +276,7 @@ describe("the numbers it asks for", () => {
 
 describe("the states (§1.4)", () => {
   it("Loading...: the card says it where the table would be, with no table and no numbers", () => {
-    data = { numbers: undefined, isLoading: true, error: undefined };
+    data = { numbers: undefined, breakdown: undefined, isLoading: true, error: undefined };
     const html = render();
     expect(element(html, "roi-loading")?.text).toBe("Loading...");
     expect(html).not.toContain('data-testid="roi-table"');
@@ -246,7 +285,7 @@ describe("the states (§1.4)", () => {
   });
 
   it("an error says Could not load the ROI. in red, with no table", () => {
-    data = { numbers: undefined, isLoading: false, error: new Error("boom") };
+    data = { numbers: undefined, breakdown: undefined, isLoading: false, error: new Error("boom") };
     const html = render();
     const message = element(html, "roi-message");
     expect(message?.text).toBe("Could not load the ROI.");
@@ -267,7 +306,7 @@ describe("the states (§1.4)", () => {
 
   it("the inverted range is told before an error and before loading, as on KPI and Audit", () => {
     isInverted = true;
-    data = { numbers: undefined, isLoading: true, error: new Error("x") };
+    data = { numbers: undefined, breakdown: undefined, isLoading: true, error: new Error("x") };
     const html = render();
     expect(html).toContain("The start date is after the end date.");
     expect(html).not.toContain("Could not load the ROI.");
@@ -350,13 +389,14 @@ describe("the note about the rate (D20, D22)", () => {
   });
 
   it("is not drawn while loading, after an error or for an inverted range", () => {
-    data = { numbers: undefined, isLoading: true, error: undefined };
+    data = { numbers: undefined, breakdown: undefined, isLoading: true, error: undefined };
     expect(render()).not.toContain("roi-note");
-    data = { numbers: undefined, isLoading: false, error: new Error("x") };
+    data = { numbers: undefined, breakdown: undefined, isLoading: false, error: new Error("x") };
     expect(render()).not.toContain("roi-note");
     isInverted = true;
     data = {
       numbers: { rows: [e11("a", 1)], fallbackCount: 4 },
+      breakdown: BREAKDOWN,
       isLoading: false,
       error: undefined,
     };
@@ -373,12 +413,13 @@ describe("Export to CSV (§1.5, D18)", () => {
   });
 
   it("is disabled while loading, whether or not rows are held", () => {
-    data = { numbers: undefined, isLoading: true, error: undefined };
+    data = { numbers: undefined, breakdown: undefined, isLoading: true, error: undefined };
     render();
     expect(lastCsv()[2]).toBe(true);
     // Loading is its own reason: it does not hang on the rows being empty.
     data = {
       numbers: { rows: [e11("a", 1)], fallbackCount: 0 },
+      breakdown: BREAKDOWN,
       isLoading: true,
       error: undefined,
     };
@@ -387,12 +428,13 @@ describe("Export to CSV (§1.5, D18)", () => {
   });
 
   it("is disabled after an error, whether or not rows are held", () => {
-    data = { numbers: undefined, isLoading: false, error: new Error("x") };
+    data = { numbers: undefined, breakdown: undefined, isLoading: false, error: new Error("x") };
     render();
     expect(lastCsv()[2]).toBe(true);
     // An error is its own reason: it does not hang on the rows being empty.
     data = {
       numbers: { rows: [e11("a", 1)], fallbackCount: 0 },
+      breakdown: BREAKDOWN,
       isLoading: false,
       error: new Error("x"),
     };
@@ -440,5 +482,116 @@ describe("Export to CSV (§1.5, D18)", () => {
     const html = render();
     expect(numbersOfRows(html)).toEqual(["2", "3", "1"]);
     expect(csvNumbers(lastCsv()[1]())).toEqual(["2", "3", "1"]);
+  });
+});
+
+// docs/specs/accountant-roi-07-breakdown.md §2.5 and §5: a click on a Revenue or a Costs opens the
+// modal of that bleacher and kind; the modal is the tab's state, and it is given the tab's data.
+describe("the modal of a number (spec 07)", () => {
+  const open = (row: RoiRowNumbers, kind: RoiBreakdownKind) => {
+    render();
+    tableProps.at(-1)!.onOpen(row, kind);
+  };
+
+  it("draws no modal while nothing is open", () => {
+    const html = render();
+    expect(html).not.toContain("roi-breakdown-stub");
+    expect(modalProps).toHaveLength(0);
+  });
+
+  it("hands the table a handler for the click", () => {
+    render();
+    expect(typeof tableProps.at(-1)!.onOpen).toBe("function");
+  });
+
+  it("a click on a Revenue sets the open state to that bleacher's id and number, and revenue", () => {
+    open(e11("bleacher-9", 77), "revenue");
+    expect(setOpenSpy).toHaveBeenCalledTimes(1);
+    expect(setOpenSpy).toHaveBeenCalledWith({
+      bleacherId: "bleacher-9",
+      number: 77,
+      kind: "revenue",
+    });
+  });
+
+  it("a click on a Costs sets the same with costs, and a bleacher with no number keeps null", () => {
+    open(e11("bleacher-9", null), "costs");
+    expect(setOpenSpy).toHaveBeenCalledWith({
+      bleacherId: "bleacher-9",
+      number: null,
+      kind: "costs",
+    });
+  });
+
+  it("a click changes no sort and no range", () => {
+    open(e11("a", 20), "revenue");
+    expect(setSortSpy).not.toHaveBeenCalled();
+    expect(setRange).not.toHaveBeenCalled();
+  });
+
+  it("when a modal is open the tab draws it, for the bleacher and kind of the state", () => {
+    currentOpen = { bleacherId: "bleacher-9", number: 77, kind: "costs" };
+    const html = render();
+    expect(html).toContain('data-testid="roi-breakdown-stub"');
+    expect(modalProps).toHaveLength(1);
+    expect(modalProps[0].bleacher).toEqual({ id: "bleacher-9", number: 77 });
+    expect(modalProps[0].kind).toBe("costs");
+  });
+
+  it("gives the modal the data of the numbers, so it shows the range of the tab", () => {
+    range = { from: "2026-11-01", to: "2026-11-30" };
+    data.breakdown = { ...BREAKDOWN, range };
+    currentOpen = { bleacherId: "a", number: 20, kind: "revenue" };
+    render();
+    expect(modalProps[0].inputs).toBe(data.breakdown);
+    expect(modalProps[0].inputs?.range).toEqual(dataCalls.at(-1));
+  });
+
+  it("closing it sets the open state back to nothing", () => {
+    currentOpen = { bleacherId: "a", number: 20, kind: "revenue" };
+    render();
+    modalProps[0].onClose();
+    expect(setOpenSpy).toHaveBeenCalledTimes(1);
+    expect(setOpenSpy).toHaveBeenCalledWith(null);
+  });
+
+  it("with nothing open again the modal is gone", () => {
+    currentOpen = { bleacherId: "a", number: 20, kind: "revenue" };
+    expect(render()).toContain("roi-breakdown-stub");
+    currentOpen = null;
+    expect(render()).not.toContain("roi-breakdown-stub");
+  });
+
+  it("keeps the modal while the data loads again, with no inputs, so it can say Loading...", () => {
+    data = { numbers: undefined, breakdown: undefined, isLoading: true, error: undefined };
+    currentOpen = { bleacherId: "a", number: 20, kind: "revenue" };
+    const html = render();
+    expect(html).toContain("roi-breakdown-stub");
+    expect(modalProps.at(-1)!.inputs).toBeUndefined();
+    expect(modalProps.at(-1)!.bleacher).toEqual({ id: "a", number: 20 });
+  });
+
+  it("the data hook is called once for each render, with the modal open or not", () => {
+    render();
+    expect(dataCalls).toHaveLength(1);
+    currentOpen = { bleacherId: "a", number: 20, kind: "revenue" };
+    render();
+    expect(dataCalls).toHaveLength(2);
+  });
+
+  it("the modal is drawn in the tab, after the table", () => {
+    currentOpen = { bleacherId: "a", number: 20, kind: "revenue" };
+    const html = render();
+    expect(html.indexOf("roi-breakdown-stub")).toBeGreaterThan(
+      html.indexOf('data-testid="roi-table"'),
+    );
+    expect(html.indexOf("roi-breakdown-stub")).toBeGreaterThan(
+      html.indexOf('data-testid="roi-tab"'),
+    );
+  });
+
+  it("the rows of the table are as sorted as before, with a modal open", () => {
+    currentOpen = { bleacherId: "a", number: 20, kind: "revenue" };
+    expect(numbersOfRows(render())).toEqual(["10", "20", "30"]);
   });
 });
