@@ -154,7 +154,7 @@ beforeEach(() => {
 describe("the texts of §3", () => {
   it("Revenue says which events and payments earn, that tax is not revenue and that a refund lowers it", () => {
     expect(REVENUE_HINT).toBe(
-      "Money received in the range from bookings that are booked or have unsigned changes, shared over the bleachers of each booking. A payment earns each bleacher the price of its type after the discount, times the part of the booking total, with tax, that the payment is. So tax is never revenue, and a booking that is half paid is half earned. A refund or a deleted payment lowers it.",
+      "Money received in the range from bookings that are booked or have unsigned changes, shared over the bleachers of each booking. A payment earns each bleacher the price of its type after the discount, times the part of the booking total, with tax, that the payment is. So tax is never revenue, and a booking that is half paid is half earned. A booking with no line items has no prices: its contract amount without tax is shared equally over all the bleachers attached to it, deleted ones included, and earned the same way as it is paid. A refund or a deleted payment lowers it.",
     );
   });
 

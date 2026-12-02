@@ -7,12 +7,13 @@ import type { RoiRowNumbers } from "../utils/roiNumbers";
 import type { RoiSort, RoiSortKey } from "../utils/roiSort";
 
 /**
- * The texts of the (i) next to the headings (D17): docs/specs/accountant-roi-05-tab.md §3. They are
+ * The texts of the (i) next to the headings (D17): docs/specs/accountant-roi-05-tab.md §3, and the
+ * Revenue text as docs/specs/accountant-roi-06-events-without-lines.md §2.4 words it. They are
  * kept beside the table that draws them, and RoiTab re-exports them, so the table needs nothing from
  * the tab that holds it.
  */
 export const REVENUE_HINT =
-  "Money received in the range from bookings that are booked or have unsigned changes, shared over the bleachers of each booking. A payment earns each bleacher the price of its type after the discount, times the part of the booking total, with tax, that the payment is. So tax is never revenue, and a booking that is half paid is half earned. A refund or a deleted payment lowers it.";
+  "Money received in the range from bookings that are booked or have unsigned changes, shared over the bleachers of each booking. A payment earns each bleacher the price of its type after the discount, times the part of the booking total, with tax, that the payment is. So tax is never revenue, and a booking that is half paid is half earned. A booking with no line items has no prices: its contract amount without tax is shared equally over all the bleachers attached to it, deleted ones included, and earned the same way as it is paid. A refund or a deleted payment lowers it.";
 
 export const COSTS_HINT =
   "Completed work trackers of the bleacher by the day of the trip (the driver's pay, or worked out from the driver's rate and the distance or drive time when the tracker has none), repairs by their start date, and GPS: $120 a year for each bleacher with a GPS tracker, for the days of the range up to today.";

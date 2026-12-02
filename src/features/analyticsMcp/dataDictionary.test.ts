@@ -101,6 +101,29 @@ describe("BUSINESS_RULES", () => {
     }
   });
 
+  // docs/specs/accountant-roi-06-events-without-lines.md §6 (D26 to D29): the rule of an event with
+  // no line items.
+  it("explains the Bleacher ROI of an event with no line items: the contract amount without tax, shared equally over all attached bleachers, earned as payments arrive", () => {
+    const rule = BUSINESS_RULES.find((r) => r.topic === "Bleacher ROI (Accountant ROI tab)");
+    expect(rule).toBeDefined();
+    for (const part of [
+      "NO LINE ITEMS",
+      "EventLineItems",
+      "contract_revenue_cents",
+      "without tax",
+      "tax_amount_cents",
+      "tax_percent",
+      "equally",
+      "BleacherEvents",
+      "deleted bleachers included",
+      "goes to nobody",
+      "as the payments arrive",
+      "earns nothing",
+    ]) {
+      expect(rule!.rule, part).toContain(part);
+    }
+  });
+
   it("has unique topics", () => {
     const topics = BUSINESS_RULES.map((r) => r.topic);
     expect(new Set(topics).size).toBe(topics.length);

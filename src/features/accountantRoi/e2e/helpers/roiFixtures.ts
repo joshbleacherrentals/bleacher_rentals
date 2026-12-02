@@ -117,7 +117,10 @@ export function createRoiFixtures() {
    * A booked event with no tax. `lines` are bleacher lines (`typeId`, `quantity`, `valueCents`);
    * `discountCents` is one discount line of that size (a positive number is written negative);
    * `bleachers` are assigned to it; `payments` are manual payments on the days given. `currency`
-   * CAD puts the event in a Canadian office and writes its lines and payments in CAD.
+   * CAD puts the event in a Canadian office and writes its lines and payments in CAD. `contractCents`
+   * writes the contract amount, which only an event with no lines at all (`lines: []`, no discount)
+   * is worked out from (docs/specs/accountant-roi-06-events-without-lines.md); an event with lines
+   * leaves it empty, as before.
    */
   async function booking(options: {
     name: string;
@@ -126,6 +129,7 @@ export function createRoiFixtures() {
     bleachers: RoiBleacher[];
     payments: { amountCents: number; paidDay: string }[];
     currency?: "USD" | "CAD";
+    contractCents?: number;
   }): Promise<{ eventId: string }> {
     const currency = options.currency ?? "USD";
     const { data: event, error } = await db()
@@ -142,6 +146,9 @@ export function createRoiFixtures() {
         tax_percent: 0,
         tax_amount_cents: 0,
         sales_office_uuid: currency === "CAD" ? await canadianOfficeId() : null,
+        ...(options.contractCents === undefined
+          ? {}
+          : { contract_revenue_cents: options.contractCents }),
       })
       .select("id")
       .single();
@@ -173,8 +180,10 @@ export function createRoiFixtures() {
         deleted: false,
       });
     }
-    const { error: lineError } = await db().from("EventLineItems").insert(lineRows);
-    if (lineError) throw new Error(`roi fixture: lines failed: ${lineError.message}`);
+    if (lineRows.length > 0) {
+      const { error: lineError } = await db().from("EventLineItems").insert(lineRows);
+      if (lineError) throw new Error(`roi fixture: lines failed: ${lineError.message}`);
+    }
 
     if (options.bleachers.length > 0) {
       const { error: linkError } = await db()

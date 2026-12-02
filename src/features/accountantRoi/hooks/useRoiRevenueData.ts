@@ -11,14 +11,17 @@ import { expect, useTypedQuery } from "@/lib/powersync/typedQuery";
 import {
   bleacherEarnings,
   type RoiAssignedBleacherRow,
+  type RoiAttachedCountRow,
   type RoiEarning,
   type RoiEventRow,
 } from "../utils/bleacherEarnings";
 import type { RoiLineRow } from "../utils/eventPrices";
 
 /**
- * The four local queries behind the revenue of the ROI tab, and the earnings worked out from them.
- * docs/specs/accountant-roi-02-revenue.md §2.1 and §2.3 (R1, R7).
+ * The five local queries behind the revenue of the ROI tab, and the earnings worked out from them.
+ * docs/specs/accountant-roi-02-revenue.md §2.1 and §2.3 (R1, R7), and
+ * docs/specs/accountant-roi-06-events-without-lines.md §2.3 (the contract amount and the count of
+ * attached bleachers, for an event with no line items).
  *
  * Nothing here depends on the date range, so choosing another range never runs `bleacherEarnings`
  * again: the range only filters the earnings this returns (spec 04). The queries are PowerSync
@@ -33,7 +36,13 @@ import type { RoiLineRow } from "../utils/eventPrices";
 export function buildRoiEventsQuery() {
   return db
     .selectFrom("Events")
-    .select(["id", "sales_office_uuid", "tax_percent", "tax_amount_cents"])
+    .select([
+      "id",
+      "sales_office_uuid",
+      "tax_percent",
+      "tax_amount_cents",
+      "contract_revenue_cents",
+    ])
     .where("event_status", "in", ["booked", "unsigned_changes"])
     .where("deleted", "=", 0);
 }
@@ -62,6 +71,23 @@ export function buildRoiAssignedQuery() {
     .where("b.deleted", "=", 0);
 }
 
+/**
+ * How many distinct bleachers are attached to each event, deleted bleachers included (D29 of the
+ * plan): there is no filter on `Bleachers.deleted`, and the join only leaves out an attachment whose
+ * bleacher does not exist, as the assigned query does. The count is written with the `fn` of the
+ * select callback: the app's `db` proxy strips the methods off `db.fn`.
+ */
+export function buildRoiAttachedQuery() {
+  return db
+    .selectFrom("BleacherEvents as be")
+    .innerJoin("Bleachers as b", "b.id", "be.bleacher_uuid")
+    .select(({ fn }) => [
+      "be.event_uuid as event_uuid",
+      fn.count<number>("be.bleacher_uuid").distinct().as("attached_count"),
+    ])
+    .groupBy("be.event_uuid");
+}
+
 export function useRoiRevenueData(): {
   /** Undefined while anything is loading or has failed. */
   earnings: RoiEarning[] | undefined;
@@ -74,11 +100,13 @@ export function useRoiRevenueData(): {
   const linesCompiled = useMemo(() => buildRoiLinesQuery().compile(), []);
   const assignedCompiled = useMemo(() => buildRoiAssignedQuery().compile(), []);
   const paymentsCompiled = useMemo(() => buildKpiPaymentsQuery().compile(), []);
+  const attachedCompiled = useMemo(() => buildRoiAttachedQuery().compile(), []);
 
   const events = useTypedQuery(eventsCompiled, expect<RoiEventRow>());
   const lines = useTypedQuery(linesCompiled, expect<RoiLineRow>());
   const assigned = useTypedQuery(assignedCompiled, expect<RoiAssignedBleacherRow>());
   const payments = useTypedQuery(paymentsCompiled, expect<ReceivablePaymentRow>());
+  const attached = useTypedQuery(attachedCompiled, expect<RoiAttachedCountRow>());
 
   // Until the office currencies have loaded every event reads as USD, which would leave the
   // payments of a Canadian event out, so that moment counts as loading.
@@ -87,8 +115,9 @@ export function useRoiRevenueData(): {
     events.isLoading ||
     lines.isLoading ||
     assigned.isLoading ||
-    payments.isLoading;
-  const error = events.error ?? lines.error ?? assigned.error ?? payments.error;
+    payments.isLoading ||
+    attached.isLoading;
+  const error = events.error ?? lines.error ?? assigned.error ?? payments.error ?? attached.error;
 
   const currencyOf = useCallback(
     (event: RoiEventRow): Currency =>
@@ -104,10 +133,20 @@ export function useRoiRevenueData(): {
         lines: lines.data,
         assigned: assigned.data,
         payments: payments.data,
+        attachedCounts: attached.data,
       },
       currencyOf,
     );
-  }, [isLoading, error, events.data, lines.data, assigned.data, payments.data, currencyOf]);
+  }, [
+    isLoading,
+    error,
+    events.data,
+    lines.data,
+    assigned.data,
+    payments.data,
+    attached.data,
+    currencyOf,
+  ]);
 
   return { earnings, isLoading, error };
 }

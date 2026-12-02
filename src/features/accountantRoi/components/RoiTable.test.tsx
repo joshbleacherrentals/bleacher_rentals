@@ -133,6 +133,14 @@ describe("the (i) of the headings (D17)", () => {
     ]);
   });
 
+  it("gives Revenue the text of spec 06 §2.4: a booking with no line items shares its contract amount without tax equally", () => {
+    render([e11("a", 1)]);
+    expect(tips[0].label).toBe("About Revenue");
+    expect(tips[0].content).toBe(
+      "Money received in the range from bookings that are booked or have unsigned changes, shared over the bleachers of each booking. A payment earns each bleacher the price of its type after the discount, times the part of the booking total, with tax, that the payment is. So tax is never revenue, and a booking that is half paid is half earned. A booking with no line items has no prices: its contract amount without tax is shared equally over all the bleachers attached to it, deleted ones included, and earned the same way as it is paid. A refund or a deleted payment lowers it.",
+    );
+  });
+
   it("names each icon after its heading, for screen readers", () => {
     render([e11("a", 1)]);
     expect(tips.map((t) => t.label)).toEqual([

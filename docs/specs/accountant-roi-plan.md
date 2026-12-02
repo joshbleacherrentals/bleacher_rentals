@@ -1,9 +1,10 @@
 # Accountant ROI tab: plan
 
-Status: **APPROVED 2026-12-01.** All 25 decisions (D1 to D25) are the user's answers; 0 are open.
+Status: **APPROVED 2026-12-01.** All 31 decisions (D1 to D31) are the user's answers; 0 are open.
 D22 to D25 were answered after approval, when the questions reserved for the spec stage were
-asked. Specs 01 to 05 are written the same day and await "Approved" each (§2). Page: the ROI tab
-of `/accountant`. Branch: `q4-sprint-4-finance`.
+asked. Specs 01 to 05 were approved, implemented (01 to 04 on 2026-12-01, 05 on 2026-12-02) and
+committed (§2). Spec 06 (events with no line items, D26 to D31) was added on 2026-12-02, approved
+and implemented the same day. Page: the ROI tab of `/accountant`. Branch: `q4-sprint-4-finance`.
 Builds on: [accountant-kpi](accountant-kpi.md) (a tab with a range of its own),
 [accountant-audit-05](accountant-audit-05-drivers-table.md) (the range controls),
 [dashboard-analytics-03-converter](dashboard-analytics-03-converter.md) (CAD to USD) and
@@ -187,6 +188,23 @@ Asked after the plan was approved (2026-12-01), when the specs were written:
 - **D25, the sort is not in the URL.** After a reload the tab opens sorted by number, ascending.
   (The range is in the URL, D19.)
 
+Added on 2026-12-02, after specs 01 to 05 were implemented, for the events with no line items
+([spec 06](accountant-roi-06-events-without-lines.md)). 341 booked events have bleachers attached
+and a contract amount (3,211,329) but no line item and no payment, so by D1 they earned nothing:
+
+- **D26, payments still decide when.** Such an event has no day on which it earns by itself. The
+  accountants will enter its payment history; it earns as every other event does, when a payment
+  arrives, on the day of the payment. Until then it earns 0.
+- **D27, the whole contract amount.** What is shared is the whole contract amount without tax.
+- **D28, equally.** The amount is shared equally over the bleachers attached to the event,
+  whatever their type or seats.
+- **D29, deleted bleachers count in the share.** One part is the amount divided by all the
+  attached bleachers, deleted ones included; the part of a deleted bleacher goes to nobody (D13).
+- **D30, the currency stays as it is.** The sales office decides, USD without one. The accountants
+  first give these events a sales office and then record the payments; that data work is outside
+  the series. Nothing is read from the address.
+- **D31, only the hint changes.** One more sentence in the Revenue hint; no mark and no note.
+
 Settled by the request, so not asked: the tab's name and place (last, after KPI); that it lists
 bleachers with their number, ROI and margin for a range chosen like on KPI and Audit; sorting by
 number, ROI and margin in both directions; which events and payments make revenue; which work
@@ -313,14 +331,16 @@ Worked examples (every number computed with a tool on 2026-12-01); they become u
 
 ## 2. The specs
 
-Five specs, one logic each, each one reviewable commit. Counted files are the source files that
+Six specs, one logic each, each one reviewable commit. Counted files are the source files that
 are not tests, spec files, `database.types.ts`, `AppSchema.ts`, `permissionPageData.ts`,
 `dataDictionary.ts` or `sync_rules.yaml`.
 
-**Status (2026-12-01).** All five are written and each awaits "Approved":
-[01](accountant-roi-01-access.md), [02](accountant-roi-02-revenue.md),
+**Status (2026-12-02).** Specs 01 to 05 are approved, implemented and committed (01 to 04 on
+2026-12-01, 05 on 2026-12-02): [01](accountant-roi-01-access.md), [02](accountant-roi-02-revenue.md),
 [03](accountant-roi-03-costs.md), [04](accountant-roi-04-numbers.md) and
 [05](accountant-roi-05-tab.md). Their real file counts: 1, 5 (one only if needed), 4, 3 and 9.
+[06](accountant-roi-06-events-without-lines.md) is approved and implemented (2026-12-02); it
+changes 3 files of 02 and 05 and adds none.
 
 - **01, access** (`accountant-roi-01-access.md`). D21. A migration that lets accountants read
   `MaintenanceEvents` and `MaintenanceLineItems`; the sync rules for the three tables in
@@ -342,6 +362,11 @@ are not tests, spec files, `database.types.ts`, `AppSchema.ts`, `permissionPageD
   range, the table, the sort, the formats, the hints, the CSV, the note about the rate, the
   states, the matrix row and the data dictionary rule, the e2e scenarios. About 9 counted files.
   Needs 04; its e2e for accountants needs 01.
+- **06, events with no line items** (`accountant-roi-06-events-without-lines.md`). D26 to D31. An
+  event with no line items but with bleachers attached earns, as its payments arrive, equal parts
+  of its contract amount without tax. It changes `bleacherEarnings.ts` and `useRoiRevenueData.ts`
+  of 02 and the Revenue hint of 05, and updates the data dictionary rule. 3 counted files, all
+  changed. Needs 02 and 05 (already in the code).
 
 ## 3. Order and rules to keep
 
