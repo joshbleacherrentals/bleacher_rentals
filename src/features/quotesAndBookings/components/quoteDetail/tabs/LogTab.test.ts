@@ -530,3 +530,104 @@ describe("file_upload and file_delete rows — the detail modal", () => {
     expect(html).toContain("Attached to the email and saved to Files");
   });
 });
+
+// docs/specs/payment-schedule-admin-accountant-edit.md §3.5: the schedule rows, and the row of the
+// first installment's date.
+describe("schedule rows — getTitle", () => {
+  const row = (action_type: string, over: Partial<LogRow> = {}) =>
+    makeLog({ action_type, field_name: "payment_schedule", ...over });
+
+  it("titles the three kinds Installment Added, Removed and Changed", () => {
+    expect(logTitle(row("schedule_add"))).toBe("Installment Added");
+    expect(logTitle(row("schedule_remove"))).toBe("Installment Removed");
+    expect(logTitle(row("schedule_change"))).toBe("Installment Changed");
+  });
+
+  it("titles the first date's row 'Updated: First Installment Date'", () => {
+    expect(logTitle(makeLog({ action_type: "update", field_name: "first_installment_date" }))).toBe(
+      "Updated: First Installment Date",
+    );
+  });
+});
+
+describe("schedule rows — getDetail", () => {
+  const row = (action_type: string, over: Partial<LogRow> = {}) =>
+    makeLog({ action_type, field_name: "payment_schedule", ...over });
+
+  it("an added installment's second line is its text", () => {
+    expect(
+      logDetail(row("schedule_add", { prev_value: null, next_value: "Due Sep 30, 2026 · 25%" })),
+    ).toBe("Due Sep 30, 2026 · 25%");
+  });
+
+  it("a removed installment's second line is its text", () => {
+    expect(
+      logDetail(row("schedule_remove", { prev_value: "Due Sep 30, 2026 · 25%", next_value: null })),
+    ).toBe("Due Sep 30, 2026 · 25%");
+  });
+
+  it("a changed installment shows before → after", () => {
+    expect(
+      logDetail(
+        row("schedule_change", {
+          prev_value: "Due Sep 30, 2026 · 50%",
+          next_value: "Due Sep 30, 2026 · 30%",
+        }),
+      ),
+    ).toBe("Due Sep 30, 2026 · 50% → Due Sep 30, 2026 · 30%");
+  });
+});
+
+describe("schedule rows — the detail modal", () => {
+  const modal = (log: LogRow) =>
+    renderToStaticMarkup(
+      createElement(ChangeDetailModal, { log, payments: [], onClose: () => {} }),
+    );
+  const row = (action_type: string, over: Partial<LogRow> = {}) =>
+    makeLog({ action_type, field_name: "payment_schedule", ...over });
+
+  it("shows an added installment in a green block", () => {
+    const html = modal(
+      row("schedule_add", { prev_value: null, next_value: "Due Sep 30, 2026 · 25%" }),
+    );
+    expect(html).toContain("Installment Added");
+    expect(html).toContain("Due Sep 30, 2026 · 25%");
+    expect(html).toContain("bg-green-50");
+  });
+
+  it("shows a removed installment in a red block", () => {
+    const html = modal(
+      row("schedule_remove", { prev_value: "Due Sep 30, 2026 · 25%", next_value: null }),
+    );
+    expect(html).toContain("Installment Removed");
+    expect(html).toContain("Due Sep 30, 2026 · 25%");
+    expect(html).toContain("bg-red-50");
+  });
+
+  it("shows a changed installment as Before and After", () => {
+    const html = modal(
+      row("schedule_change", {
+        prev_value: "Due Sep 30, 2026 · 50%",
+        next_value: "Due Oct 15, 2026 · 30%",
+      }),
+    );
+    expect(html).toContain("Installment Changed");
+    expect(html).toContain("Before");
+    expect(html).toContain("After");
+    expect(html).toContain("Due Oct 15, 2026 · 30%");
+  });
+
+  it("shows the first date's row as Previous and New, like any update", () => {
+    const html = modal(
+      makeLog({
+        action_type: "update",
+        field_name: "first_installment_date",
+        prev_value: "On signing",
+        next_value: "Dec 15, 2026",
+      }),
+    );
+    expect(html).toContain("Updated: First Installment Date");
+    expect(html).toContain("On signing");
+    expect(html).toContain("Dec 15, 2026");
+  });
+});

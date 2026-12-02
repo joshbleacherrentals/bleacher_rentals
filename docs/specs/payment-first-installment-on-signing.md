@@ -52,6 +52,9 @@ is added.
 - Question: may a manager delete the first row of a schedule of two or more?
 - User's answer: **no.** Its delete button is off. Its date cannot be typed either: the rule
   says "always".
+- **Amended 2026-12-02** by [payment-schedule-admin-accountant-edit.md](payment-schedule-admin-accountant-edit.md):
+  an admin and an accountant may now set the date of this row by hand, to any date at any time,
+  and the database refuses everybody else. The row itself still cannot be deleted by anyone.
 
 **D5. Old events, one time, by a migration.**
 
@@ -414,7 +417,8 @@ helper `e2e/helpers/quoteTestData.ts` (its installments get the mark on the firs
 - Any change to `booked_at`, to the Booked date button, to the weekly leaderboard or the filters.
 - Any change to the sign route, to Stripe, to QuickBooks or to the second and later
   installments.
-- A way for a manager to move the first payment's date.
+- A way for a manager to move the first payment's date. (Amended 2026-12-02: built for an admin
+  and an accountant only, see [payment-schedule-admin-accountant-edit.md](payment-schedule-admin-accountant-edit.md).)
 - Collections: no rule, query or screen changes; only the data moves.
 - Events that have no schedule.
 

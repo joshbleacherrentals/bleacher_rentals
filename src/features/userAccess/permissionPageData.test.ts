@@ -49,6 +49,7 @@ describe("permission matrix", () => {
         "Events",
         "GPS Proof of Delivery", // shown read-only on the work trackers they open
         "Payment History",
+        "Payment Schedule", // docs/specs/payment-schedule-admin-accountant-edit.md: Edit schedule on Billing
         "Pull Emails from Gmail",
         "QuickBooks Invoice (create and update)",
         "QuickBooks Invoice Alerts",
@@ -81,7 +82,9 @@ describe("permission matrix", () => {
         const flag = accountant("QuickBooks Invoice Flag");
         expect(flag?.level).toBe("full");
         expect(flag?.note).toMatch(/any quote or booking, deleted ones included/i);
-        expect(flag?.note).toMatch(/apart from payments \(see Record a Payment\)/i);
+        expect(flag?.note).toMatch(
+          /apart from payments and the payment schedule \(see those rows\)/i,
+        );
         expect(flag?.note).toMatch(/only thing an accountant can change/i);
         expect(flag?.note).toMatch(/database refuses every other change/i);
       });
@@ -954,7 +957,7 @@ describe("permission matrix", () => {
       expect(ROLE_DESCRIPTIONS.accountant).toMatch(/QuickBooks Invoice Flag/);
       expect(ROLE_DESCRIPTIONS.accountant).toMatch(/can record, edit and delete manual payments/i);
       expect(eventsRow?.roles.accountant.note).toMatch(
-        /What they can change is the QuickBooks Invoice Flag and the payments/,
+        /What they can change is the QuickBooks Invoice Flag, the payments, the payment schedule/,
       );
     });
 
@@ -1705,5 +1708,54 @@ describe("Repairs & Maintenance for an accountant (accountant ROI spec 01)", () 
       maintainer: "full",
       accountant: "custom",
     });
+  });
+});
+
+// docs/specs/payment-schedule-admin-accountant-edit.md §3.6: who changes the payment schedule and the
+// date of its first installment.
+describe("Payment Schedule", () => {
+  const row = PERMISSIONS.find((p) => p.label === "Payment Schedule");
+  const eventsRow = PERMISSIONS.find((p) => p.label === "Events");
+
+  it("exists, once", () => {
+    expect(PERMISSIONS.filter((p) => p.label === "Payment Schedule")).toHaveLength(1);
+  });
+
+  it("is full for an admin and an accountant", () => {
+    expect(row?.roles.admin.level).toBe("full");
+    expect(row?.roles.accountant.level).toBe("full");
+  });
+
+  it("is custom for an account manager: the edit page, never the first date", () => {
+    expect(row?.roles.account_manager.level).toBe("custom");
+    expect(row?.roles.account_manager.note).toMatch(/Cannot set the date of the first installment/);
+    expect(row?.roles.account_manager.note).toMatch(/database refuses it/);
+  });
+
+  it("is read for a viewer and none for the other roles", () => {
+    expect(row?.roles.viewer.level).toBe("read");
+    for (const role of ["developer", "driver", "maintainer"] as const) {
+      expect(row?.roles[role].level, role).toBe("none");
+    }
+  });
+
+  it("says in both of the roles that can that the first installment itself is never removed", () => {
+    expect(row?.roles.admin.note).toMatch(/first installment itself cannot be removed/);
+    expect(row?.roles.accountant.note).toMatch(/first installment itself cannot be removed/);
+  });
+
+  it("the Events row no longer says nobody can change the first date, and names the two roles", () => {
+    for (const role of ["admin", "account_manager"] as const) {
+      const note = eventsRow?.roles[role].note ?? "";
+      expect(note, role).not.toMatch(/nobody can set or change that date/i);
+      expect(note, role).toMatch(
+        /Only an admin or an accountant can set or change that date by hand/,
+      );
+      expect(note, role).toMatch(/that installment can never be deleted/);
+    }
+  });
+
+  it("the accountant's role description says it changes the payment schedule", () => {
+    expect(ROLE_DESCRIPTIONS.accountant).toMatch(/change its payment schedule/);
   });
 });

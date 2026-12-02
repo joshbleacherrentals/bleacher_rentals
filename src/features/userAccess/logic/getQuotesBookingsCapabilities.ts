@@ -43,6 +43,14 @@ export type QuotesBookingsCapabilities = {
    */
   recordPayment: boolean;
   /**
+   * The Billing tab's Edit schedule and the button that changes the date of the first installment,
+   * and the date field of the first row in the Edit Payment Schedule window: drawn when true, not
+   * drawn when false. An admin or an accountant, on any quote: the database lets exactly these two
+   * roles change that date (guard_payment_installments_first_date) and the accountant write the
+   * schedule (docs/specs/payment-schedule-admin-accountant-edit.md §3.1).
+   */
+  editPaymentSchedule: boolean;
+  /**
    * The QuickBooks Invoice checkbox. Bookkeeping, so not tied to the quote's owner: an admin, an
    * account manager or an accountant, on any quote.
    */
@@ -118,6 +126,9 @@ export function getQuotesBookingsCapabilities(input: {
     // Who the database lets write PaymentHistory (payment_history_insert and _update): an admin or
     // an accountant, not tied to the quote's owner and not to manageQuote.
     recordPayment: isAdmin || isAccountant,
+    // Who the database lets write the whole payment schedule and move its first date: an admin or an
+    // accountant, not tied to the quote's owner and not to manageQuote.
+    editPaymentSchedule: isAdmin || isAccountant,
     // The one cell the accountant has: the database lets them change Events.is_qbo and no other
     // column (docs/specs/accountant-quotes-05-is-qbo-column.md).
     setQuickBooksFlag: isStaff || isAccountant,

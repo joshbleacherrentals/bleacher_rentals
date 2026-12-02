@@ -40,10 +40,21 @@ export type ScheduleDiff = {
   toDelete: string[];
 };
 
+export type DiffOptions = {
+  /**
+   * The caller may move the date of the installment due on signing: an admin or an accountant
+   * (docs/specs/payment-schedule-admin-accountant-edit.md). Then a marked row whose date is not
+   * empty and differs from the stored one is an update. An empty date is never a change, so
+   * clearing the field writes nothing. Without it the date of a marked row is the database's alone.
+   */
+  firstDateEditable?: boolean;
+};
+
 export function diffSchedule(
   existing: readonly ExistingInstallment[],
   next: readonly PaymentInstallment[],
   currency: Currency,
+  options: DiffOptions = {},
 ): ScheduleDiff {
   const existingById = new Map(existing.map((row) => [row.id, row]));
   const nextIds = new Set(next.map((row) => row.id));
@@ -56,9 +67,12 @@ export function diffSchedule(
     if (!before) {
       toInsert.push(row);
     } else if (
-      // The date of the installment due on signing is written by the database alone, so it is
-      // never a change (a stale editor holding an empty date must not overwrite the day).
-      (!row.dueOnSigning && before.dueDate !== row.dueDate) ||
+      // The date of the installment due on signing is written by the database, so it is a change
+      // only when an admin or an accountant moved it to a date (a stale editor holding an empty
+      // date must not overwrite the day).
+      (row.dueOnSigning
+        ? !!options.firstDateEditable && !!row.dueDate && before.dueDate !== row.dueDate
+        : before.dueDate !== row.dueDate) ||
       before.percentageBps !== row.percentageBps ||
       before.currency !== currency ||
       before.dueOnSigning !== !!row.dueOnSigning

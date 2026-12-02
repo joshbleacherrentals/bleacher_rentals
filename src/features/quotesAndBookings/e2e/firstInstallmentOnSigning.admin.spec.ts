@@ -11,6 +11,10 @@ import {
 } from "./helpers/quoteTestData";
 
 /**
+ * The date cell also holds the pencil of the first-date button (an admin and an accountant see it,
+ * docs/specs/payment-schedule-admin-accountant-edit.md), so its accessible name is the date followed
+ * by the button's name: the cells are matched by the date, not by the whole name.
+ *
  * S3, S4, S6 and S7 as an administrator (docs/specs/payment-first-installment-on-signing.md): the
  * database writes the first installment's day when the event is first booked, once, and nothing
  * moves it afterwards.
@@ -35,13 +39,13 @@ test("S3: setting a quote to Booked by hand dates the first installment with tha
     quote = await createQuote();
     await addOnSigningSchedule(quote.eventId);
     await page.goto(BILLING(quote.eventId));
-    await expect(page.getByRole("cell", { name: "On signing", exact: true })).toBeVisible({
+    await expect(page.getByRole("cell", { name: "On signing" })).toBeVisible({
       timeout: 60000,
     });
 
     await setStatus(page, "Quote Sent", "Quote Signed");
     const today = torontoToday();
-    await expect(page.getByRole("cell", { name: today.label, exact: true })).toBeVisible({
+    await expect(page.getByRole("cell", { name: today.label })).toBeVisible({
       timeout: 60000,
     });
     expect(await getFirstInstallmentDate(quote.eventId)).toBe(today.iso);
@@ -68,7 +72,7 @@ test("S4: booked, quote sent, booked again: the first installment keeps the firs
     await setStatus(page, "Quote Signed", "Quote Sent");
     await setStatus(page, "Quote Sent", "Quote Signed");
 
-    await expect(page.getByRole("cell", { name: "Oct 5, 2026", exact: true })).toBeVisible({
+    await expect(page.getByRole("cell", { name: "Oct 5, 2026" })).toBeVisible({
       timeout: 60000,
     });
     expect(await getFirstInstallmentDate(quote.eventId)).toBe("2026-10-05");
@@ -128,7 +132,7 @@ test("S7: a schedule given to an old booked event with none is dated at once", a
     });
 
     await page.goto(BILLING(quote.eventId));
-    await expect(page.getByRole("cell", { name: torontoToday().label, exact: true })).toBeVisible({
+    await expect(page.getByRole("cell", { name: torontoToday().label })).toBeVisible({
       timeout: 60000,
     });
     expect(await getFirstInstallmentDate(quote.eventId)).toBe(torontoToday().iso);
