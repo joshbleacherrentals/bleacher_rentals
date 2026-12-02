@@ -601,9 +601,9 @@ describe("openAp: admin and accountant only", () => {
   });
 });
 
-// docs/specs/payment-schedule-admin-accountant-edit.md §3.1: one flag for the Edit schedule button, the
-// first-date button and the first-date field of the editor window. An admin or an accountant, on any quote,
-// not tied to the owner; no other role is shown any of the three.
+// docs/specs/payment-schedule-admin-accountant-edit.md §3.1: one flag for the Edit schedule button and
+// the first-date field of the editor window. An admin or an accountant, on any quote, not tied to the
+// owner; no other role is shown either.
 describe("editPaymentSchedule: admin and accountant only", () => {
   const lead = { leadZoneIds: ["zone-a"], accountManagerZoneIds: ["zone-a"] };
   const junior = { leadZoneIds: [], accountManagerZoneIds: ["zone-b"] };

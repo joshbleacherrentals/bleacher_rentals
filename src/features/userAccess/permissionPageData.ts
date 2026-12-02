@@ -380,7 +380,7 @@ export const PERMISSIONS: PermissionEntry[] = [
   {
     label: "Payment Schedule",
     description:
-      "The installments of a quote or booking: their due dates and their percentages. An administrator changes them on the edit page of a quote and on the Billing tab (Edit schedule). An accountant changes them on the Billing tab. The first installment is due on the day the quote is first booked and can never be deleted; only an administrator or an accountant can change its date by hand, to any date at any time, and the change is written to the quote's Log. Changing a percentage or the date of another installment on a signed quote voids the client's signature, and the client must sign again; changing the date of the first installment does not.",
+      "The installments of a quote or booking: their due dates and their percentages. An administrator changes them on the edit page of a quote and on the Billing tab (Edit schedule). An accountant changes them on the Billing tab. The first installment is due on the day the quote is first booked and can never be deleted; only an administrator or an accountant can change its date by hand, to any date at any time, and the change is written to the quote's Log. Changing a percentage or any due date on a signed quote voids the client's signature, and the client must sign again; that includes the date of the first installment when it is changed by hand, but not the day the database writes when the quote is first booked.",
     category: "Day to Day Operations",
     roles: {
       admin: full(

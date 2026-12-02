@@ -91,7 +91,7 @@ export const FIELD_LABELS: Record<string, string> = {
   // Written by the date button on the quote page (changeBookedAt), never by the edit page, so it is
   // not in TRACKED_FIELDS.
   booked_at: "Booked At",
-  // Written by the first-date button, the Billing schedule window and the edit page when an admin or an
+  // Written by the Billing schedule window and the edit page when an admin or an
   // accountant moves the first installment's date, and by the Billing schedule window for the rest.
   first_installment_date: "First Installment Date",
   payment_schedule: "Payment Schedule",

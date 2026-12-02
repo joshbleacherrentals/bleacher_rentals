@@ -22,7 +22,6 @@ import { describeAppliedTo } from "../../../utils/describeAppliedTo";
 import { paymentMethodLabel } from "../../../types/paymentTypes";
 import { useUserNames } from "../../../hooks/useUserNames";
 import { InvoiceButtons } from "../invoice/InvoiceButtons";
-import { FirstInstallmentDateButton } from "../FirstInstallmentDateButton";
 import dynamic from "next/dynamic";
 
 // A modal most visits to this tab never open, carrying a date control and its
@@ -62,16 +61,10 @@ const STATUS_LABELS = { paid: "Paid", partial: "Partial", unpaid: "Unpaid" } as 
 function PaymentScheduleTable({
   allocation,
   currency,
-  firstDateEdit,
   onSetUp,
 }: {
   allocation: Allocation;
   currency: Currency;
-  /**
-   * The pencil beside the first installment's date. Given only to whoever may change that date, and
-   * only then drawn (docs/specs/payment-schedule-admin-accountant-edit.md D1).
-   */
-  firstDateEdit?: { eventId: string; installmentId: string | null; userId: string | null };
   /** Set up schedule, for an event with none: given only to whoever may edit the schedule. */
   onSetUp?: () => void;
 }) {
@@ -110,17 +103,7 @@ function PaymentScheduleTable({
           {allocation.installments.map((inst, i) => (
             <tr key={inst.installmentId} className="border-b">
               <td className="py-2 text-gray-400">{i + 1}</td>
-              <td className="py-2">
-                {formatInstallmentDue(inst.dueDate)}
-                {firstDateEdit && inst.installmentId === firstDateEdit.installmentId && (
-                  <FirstInstallmentDateButton
-                    eventId={firstDateEdit.eventId}
-                    installmentId={inst.installmentId}
-                    dueDate={inst.dueDate}
-                    userId={firstDateEdit.userId}
-                  />
-                )}
-              </td>
+              <td className="py-2">{formatInstallmentDue(inst.dueDate)}</td>
               <td className="py-2 text-right font-medium">
                 {formatMoney(inst.amountCents, currency)}
               </td>
@@ -447,15 +430,6 @@ export function BillingTab({
           <PaymentScheduleTable
             allocation={allocation}
             currency={currency}
-            firstDateEdit={
-              can.editPaymentSchedule
-                ? {
-                    eventId: quote.id,
-                    installmentId: terms.find((t) => t.dueOnSigning)?.id ?? null,
-                    userId: perms.userId,
-                  }
-                : undefined
-            }
             onSetUp={can.editPaymentSchedule ? () => setScheduleOpen(true) : undefined}
           />
         )}

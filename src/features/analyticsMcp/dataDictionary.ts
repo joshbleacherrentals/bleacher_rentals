@@ -318,7 +318,10 @@ export const DATA_DICTIONARY: DataDictionary = {
   },
   ContractSignatures: {
     purpose: "Customer signatures; at most one active per event.",
-    columns: { status: "active, or invalidated when the contract changed after signing." },
+    columns: {
+      status:
+        "active, or invalidated when the contract changed after signing: a new price, line item, installment percentage or installment due date, or a hand change of the first installment's due date (the day the database writes at the first booking does not count).",
+    },
   },
   TermsAndConditions: { purpose: "Contract templates (HTML); is_default marks the default." },
   EventChangeLog: {

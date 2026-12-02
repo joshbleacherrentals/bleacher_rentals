@@ -218,7 +218,7 @@ describe("the first row: its date and its percentage are two facts", () => {
   });
 });
 
-describe("buildFirstDateRow (the first-date button)", () => {
+describe("buildFirstDateRow", () => {
   it("is the same row", () => {
     expect(
       buildFirstDateRow({

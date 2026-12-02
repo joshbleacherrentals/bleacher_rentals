@@ -43,9 +43,9 @@ export type QuotesBookingsCapabilities = {
    */
   recordPayment: boolean;
   /**
-   * The Billing tab's Edit schedule and the button that changes the date of the first installment,
-   * and the date field of the first row in the Edit Payment Schedule window: drawn when true, not
-   * drawn when false. An admin or an accountant, on any quote: the database lets exactly these two
+   * The Billing tab's Edit schedule, and the date field of the first row in the Edit Payment
+   * Schedule window (where the first installment's date is changed): drawn when true, not drawn
+   * when false. An admin or an accountant, on any quote: the database lets exactly these two
    * roles change that date (guard_payment_installments_first_date) and the accountant write the
    * schedule (docs/specs/payment-schedule-admin-accountant-edit.md §3.1).
    */

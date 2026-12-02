@@ -683,8 +683,9 @@ it("recalculates installment dollars when the quote price changes, preserving pa
   expect(updated).toContain("$1,500.00");
 });
 
-// docs/specs/payment-schedule-admin-accountant-edit.md §3.4: the Edit schedule button and the
-// first-date pencil are drawn for whoever `can.editPaymentSchedule` says, and for nobody else.
+// docs/specs/payment-schedule-admin-accountant-edit.md §3.4: the Edit schedule button is drawn for
+// whoever `can.editPaymentSchedule` says, and for nobody else. The first installment's date is changed
+// in its window; nothing is drawn beside the date itself (D9).
 describe("BillingTab: editing the payment schedule", () => {
   const marked = installment({
     id: "i1",
@@ -709,16 +710,18 @@ describe("BillingTab: editing the payment schedule", () => {
     expect(html).not.toMatch(/<button[^>]*\sdisabled=""[^>]*>\s*Edit schedule/);
   });
 
-  it("draws the pencil once, on the first installment only", () => {
+  it("draws nothing beside the first installment's date, even for an admin (D9)", () => {
     const html = render(500000, ADMIN);
-    expect(html.match(/aria-label="Change the date of the first installment"/g)).toHaveLength(1);
+    expect(html).not.toContain("Change the date of the first installment");
+    expect(html).toContain("Nov 26, 2026");
+    // The date cell is the date and nothing else, so its whole name is the date.
+    expect(html).toMatch(/<td class="py-2">Nov 26, 2026<\/td>/);
   });
 
   it("draws neither for an account manager nor a viewer", () => {
     for (const can of [ACCOUNT_MANAGER, VIEWER]) {
       const html = render(500000, can);
       expect(html).not.toContain("Edit schedule");
-      expect(html).not.toContain("Change the date of the first installment");
     }
   });
 
@@ -749,10 +752,9 @@ describe("BillingTab: editing the payment schedule", () => {
     expect(html).not.toContain("Set up schedule");
   });
 
-  it("draws the pencil for a row that has no date yet (a quote never booked)", () => {
+  it("shows On signing, with nothing beside it, for a row that has no date yet (a quote never booked)", () => {
     mockInstallments.mockReturnValue([{ ...marked, dueDate: "" }, second]);
     const html = render(500000, ADMIN);
-    expect(html).toContain("On signing");
-    expect(html.match(/aria-label="Change the date of the first installment"/g)).toHaveLength(1);
+    expect(html).toMatch(/<td class="py-2">On signing<\/td>/);
   });
 });

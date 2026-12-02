@@ -3,18 +3,23 @@
 --
 -- Until now the accountant read PaymentInstallments and wrote nothing, and the lock on the date of
 -- the first installment (the marked row, due_on_signing) lived in the app only: the editor showed
--- text, and no policy or trigger looked at the date. Two changes:
+-- text, and no policy or trigger looked at the date. Three changes:
 --
 --   1. The accountant writes the schedule like an admin: insert, update and delete, on any event.
 --      The account manager's own-event rule is unchanged; viewer and maintainer still write nothing.
 --   2. A guard: only an admin or an accountant may set or change the date of the marked row. An
 --      account manager is refused (42501, like an RLS refusal) even on a direct write. They still
 --      change the marked row's percentage, and the date of any other row.
+--   3. A hand change of the marked row's date voids the client's signature (docs/specs/
+--      payment-schedule-admin-accountant-edit.md, D10, amends D6): the active signature is
+--      invalidated and a booked event becomes unsigned_changes until the client signs again.
 --
 -- The hash chain and the signature invalidation are SECURITY DEFINER, so an accountant's write
 -- reaches them and the Events guard of the accountant does not stop them. The date of the marked row
--- is outside both quote hashes, so changing it voids no signature; a percentage change does, as it
--- does for an admin.
+-- is outside both quote hashes (the database writes it itself at the first booking, and that write
+-- must not void the signature just made), so a change of it moves no hash. A percentage or another
+-- row's date is inside them and voids the signature, as it does for an admin. The third change
+-- is a trigger of its own, so that only a hand change of the first date voids it.
 --
 -- Not changed: the Events guard, the hash functions, fill_on_signing_installment (it runs as the
 -- owner and writes only an empty date), the sync rules (the accountant's device already syncs the
@@ -118,3 +123,68 @@ CREATE TRIGGER guard_payment_installments_first_date
   ON public."PaymentInstallments"
   FOR EACH ROW
   EXECUTE FUNCTION public.guard_payment_installments_first_date();
+
+-- ── 3. A hand change of the first installment's date voids the signature ───────────────────────
+--
+-- The trigger fires only for a hand change:
+--   * the date was already set (OLD.due_date IS NOT NULL): the first booking's fill writes an empty
+--     date, so it never matches;
+--   * the row was and is the marked one: marking a row for the first time (the migration of
+--     20261128120000, the seed) never matches;
+--   * the change was made by a signed-in app user (the `role` setting PostgREST sets is
+--     'authenticated'): a correction made straight in the database, by the owner or the service
+--     role, voids nothing, as spec §7 of payment-first-installment-on-signing.md expects.
+--
+-- The function is SECURITY DEFINER, like the other trigger functions of the signature chain, so an
+-- accountant's write reaches ContractSignatures and Events although RLS gives them neither.
+
+CREATE OR REPLACE FUNCTION public.trg_void_signature_on_first_date_change()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_voided integer;
+BEGIN
+  IF current_setting('role', true) IS DISTINCT FROM 'authenticated' THEN
+    RETURN NULL;
+  END IF;
+
+  WITH voided AS (
+    UPDATE public."ContractSignatures"
+    SET status = 'invalidated',
+        invalidated_at = now()
+    WHERE event_uuid = NEW.event_uuid
+      AND status = 'active'
+    RETURNING 1
+  )
+  SELECT count(*) INTO v_voided FROM voided;
+
+  -- As trg_invalidate_signature_on_contract_change does: only a booked event moves.
+  IF v_voided > 0 THEN
+    UPDATE public."Events"
+    SET event_status = 'unsigned_changes'
+    WHERE id = NEW.event_uuid
+      AND event_status = 'booked';
+  END IF;
+
+  RETURN NULL;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.trg_void_signature_on_first_date_change()
+  FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS void_signature_on_first_date_change ON public."PaymentInstallments";
+CREATE TRIGGER void_signature_on_first_date_change
+  AFTER UPDATE OF due_date
+  ON public."PaymentInstallments"
+  FOR EACH ROW
+  WHEN (
+    OLD.due_on_signing
+    AND NEW.due_on_signing
+    AND OLD.due_date IS NOT NULL
+    AND NEW.due_date IS DISTINCT FROM OLD.due_date
+  )
+  EXECUTE FUNCTION public.trg_void_signature_on_first_date_change();

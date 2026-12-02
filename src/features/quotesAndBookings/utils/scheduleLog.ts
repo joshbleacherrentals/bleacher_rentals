@@ -9,8 +9,8 @@ import type { ExistingInstallment, ScheduleDiff } from "./scheduleDiff";
  * decide how the rows travel, with the schedule in one write.
  *
  * One row per fact that changed, in two families:
- *   - the date of the first installment ("Updated: First Installment Date"), from the first-date
- *     button, the Billing schedule window and the edit page;
+ *   - the date of the first installment ("Updated: First Installment Date"), from the Billing
+ *     schedule window and the edit page;
  *   - the rest of the schedule, from the Billing window only: Installment Added, Removed, Changed.
  * A change of only the first row's date is the first kind and nothing else; a change of its
  * percentage is the second kind; both changes make both rows.
