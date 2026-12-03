@@ -1825,15 +1825,57 @@ describe("Maintenance Settings", () => {
     });
   });
 
-  it("tells an admin and a maintainer that the page is empty for now", () => {
+  it("tells an admin and a maintainer that they open the page and every tab on it", () => {
     for (const role of ["admin", "maintainer"] as const) {
-      expect(row?.roles[role].note, role).toMatch(/empty for now/i);
+      expect(row?.roles[role].note, role).toMatch(/every tab on it/i);
     }
   });
 
-  it("is in the maintainer's role description and in the note that lists what a maintainer has", () => {
+  it("is in the maintainer's role description, with its Damage Categories tab, and in the note that lists what a maintainer has", () => {
     expect(ROLE_DESCRIPTIONS.maintainer).toContain("Maintenance Settings");
+    expect(ROLE_DESCRIPTIONS.maintainer).toContain("Damage Categories tab");
     const zoneManager = PERMISSIONS.find((p) => p.label === "Zone Manager");
     expect(zoneManager?.roles.maintainer.note).toContain("Maintenance Settings");
+  });
+});
+
+// The Damage Categories tab of the Maintenance Settings page: an administrator and a maintainer add,
+// rename, deactivate and reactivate categories; nobody else opens the page. The database already
+// lets only those two roles write the table, and has no delete policy.
+describe("Damage Categories", () => {
+  const row = PERMISSIONS.find((p) => p.label === "Damage Categories");
+
+  it("is a Configuration row that answers for every role, right after Maintenance Settings", () => {
+    expect(row).toBeDefined();
+    expect(row?.category).toBe("Configuration");
+    expect(Object.keys(row?.roles ?? {}).sort()).toEqual(Object.keys(ROLE_LABELS).sort());
+    const labels = PERMISSIONS.map((p) => p.label);
+    expect(labels.indexOf("Damage Categories")).toBe(labels.indexOf("Maintenance Settings") + 1);
+  });
+
+  it("is full for an admin and a maintainer, and none for every other role", () => {
+    const levels = Object.fromEntries(
+      Object.entries(row?.roles ?? {}).map(([role, access]) => [role, access.level]),
+    );
+    expect(levels).toEqual({
+      admin: "full",
+      account_manager: "none",
+      accountant: "none",
+      viewer: "none",
+      developer: "none",
+      driver: "none",
+      maintainer: "full",
+    });
+  });
+
+  it("says a category is never deleted, only deactivated and reactivated", () => {
+    expect(row?.description).toMatch(/never deleted/);
+    expect(row?.description).toMatch(/Deactivate/);
+    expect(row?.description).toMatch(/Reactivate/);
+  });
+
+  it("tells an account manager and a viewer where they still see the categories", () => {
+    expect(row?.roles.account_manager.note).toMatch(/Repairs page/);
+    expect(row?.roles.viewer.note).toMatch(/Repairs page/);
   });
 });

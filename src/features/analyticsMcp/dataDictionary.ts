@@ -575,6 +575,10 @@ export const DATA_DICTIONARY: DataDictionary = {
   DamageReportCategories: { purpose: "Categories of a damage report (many per report)." },
   DamageCategories: {
     purpose: "Damage categories (Tires, Wiring, Jacks, …); is_active instead of delete.",
+    columns: {
+      is_active:
+        "false = switched off on the Maintenance Settings page: no longer offered for new damage reports and repair lines. Reports and lines that already have the category keep it, so count inactive categories in totals and reports about the past.",
+    },
   },
   DamageReportPhotos: { purpose: "Photos of a damage report (files, not data)." },
   MaintenanceEvents: {
