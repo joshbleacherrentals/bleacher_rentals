@@ -239,7 +239,8 @@ export const DATA_DICTIONARY: DataDictionary = {
       finance_contact_uuid: "Billing contact.",
       lead_submission: "Raw website-form JSON; not null = inbound web lead.",
       lost_reason: "Why it was lost (required when lost; null on older lost events).",
-      is_qbo: "Set by hand once staff entered the event in QuickBooks.",
+      is_qbo:
+        "Set by hand once staff entered the event in QuickBooks. A one-time backfill (migration 20261203120000) also set it to true on live booked events that had already ended and had a price of 0 or null, so true does not always mean staff ticked it.",
       qbo_invoice_id: "Invoice created by the QuickBooks integration.",
       qbo_invoice_mismatch:
         "The QuickBooks invoice differs from the quote (reasons in qbo_invoice_mismatch_reasons, JSON).",
