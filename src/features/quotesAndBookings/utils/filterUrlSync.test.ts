@@ -295,6 +295,52 @@ describe("tab in the URL — /accountant (always written)", () => {
     expect(parsed.filters.statuses).toEqual([]);
   });
 
+  // docs/specs/accountant-roi-05-tab.md §1.1 and §6: the ROI tab keeps its own range in `roifrom` and
+  // `roito`, which the page's URL code does not own, so it keeps them, and the range of every
+  // other tab. This is how "the page keeps them" is checked without a browser.
+  it("writes ?tab=roi and keeps roifrom, roito, kfrom, kto and the Audit tab's from and to", () => {
+    const params = filtersToSearchParams(
+      { ...emptyState, tab: "roi" },
+      ACCT,
+      new URLSearchParams({
+        roifrom: "2026-11-01",
+        roito: "2026-11-30",
+        kfrom: "2026-10-01",
+        kto: "2026-10-31",
+        from: "2026-01-01",
+        to: "2026-01-31",
+      }),
+    );
+    expect(params.get("tab")).toBe("roi");
+    expect(params.get("roifrom")).toBe("2026-11-01");
+    expect(params.get("roito")).toBe("2026-11-30");
+    expect(params.get("kfrom")).toBe("2026-10-01");
+    expect(params.get("kto")).toBe("2026-10-31");
+    expect(params.get("from")).toBe("2026-01-01");
+    expect(params.get("to")).toBe("2026-01-31");
+  });
+
+  it("keeps an empty roifrom and roito (All time) too", () => {
+    const params = filtersToSearchParams(
+      { ...emptyState, tab: "roi" },
+      ACCT,
+      new URLSearchParams("roifrom=&roito="),
+    );
+    expect(params.has("roifrom")).toBe(true);
+    expect(params.get("roifrom")).toBe("");
+    expect(params.has("roito")).toBe(true);
+    expect(params.get("roito")).toBe("");
+  });
+
+  it("opens ROI from ?tab=roi and never gives it a status filter", () => {
+    const parsed = searchParamsToFilters(
+      new URLSearchParams({ tab: "roi", statuses: "quoted" }),
+      ACCT,
+    );
+    expect(parsed.tab).toBe("roi");
+    expect(parsed.filters.statuses).toEqual([]);
+  });
+
   it("round-trips the AR Deposits tab", () => {
     const parsed = searchParamsToFilters(filtersToSearchParams(depositsState, ACCT), ACCT);
     expect(parsed).toEqual(depositsState);

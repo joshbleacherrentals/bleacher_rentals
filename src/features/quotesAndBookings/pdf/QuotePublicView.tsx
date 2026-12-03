@@ -72,6 +72,11 @@ export function QuotePublicView({
                 {s.phonePrefix} {data.company.phone}
               </p>
             )}
+            {data.company.hstNumber && (
+              <p className="text-xs text-gray-600 break-words">
+                {s.hstNumberLine(data.company.hstNumber)}
+              </p>
+            )}
             <p className="text-xs text-gray-600">{data.company.email}</p>
             <a
               href={`https://${data.company.website}`}

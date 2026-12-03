@@ -121,19 +121,26 @@ function paymentsReceivedRow(html: string): string {
 type Can = Parameters<typeof BillingTab>[0]["can"];
 
 /** An admin: Record Payment drawn, the QuickBooks flag settable, the invoice buttons drawn. */
-const ADMIN: Can = { recordPayment: true, setQuickBooksFlag: true, manageQuickBooksInvoice: true };
+const ADMIN: Can = {
+  recordPayment: true,
+  editPaymentSchedule: true,
+  setQuickBooksFlag: true,
+  manageQuickBooksInvoice: true,
+};
 /**
  * An account manager, lead or junior (docs/specs/accountant-quotes-06-am-read-only-payments.md):
  * no Record Payment, whatever the quote; the QuickBooks flag is theirs.
  */
 const ACCOUNT_MANAGER: Can = {
   recordPayment: false,
+  editPaymentSchedule: false,
   setQuickBooksFlag: true,
   manageQuickBooksInvoice: false,
 };
 /** A viewer: no button, and the flag is read-only. */
 const VIEWER: Can = {
   recordPayment: false,
+  editPaymentSchedule: false,
   setQuickBooksFlag: false,
   manageQuickBooksInvoice: false,
 };
@@ -543,6 +550,7 @@ describe("BillingTab", () => {
         buttons(
           render(500000, {
             recordPayment: false,
+            editPaymentSchedule: false,
             setQuickBooksFlag: false,
             manageQuickBooksInvoice: true,
           }),
@@ -552,6 +560,7 @@ describe("BillingTab", () => {
         buttons(
           render(500000, {
             recordPayment: true,
+            editPaymentSchedule: true,
             setQuickBooksFlag: true,
             manageQuickBooksInvoice: false,
           }),
@@ -672,4 +681,80 @@ it("recalculates installment dollars when the quote price changes, preserving pa
   expect(updated).toContain("Partial");
   expect(updated).toContain("$1,000.00");
   expect(updated).toContain("$1,500.00");
+});
+
+// docs/specs/payment-schedule-admin-accountant-edit.md §3.4: the Edit schedule button is drawn for
+// whoever `can.editPaymentSchedule` says, and for nobody else. The first installment's date is changed
+// in its window; nothing is drawn beside the date itself (D9).
+describe("BillingTab: editing the payment schedule", () => {
+  const marked = installment({
+    id: "i1",
+    dueDate: "2026-11-26",
+    percentageBps: 5000,
+    dueOnSigning: true,
+  });
+  const second = installment({ id: "i2", dueDate: "2027-02-22", percentageBps: 5000 });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockInstallments.mockReturnValue([marked, second]);
+    mockPayments.mockReturnValue([]);
+    mockPerms.mockReturnValue(USER);
+    mockCurrencyResolved.mockReturnValue(true);
+  });
+
+  it("draws Edit schedule for an admin, enabled", () => {
+    const html = render(500000, ADMIN);
+    expect(html).toMatch(/<button[^>]*>\s*Edit schedule\s*<\/button>/);
+    // React writes a disabled button as disabled="" (the class names carry "disabled:" too).
+    expect(html).not.toMatch(/<button[^>]*\sdisabled=""[^>]*>\s*Edit schedule/);
+  });
+
+  it("draws nothing beside the first installment's date, even for an admin (D9)", () => {
+    const html = render(500000, ADMIN);
+    expect(html).not.toContain("Change the date of the first installment");
+    expect(html).toContain("Nov 26, 2026");
+    // The date cell is the date and nothing else, so its whole name is the date.
+    expect(html).toMatch(/<td class="py-2">Nov 26, 2026<\/td>/);
+  });
+
+  it("draws neither for an account manager nor a viewer", () => {
+    for (const can of [ACCOUNT_MANAGER, VIEWER]) {
+      const html = render(500000, can);
+      expect(html).not.toContain("Edit schedule");
+    }
+  });
+
+  it("still shows the schedule itself to everyone", () => {
+    const html = render(500000, VIEWER);
+    expect(html).toContain("Nov 26, 2026");
+    expect(html).toContain("Feb 22, 2027");
+  });
+
+  it("holds the button back until the event's currency is known: the save writes it on every row", () => {
+    mockCurrencyResolved.mockReturnValue(false);
+    const html = render(500000, ADMIN);
+    expect(html).toMatch(/<button[^>]*\sdisabled=""[^>]*>\s*Edit schedule\s*<\/button>/);
+  });
+
+  it("with no schedule, draws Set up schedule for an admin and keeps the text", () => {
+    mockInstallments.mockReturnValue([]);
+    const html = render(500000, ADMIN);
+    expect(html).toContain("No payment schedule set.");
+    expect(html).toMatch(/<button[^>]*>\s*Set up schedule\s*<\/button>/);
+    expect(html).not.toContain("Edit schedule");
+  });
+
+  it("with no schedule, draws only the text for an account manager", () => {
+    mockInstallments.mockReturnValue([]);
+    const html = render(500000, ACCOUNT_MANAGER);
+    expect(html).toContain("No payment schedule set.");
+    expect(html).not.toContain("Set up schedule");
+  });
+
+  it("shows On signing, with nothing beside it, for a row that has no date yet (a quote never booked)", () => {
+    mockInstallments.mockReturnValue([{ ...marked, dueDate: "" }, second]);
+    const html = render(500000, ADMIN);
+    expect(html).toMatch(/<td class="py-2">On signing<\/td>/);
+  });
 });

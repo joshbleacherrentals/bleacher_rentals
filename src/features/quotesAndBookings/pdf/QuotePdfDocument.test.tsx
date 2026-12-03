@@ -103,3 +103,47 @@ describe("QuotePdfDocument Pay now button", () => {
     }
   });
 });
+
+// docs/specs/sales-office-hst-number.md §5, §9: the office's HST number in the header.
+describe("QuotePdfDocument HST number", () => {
+  const withHst = (
+    hstNumber: string | null,
+    over: { phone?: string; street?: string; language?: "en" | "fr" } = {},
+  ) => {
+    const data = dataWithPhone(over.phone ?? "(519) 555-0142", over.language ?? "en");
+    return {
+      ...data,
+      company: { ...data.company, street: over.street ?? data.company.street, hstNumber },
+    };
+  };
+
+  it("shows the number after the phone and before the Bill To block", () => {
+    const html = render(withHst("123456789RT0001"));
+    expect(html).toContain("HST: 123456789RT0001");
+    expect(html.indexOf("(519) 555-0142")).toBeLessThan(html.indexOf("HST: 123456789RT0001"));
+    expect(html.indexOf("HST: 123456789RT0001")).toBeLessThan(html.indexOf("Bill To"));
+  });
+
+  it("follows the address when the office has no phone", () => {
+    const html = render(withHst("123456789RT0001", { phone: "" }));
+    expect(html).not.toContain("P:");
+    expect(html.indexOf("2454 Nixon Road")).toBeLessThan(html.indexOf("HST: 123456789RT0001"));
+    expect(html.indexOf("HST: 123456789RT0001")).toBeLessThan(html.indexOf("Bill To"));
+  });
+
+  it("follows the company name when the office has neither a phone nor an address", () => {
+    const html = render(withHst("123456789RT0001", { phone: "", street: "" }));
+    expect(html.indexOf("Bleacher Rentals")).toBeLessThan(html.indexOf("HST: 123456789RT0001"));
+    expect(html.indexOf("HST: 123456789RT0001")).toBeLessThan(html.indexOf("Bill To"));
+  });
+
+  it("reads the same on a French document", () => {
+    const html = render(withHst("123456789RT0001", { language: "fr" }));
+    expect(html).toContain("HST: 123456789RT0001");
+    expect(html.indexOf("T : (519) 555-0142")).toBeLessThan(html.indexOf("HST: 123456789RT0001"));
+  });
+
+  it("draws nothing when there is no number", () => {
+    expect(render(withHst(null))).not.toContain("HST");
+  });
+});

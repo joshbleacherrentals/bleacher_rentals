@@ -36,7 +36,7 @@ export const ROLE_DESCRIPTIONS: Record<WebRole, string> = {
   maintainer:
     "Looks after the condition of the fleet. Owns the Annual Inspections queue, and has full access to Damage Reports and Repairs. Can add and edit bleachers and the driver-app documents on the Assets page, and write notes in Dashboard cells, editing only the ones they wrote themselves. Can read the events and work trackers the Dashboard shows but cannot change them. Also has the Vendors page, where they add and edit vendors. Reads the Dashboard & Analytics page of maintenance figures. No quotes, payments, or team management.",
   accountant:
-    "For the people who handle finances. Sees every week and every driver on the Work Trackers pages, with each work tracker open for reading only, marks a driver's week Ready for Payment, creates its QuickBooks bill, and records it as Paid or Unpaid. Also has the Accountant page, which lists what each booking still owes on its AR Deposits tab, and Quotes & Bookings, read-only: the list and any quote or booking, plus its Files. On a quote or booking they can change the QuickBooks Invoice Flag, and they can record, edit and delete manual payments, and create or update a quote's QuickBooks invoice. Also has the internal chat: they join, read and post, but cannot add anyone to a chat or remove anyone from one. Also has Companies & Contacts, where they create, edit and delete companies, contacts and venues. Also has the Team page: they see every team member, edit a driver's payment info and vendor, and manage the vendor companies. Cannot create, edit, delete or release work trackers. Also has the Quote Types page under Configuration, where they choose the QuickBooks Product/Service of each quote type. Also has the Collections tab and the invoice page behind it, where they follow up overdue payments with tasks. Also has the Audit tab of the Accountant page, where they see each driver's totals for a date range and open a driver to read that driver's work trackers with their Paid or Not paid status. Also has the KPI tab of the Accountant page, where they see the average number of days it takes to collect a booking's Deposit and Final Payment for a date range. Also has the Vendors page, where they add, edit, delete and restore vendors. Everything else on the web dashboard is hidden from this role.",
+    "For the people who handle finances. Sees every week and every driver on the Work Trackers pages, with each work tracker open for reading only, marks a driver's week Ready for Payment, creates its QuickBooks bill, and records it as Paid or Unpaid. Also has the Accountant page, which lists what each booking still owes on its AR Deposits tab, and Quotes & Bookings, read-only: the list and any quote or booking, plus its Files. On a quote or booking they can change its status and the QuickBooks Invoice Flag, and they can record, edit and delete manual payments, change its payment schedule and the date of its first installment, and create or update a quote's QuickBooks invoice. Also has the internal chat: they join, read and post, but cannot add anyone to a chat or remove anyone from one. Also has Companies & Contacts, where they create, edit and delete companies, contacts and venues. Also has the Team page: they see every team member, edit a driver's payment info and vendor, and manage the vendor companies. Cannot create, edit, delete or release work trackers. Also has the Quote Types page under Configuration, where they choose the QuickBooks Product/Service of each quote type. Also has the Collections tab and the invoice page behind it, where they follow up overdue payments with tasks. Also has the Audit tab of the Accountant page, where they see each driver's totals for a date range and open a driver to read that driver's work trackers with their Paid or Not paid status. Also has the KPI tab of the Accountant page, where they see the average number of days it takes to collect a booking's Deposit and Final Payment for a date range. Also has the ROI tab of the Accountant page, where they see the revenue, costs, profit, ROI and margin of every bleacher for a date range. Also has the Vendors page, where they add, edit, delete and restore vendors. Everything else on the web dashboard is hidden from this role.",
 };
 
 export const ROLE_ORDER: WebRole[] = [
@@ -90,10 +90,10 @@ export const PERMISSIONS: PermissionEntry[] = [
     category: "Day to Day Operations",
     roles: {
       admin: full(
-        "should be able to create, update, delete, and edit any events on the Quotes & Bookings page, regardless of who event is assigned to. This includes the ability to reassign events between account managers. On the Dashboard an event opens read-only: an admin can still change its colour, add or remove its bleachers, and move events between bleachers, but cannot create, edit or delete an event there. A quote or booking cannot be saved without a payment schedule, and a schedule cannot be removed; a full payment is a single installment of 100%. The first installment is always due on the day the quote is first booked, whether the client signs or a manager sets it to Booked: until then it reads On signing with no date, and nobody can set or change that date by hand or delete that installment. Events that were already booked and not yet finished when this rule started keep the date they had. An older event that has no schedule needs one set up before it can be saved. On the Quotes & Bookings list, the three-dot menu has Export to CSV, which downloads the list as it is on screen — the filters, search and sort applied, every page of it — with the same columns.",
+        "should be able to create, update, delete, and edit any events on the Quotes & Bookings page, regardless of who event is assigned to. This includes the ability to reassign events between account managers. On the Dashboard an event opens read-only: an admin can still change its colour, add or remove its bleachers, and move events between bleachers, but cannot create, edit or delete an event there. A quote or booking cannot be saved without a payment schedule, and a schedule cannot be removed; a full payment is a single installment of 100%. The first installment is due on the day the quote is first booked, whether the client signs or a manager sets it to Booked: until then it reads On signing with no date, and that installment can never be deleted. Only an admin or an accountant can set or change that date by hand, to any date at any time; an account manager cannot, and the database refuses it. Events that were already booked and not yet finished when this rule started keep the date they had. An older event that has no schedule needs one set up before it can be saved. On the Quotes & Bookings list, the three-dot menu has Export to CSV, which downloads the list as it is on screen — the filters, search and sort applied, every page of it — with the same columns.",
       ),
       account_manager: custom(
-        "Account managers can freely create events on the Quotes & Bookings page, but can only edit or delete events that were created by themselves. They are able to view All events regardless of the event owner. On the Dashboard they cannot create or edit events: an event opens read-only. They can change the colour and the bleachers of an event only where they could also edit it, and can move events between bleachers. A quote or booking cannot be saved without a payment schedule, and a schedule cannot be removed; a full payment is a single installment of 100%. The first installment is always due on the day the quote is first booked, whether the client signs or a manager sets it to Booked: until then it reads On signing with no date, and nobody can set or change that date by hand or delete that installment. Events that were already booked and not yet finished when this rule started keep the date they had. An older event that has no schedule needs one set up before it can be saved. On the Quotes & Bookings list, the three-dot menu has Export to CSV, which downloads the list as it is on screen — the filters, search and sort applied, every page of it — with the same columns.",
+        "Account managers can freely create events on the Quotes & Bookings page, but can only edit or delete events that were created by themselves. They are able to view All events regardless of the event owner. On the Dashboard they cannot create or edit events: an event opens read-only. They can change the colour and the bleachers of an event only where they could also edit it, and can move events between bleachers. A quote or booking cannot be saved without a payment schedule, and a schedule cannot be removed; a full payment is a single installment of 100%. The first installment is due on the day the quote is first booked, whether the client signs or a manager sets it to Booked: until then it reads On signing with no date, and that installment can never be deleted. Only an admin or an accountant can set or change that date by hand, to any date at any time; an account manager cannot, and the database refuses it. Events that were already booked and not yet finished when this rule started keep the date they had. An older event that has no schedule needs one set up before it can be saved. On the Quotes & Bookings list, the three-dot menu has Export to CSV, which downloads the list as it is on screen — the filters, search and sort applied, every page of it — with the same columns.",
       ),
       developer: none(
         "Unable to even access the pages where they can see events, and developer is only meant to work on the developer roadmap.",
@@ -108,7 +108,34 @@ export const PERMISSIONS: PermissionEntry[] = [
         "The Dashboard shows events, and a maintainer can open one to read it, but cannot create, edit or delete any. They still have no Quotes & Bookings page.",
       ),
       accountant: read(
-        "Opens the Quotes & Bookings list and any quote or booking and reads it — the Contract, Billing and Log tabs, and for a quote made from the website form, its Submission tab. Cannot create, edit, delete or send one. What they can change is the QuickBooks Invoice Flag and the payments, and the QuickBooks invoice (see those rows). On the Quotes & Bookings list, the three-dot menu has Export to CSV, which downloads the list as it is on screen — the filters, search and sort applied, every page of it — with the same columns.",
+        "Opens the Quotes & Bookings list and any quote or booking and reads it — the Contract, Billing and Log tabs, and for a quote made from the website form, its Submission tab. Cannot create, edit, delete or send one. What they can change is its status, the QuickBooks Invoice Flag, the payments, the payment schedule, and the QuickBooks invoice (see those rows). On the Quotes & Bookings list, the three-dot menu has Export to CSV, which downloads the list as it is on screen — the filters, search and sort applied, every page of it — with the same columns.",
+      ),
+    },
+  },
+  // The status button on the quote card's Contract tab (QuoteStatusButton, capability changeStatus):
+  // Edit and Delete's rule for an admin and an account manager; an accountant changes the status of
+  // any quote — the database (guard_events_accountant_columns, migration 20261202130000) lets them
+  // change the status columns of any event and no other.
+  {
+    label: "Quote Status",
+    description:
+      "The status button on the Contract tab of a quote or booking: New, Quote Sent, Quote Signed, Unsigned Changes or Lost. Click it to move the quote to another status; picking Lost asks for the reason. Use it when the status did not change by itself, for example to mark a quote signed when the client agreed some other way. The change is saved at once and written to the quote's Log. Moving a quote to Quote Signed emails finance and gives its first installment the day it was booked, and the booked date follows the status. A quote that has been sent never goes back to New, and Unsigned Changes, which the system sets when a signed contract is edited, can only go to Quote Signed or Lost. A website request that is still New also offers Fresh Inbound and Responded.",
+    category: "Day to Day Operations",
+    roles: {
+      admin: full(
+        "Can change the status of any quote or booking, whoever created it, but not of a deleted one.",
+      ),
+      account_manager: custom(
+        "Can change the status only of quotes they created, the same rule as Edit and Delete. On other account managers' quotes the status is shown but cannot be changed.",
+      ),
+      developer: none(
+        "Unable to even access the pages where they can see quotes, and developer is only meant to work on the developer roadmap.",
+      ),
+      viewer: none("Sees the status of a quote but cannot change it."),
+      driver: none("Drivers only have access to the Driver Mobile App."),
+      maintainer: none(MAINTAINER_NO_ACCESS_NOTE),
+      accountant: full(
+        "Can change the status of any quote or booking, whoever created it, but not of a deleted one. The booked date and the lost reason follow from the status. Apart from the status, the QuickBooks Invoice Flag, payments and the payment schedule (see those rows), an accountant can change nothing on a quote — the database refuses every other change.",
       ),
     },
   },
@@ -130,7 +157,7 @@ export const PERMISSIONS: PermissionEntry[] = [
       driver: none("Drivers only have access to the Driver Mobile App."),
       maintainer: none(MAINTAINER_NO_ACCESS_NOTE),
       accountant: none(
-        "Can read a quote but cannot change its booked date. Apart from payments and the QuickBooks Invoice Flag and invoice, an accountant changes nothing on a quote.",
+        "Cannot use the Booked button, so cannot set the booked date by hand. The date still follows the status, as it does for everyone: a quote newly moved to Quote Signed is stamped with that moment, and one moved out of it loses its date.",
       ),
     },
   },
@@ -151,7 +178,7 @@ export const PERMISSIONS: PermissionEntry[] = [
       driver: none("Drivers only have access to the Driver Mobile App."),
       maintainer: none(MAINTAINER_NO_ACCESS_NOTE),
       accountant: full(
-        "Can tick or untick the flag on any quote or booking, deleted ones included. Apart from payments (see Record a Payment), it is the only thing an accountant can change on a quote or booking — the database refuses every other change.",
+        "Can tick or untick the flag on any quote or booking, deleted ones included. Apart from the status, payments and the payment schedule (see those rows), it is the only thing an accountant can change on a quote or booking — the database refuses every other change.",
       ),
     },
   },
@@ -327,6 +354,29 @@ export const PERMISSIONS: PermissionEntry[] = [
       ),
     },
   },
+  // docs/specs/accountant-roi-05-tab.md and accountant-roi-07-breakdown.md §6: the ROI tab of the
+  // Accountant page.
+  {
+    label: "Bleacher ROI",
+    description:
+      "The ROI tab of the Accountant page. A table of every bleacher with its revenue, costs, profit, ROI and margin for a date range the user chooses (a preset such as This month, or any From and To dates), all in US dollars. Revenue is the money received in the range from booked events, shared over their bleachers; costs are the bleacher's completed work trackers, its repairs and GPS. The table sorts by any column, both ways. A click on the Revenue or the Costs of a bleacher opens a list of what the number is made of for the range: the payments, work trackers, repairs and GPS days. The numbers follow the payments, work trackers and repairs as they are now. Read-only.",
+    category: "Day to Day Operations",
+    roles: {
+      admin: read(
+        "Can open the ROI tab of the Accountant page and read the revenue, costs, profit, ROI and margin of every bleacher for a date range. Nothing on the tab changes data. A click on the Revenue or the Costs of a bleacher lists what the number is made of: the events and payments, the work trackers with their drivers, the repairs with their vendors, and the GPS days. Export to CSV in the page header downloads the table.",
+      ),
+      account_manager: none("The Accountant page is for accountants and administrators."),
+      developer: none(
+        "Developer is only meant to work on the developer roadmap and the Dev Tools pages.",
+      ),
+      viewer: none("The Accountant page is for accountants and administrators."),
+      driver: none("Drivers only have access to the Driver Mobile App."),
+      maintainer: none(MAINTAINER_NO_ACCESS_NOTE),
+      accountant: read(
+        "Can open the ROI tab of the Accountant page and read the revenue, costs, profit, ROI and margin of every bleacher for a date range. Nothing on the tab changes data. A click on the Revenue or the Costs of a bleacher lists what the number is made of: the events and payments, the work trackers with their drivers, the repairs with their vendors, and the GPS days. Export to CSV in the page header downloads the table.",
+      ),
+    },
+  },
   {
     label: "Record a Payment",
     description:
@@ -349,6 +399,31 @@ export const PERMISSIONS: PermissionEntry[] = [
       maintainer: none(MAINTAINER_NO_ACCESS_NOTE),
       accountant: full(
         "Can record, edit and delete any manual payment on any quote or booking — the same as an administrator.",
+      ),
+    },
+  },
+  // docs/specs/payment-schedule-admin-accountant-edit.md: who changes the payment schedule and the
+  // date of its first installment.
+  {
+    label: "Payment Schedule",
+    description:
+      "The installments of a quote or booking: their due dates and their percentages. An administrator changes them on the edit page of a quote and on the Billing tab (Edit schedule). An accountant changes them on the Billing tab. The first installment is due on the day the quote is first booked and can never be deleted; only an administrator or an accountant can change its date by hand, to any date at any time, and the change is written to the quote's Log. Changing a percentage or any due date on a signed quote voids the client's signature, and the client must sign again; that includes the date of the first installment when it is changed by hand, but not the day the database writes when the quote is first booked.",
+    category: "Day to Day Operations",
+    roles: {
+      admin: full(
+        "Can add, remove and change the installments of any quote or booking, on the edit page and on the Billing tab, and can set the date of the first installment to any date. The first installment itself cannot be removed, nor an installment that already holds a payment.",
+      ),
+      account_manager: custom(
+        "Can change the installments on the edit page of the quotes they may edit, the same rule as Edit and Delete. Cannot set the date of the first installment, and the database refuses it. Reads the schedule on the Billing tab, which has no Edit schedule button for them.",
+      ),
+      developer: none(
+        "Unable to even access the pages where they can see quotes, and developer is only meant to work on the developer roadmap.",
+      ),
+      viewer: read("Can read the schedule on the Billing tab of any quote. Cannot change it."),
+      driver: none("Drivers only have access to the Driver Mobile App."),
+      maintainer: none(MAINTAINER_NO_ACCESS_NOTE),
+      accountant: full(
+        "Can add, remove and change the installments of any quote or booking on the Billing tab (Edit schedule), and can set the date of the first installment to any date — the same as an administrator. The first installment itself cannot be removed, nor an installment that already holds a payment.",
       ),
     },
   },
@@ -727,7 +802,10 @@ export const PERMISSIONS: PermissionEntry[] = [
       maintainer: full(
         'Can create, edit, delete, and restore any repair, including its services, bleachers and files, regardless of who created it. Uses the Repairs page to look repairs up, add them, edit their details, status and services (which also set the repair\'s bleachers, zone and damage report links), delete and restore them, and add and delete their files. Also adds a repair from the Dashboard, with "+ Create" and with the maintenance icon of a cell.',
       ),
-      accountant: none(ACCOUNTANT_NO_ACCESS_NOTE),
+      // docs/specs/accountant-roi-01-access.md §2.3 (D21): read for the ROI tab, no page, no write.
+      accountant: custom(
+        "Has no Repairs page and cannot add, edit, delete or restore a repair, its services or its files. The database lets this role read every repair and its services, and the ROI tab of the Accountant page uses them to work out the cost of each bleacher.",
+      ),
     },
   },
   // docs/specs/repairs-04-table.md §5: what the Repairs page shows. Editing comes with later specs.

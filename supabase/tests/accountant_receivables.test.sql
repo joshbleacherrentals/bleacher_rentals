@@ -13,7 +13,8 @@
 --     table, because a refused read is an empty result, not an error (a missing Contacts grant
 --     silently becomes empty contact columns, a missing SalesOffices grant a wrong currency);
 --   * the accountant WRITES none of them (Events.is_qbo excepted since spec 05, manual payments since
---     accountant-quotes-10: accountant_writes_payments.test.sql asserts that side; Contacts and
+--     accountant-quotes-10: accountant_writes_payments.test.sql asserts that side; the payment schedule
+--     since payment-schedule-admin-accountant-edit: payment_schedule_admin_accountant.test.sql; Contacts and
 --     Companies since accountant-address-book: accountant_address_book.test.sql asserts that side). An INSERT that RLS
 --     refuses raises 42501; an UPDATE or
 --     DELETE that RLS filters out does not raise, so every refusal is also checked by looking
@@ -27,7 +28,7 @@
 
 BEGIN;
 SET search_path TO extensions, public, "$user";
-SELECT plan(44);
+SELECT plan(40);
 
 -- Rows affected by a statement, run as the current (RLS-bound) role.
 CREATE FUNCTION public.test_rows_affected(q text) RETURNS int
@@ -193,18 +194,8 @@ SELECT is(
 SELECT is((SELECT amount_cents FROM public."PaymentHistory" WHERE id = :'payment'), 12345,
   '...and the payment is unchanged');
 
--- PaymentInstallments
-SELECT throws_ok(
-  format('INSERT INTO public."PaymentInstallments" (event_uuid, due_date, currency, percentage_bps) VALUES (%L, ''2026-08-01'', ''USD'', 100)', :'event'),
-  '42501', NULL, 'an accountant cannot create an installment');
-SELECT is(
-  public.test_rows_affected(format('UPDATE public."PaymentInstallments" SET percentage_bps = 1 WHERE id = %L', :'installment')),
-  0, 'an accountant cannot update an installment');
-SELECT is(
-  public.test_rows_affected(format('DELETE FROM public."PaymentInstallments" WHERE id = %L', :'installment')),
-  0, 'an accountant cannot delete an installment');
-SELECT is((SELECT percentage_bps FROM public."PaymentInstallments" WHERE id = :'installment'), 10000,
-  '...and the installment is unchanged');
+-- PaymentInstallments: the accountant writes the schedule since payment-schedule-admin-accountant-edit
+-- (20261202120000); payment_schedule_admin_accountant.test.sql asserts that side.
 
 -- EventLineItems
 SELECT throws_ok(

@@ -28,6 +28,8 @@ export function buildSampleQuoteData(office: {
       email: "office@bleacherrentals.com",
       website: "www.BleacherRentals.com",
       paymentInfo: office.paymentInfo.trim() || null,
+      // The sample is a US quote (USD), which never carries an HST number.
+      hstNumber: null,
     },
     contact: { name: "Sample Customer", email: "customer@example.com", phone: "555-0199" },
     customerCompany: null,

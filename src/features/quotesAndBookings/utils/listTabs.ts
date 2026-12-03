@@ -59,10 +59,16 @@ export const QUOTES_BOOKINGS_TABS: ListTabDeclaration = {
  * `startingSort` here, which sorts events, is never used.
  * Spec: docs/specs/accountant-audit-01-tab.md §3
  *
- * KPI is the last tab: the average days to collect the Deposit and the Final Payment, two cards
+ * KPI is the fifth tab: the average days to collect the Deposit and the Final Payment, two cards
  * and a date range. It has no list, so it shows no receivables chrome, offers no Status filter,
  * and its `startingSort` is never used either.
  * Spec: docs/specs/accountant-kpi.md §2.2 (D15)
+ *
+ * ROI is the sixth and last tab: every live bleacher with its revenue, costs, profit, ROI and margin
+ * for a date range of its own. Like the others it shows no receivables chrome and offers no Status
+ * filter; the table keeps its own sort in the tab (not in the URL), so the `startingSort` here,
+ * which sorts events, is never used.
+ * Spec: docs/specs/accountant-roi-05-tab.md §2.2
  */
 export const ACCOUNTANT_TABS: ListTabDeclaration = {
   tabs: [
@@ -79,6 +85,7 @@ export const ACCOUNTANT_TABS: ListTabDeclaration = {
     },
     { id: "audit", startingSort: DEFAULT_SORT, offersStatus: false },
     { id: "kpi", startingSort: DEFAULT_SORT, offersStatus: false },
+    { id: "roi", startingSort: DEFAULT_SORT, offersStatus: false },
   ],
   openingTab: "collections",
   writeTabToUrl: true,

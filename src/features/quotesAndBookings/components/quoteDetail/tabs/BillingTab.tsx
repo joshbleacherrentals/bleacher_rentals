@@ -37,6 +37,13 @@ const PaymentDetailDialog = dynamic(
   { ssr: false },
 );
 
+// The schedule editor: opened by Edit schedule, never otherwise. It is the quote form's editor with
+// the Billing tab's own save, so most visits to this tab never load it.
+const BillingScheduleDialog = dynamic(
+  () => import("./BillingScheduleDialog").then((m) => m.BillingScheduleDialog),
+  { ssr: false },
+);
+
 // The reason prompt of a deletion: opened from the detail dialog, never otherwise.
 const DeletePaymentDialog = dynamic(
   () => import("./DeletePaymentDialog").then((m) => m.DeletePaymentDialog),
@@ -54,15 +61,27 @@ const STATUS_LABELS = { paid: "Paid", partial: "Partial", unpaid: "Unpaid" } as 
 function PaymentScheduleTable({
   allocation,
   currency,
+  onSetUp,
 }: {
   allocation: Allocation;
   currency: Currency;
+  /** Set up schedule, for an event with none: given only to whoever may edit the schedule. */
+  onSetUp?: () => void;
 }) {
   if (allocation.installments.length === 0) {
     return (
-      <p className="text-sm text-gray-400 py-4 text-center border rounded">
-        No payment schedule set. Edit the quote to add installments.
-      </p>
+      <div className="text-sm text-gray-400 py-4 text-center border rounded">
+        <p>No payment schedule set. Edit the quote to add installments.</p>
+        {onSetUp && (
+          <button
+            type="button"
+            onClick={onSetUp}
+            className="mt-3 text-xs font-medium text-darkBlue border border-darkBlue rounded px-2 py-1 hover:bg-blue-50 cursor-pointer"
+          >
+            Set up schedule
+          </button>
+        )}
+      </div>
     );
   }
 
@@ -217,7 +236,7 @@ export function BillingTab({
    */
   can: Pick<
     QuotesBookingsCapabilities,
-    "recordPayment" | "setQuickBooksFlag" | "manageQuickBooksInvoice"
+    "recordPayment" | "editPaymentSchedule" | "setQuickBooksFlag" | "manageQuickBooksInvoice"
   >;
   /** Where the Show deleted switch starts. Off, unless a test or a caller says otherwise. */
   initiallyShowDeleted?: boolean;
@@ -244,6 +263,8 @@ export function BillingTab({
   const staffNames = useUserNames();
 
   const [dialogOpen, setDialogOpen] = useState(false);
+  // The Edit Payment Schedule window (docs/specs/payment-schedule-admin-accountant-edit.md).
+  const [scheduleOpen, setScheduleOpen] = useState(false);
   const [openPaymentId, setOpenPaymentId] = useState<string | null>(null);
   // Edit and Delete start in the detail dialog, which closes as they open.
   const [editingPaymentId, setEditingPaymentId] = useState<string | null>(null);
@@ -383,15 +404,34 @@ export function BillingTab({
 
       {/* Payment Schedule */}
       <div>
-        <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wide mb-3">
-          Payment Schedule
-        </h3>
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wide">
+            Payment Schedule
+          </h3>
+          {/* Drawn when the page says this user may, not drawn otherwise: there is no disabled
+              state to explain. Held back, not hidden, until the event's currency is known: the
+              save writes it on every row. */}
+          {can.editPaymentSchedule && !scheduleError && !isLoading && terms.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setScheduleOpen(true)}
+              disabled={!currencyResolved}
+              className="text-xs font-medium text-darkBlue border border-darkBlue rounded px-2 py-1 hover:bg-blue-50 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Edit schedule
+            </button>
+          )}
+        </div>
         {scheduleError ? (
           <p role="alert">Could not load the payment schedule. Please try again.</p>
         ) : isLoading ? (
           <p className="text-sm text-gray-400 py-4 text-center">Loading payment schedule...</p>
         ) : (
-          <PaymentScheduleTable allocation={allocation} currency={currency} />
+          <PaymentScheduleTable
+            allocation={allocation}
+            currency={currency}
+            onSetUp={can.editPaymentSchedule ? () => setScheduleOpen(true) : undefined}
+          />
         )}
       </div>
 
@@ -586,6 +626,23 @@ export function BillingTab({
           eventId={quote.id}
           payment={deletingPayment}
           deletedByUserUuid={perms.userId}
+        />
+      )}
+
+      {scheduleOpen && (
+        <BillingScheduleDialog
+          eventId={quote.id}
+          installments={terms.map(({ id, dueDate, percentageBps, dueOnSigning }) => ({
+            id,
+            dueDate,
+            percentageBps,
+            dueOnSigning,
+          }))}
+          totalCents={Math.max(0, Math.round(contractTotalCents))}
+          currency={currency}
+          eventStart={quote.eventStart}
+          userId={perms.userId}
+          onClose={() => setScheduleOpen(false)}
         />
       )}
 

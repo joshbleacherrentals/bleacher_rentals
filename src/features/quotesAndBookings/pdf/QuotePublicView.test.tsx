@@ -26,6 +26,7 @@ function quote(language: QuoteLanguage): QuoteDocumentData {
       email: "office@bleacherrentals.com",
       website: "www.BleacherRentals.com",
       paymentInfo: null,
+      hstNumber: null,
     },
     contact: { name: "Marie Tremblay", email: "marie@example.com", phone: "555-0199" },
     customerCompany: null,
@@ -292,5 +293,34 @@ describe("QuotePublicView: the next-step button", () => {
   it("is in French for a French contact", () => {
     expect(html({ kind: "approve" }, "fr")).toContain(">Approuver le devis<");
     expect(html({ kind: "paid" }, "fr")).toContain("Payé en totalité");
+  });
+});
+
+// docs/specs/sales-office-hst-number.md §5, §9: the office's HST number in the page header.
+describe("QuotePublicView — HST number", () => {
+  const withHst = (language: QuoteLanguage, hstNumber: string | null): QuoteDocumentData => {
+    const data = quote(language);
+    return { ...data, company: { ...data.company, hstNumber } };
+  };
+  const page = (data: QuoteDocumentData) => renderToStaticMarkup(<QuotePublicView data={data} />);
+
+  it("sits between the phone and the email", () => {
+    const out = page(withHst("en", "123456789RT0001"));
+    expect(out).toContain("HST: 123456789RT0001");
+    expect(out.indexOf("P: 555-0100")).toBeLessThan(out.indexOf("HST: 123456789RT0001"));
+    expect(out.indexOf("HST: 123456789RT0001")).toBeLessThan(
+      out.indexOf("office@bleacherrentals.com"),
+    );
+  });
+
+  it("reads the same in French", () => {
+    const out = page(withHst("fr", "123456789RT0001"));
+    expect(out).toContain("HST: 123456789RT0001");
+    expect(out.indexOf("T : 555-0100")).toBeLessThan(out.indexOf("HST: 123456789RT0001"));
+  });
+
+  it("is absent when there is no number", () => {
+    expect(page(withHst("en", null))).not.toContain("HST");
+    expect(page(withHst("fr", null))).not.toContain("HST");
   });
 });

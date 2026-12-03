@@ -83,6 +83,10 @@ vi.mock("@/features/accountantAudit/components/AuditTab", () => ({
 vi.mock("@/features/accountantKpi/components/KpiTab", () => ({
   KpiTab: () => <div data-testid="kpi-tab" />,
 }));
+// The ROI tab has its own tests too (docs/specs/accountant-roi-05-tab.md §6).
+vi.mock("@/features/accountantRoi/components/RoiTab", () => ({
+  RoiTab: () => <div data-testid="roi-tab" />,
+}));
 vi.mock("@/features/quotesAndBookings/hooks/useUserNames", () => ({
   useUserNames: () => new Map([["am-1", "Dana Whitfield"]]),
 }));
@@ -195,19 +199,22 @@ describe("/accountant", () => {
 
 describe("/accountant tabs", () => {
   // docs/specs/accountant-audit-01-tab.md §5: Audit is the fourth tab.
-  // docs/specs/accountant-kpi.md §2.2 (D15): KPI is the fifth and last.
-  it("offers Collections, AR Deposits, Need attention, Audit and KPI, in that order, and nothing else", () => {
+  // docs/specs/accountant-kpi.md §2.2 (D15): KPI is the fifth.
+  // docs/specs/accountant-roi-05-tab.md §2.2: ROI is the sixth and last.
+  it("offers Collections, AR Deposits, Need attention, Audit, KPI and ROI, in that order, and nothing else", () => {
     const html = renderAt("");
-    expect(html.match(/role="tab"/g)).toHaveLength(5);
+    expect(html.match(/role="tab"/g)).toHaveLength(6);
     expect(html).toContain(">Collections<");
     expect(html).toContain(">AR Deposits<");
     expect(html).toContain(">Need attention<");
     expect(html).toContain(">Audit<");
     expect(html).toContain(">KPI<");
+    expect(html).toContain(">ROI<");
     expect(html.indexOf(">Collections<")).toBeLessThan(html.indexOf(">AR Deposits<"));
     expect(html.indexOf(">AR Deposits<")).toBeLessThan(html.indexOf(">Need attention<"));
     expect(html.indexOf(">Need attention<")).toBeLessThan(html.indexOf(">Audit<"));
     expect(html.indexOf(">Audit<")).toBeLessThan(html.indexOf(">KPI<"));
+    expect(html.indexOf(">KPI<")).toBeLessThan(html.indexOf(">ROI<"));
     expect(html).not.toContain(">All Events<");
   });
 
@@ -308,10 +315,10 @@ describe("/accountant Audit tab", () => {
 
 // docs/specs/accountant-kpi.md §2.4 and §5 (D14, D15).
 describe("/accountant KPI tab", () => {
-  it("is the last tab, after Audit", () => {
+  it("is the fifth tab, after Audit and before ROI", () => {
     const html = renderAt("tab=kpi");
     const labels = [...html.matchAll(/role="tab"[^>]*>([^<]*)</g)].map((m) => m[1].trim());
-    expect(labels).toEqual(["Collections", "AR Deposits", "Need attention", "Audit", "KPI"]);
+    expect(labels).toEqual(["Collections", "AR Deposits", "Need attention", "Audit", "KPI", "ROI"]);
   });
 
   it("opens from ?tab=kpi, and only then", () => {
@@ -345,6 +352,7 @@ describe("/accountant KPI tab", () => {
       "tab=ar_deposits",
       "tab=need_attention",
       "tab=audit",
+      "tab=roi",
     ]) {
       expect(renderAt(query), query).not.toContain('data-testid="kpi-tab"');
     }
@@ -357,6 +365,67 @@ describe("/accountant KPI tab", () => {
 
   it("offers no Status filter, and ignores a status in the URL", () => {
     renderAt("tab=kpi&statuses=quoted");
+    expect(lastListFilters().statuses).toEqual([]);
+  });
+});
+
+// docs/specs/accountant-roi-05-tab.md §1.2, §2.2 and §6.
+describe("/accountant ROI tab", () => {
+  it("is the sixth and last tab, after KPI", () => {
+    const html = renderAt("tab=roi");
+    const labels = [...html.matchAll(/role="tab"[^>]*>([^<]*)</g)].map((m) => m[1].trim());
+    expect(labels).toHaveLength(6);
+    expect(labels.at(-1)).toBe("ROI");
+    expect(labels.at(-2)).toBe("KPI");
+  });
+
+  it("puts no count badge and no info icon on the ROI tab", () => {
+    const html = renderAt("");
+    expect(html).toMatch(/<button[^>]*role="tab"[^>]*>ROI<\/button>/);
+    expect(html).not.toContain('aria-label="About the ROI tab"');
+  });
+
+  it("opens from ?tab=roi, and only then", () => {
+    expect(renderAt("tab=roi")).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*>ROI</);
+    expect(renderAt("")).not.toMatch(/role="tab"[^>]*aria-selected="true"[^>]*>ROI</);
+    expect(renderAt("tab=kpi")).not.toMatch(/role="tab"[^>]*aria-selected="true"[^>]*>ROI</);
+    expect(renderAt("tab=bogus")).not.toMatch(/role="tab"[^>]*aria-selected="true"[^>]*>ROI</);
+  });
+
+  it("draws the ROI body and none of the other bodies", () => {
+    const html = renderAt("tab=roi");
+    expect(html).toContain('data-testid="roi-tab"');
+    expect(html).not.toContain('data-testid="collections-tab"');
+    expect(html).not.toContain('data-testid="audit-tab"');
+    expect(html).not.toContain('data-testid="kpi-tab"');
+    expect(html).not.toContain("Event Name (1)");
+    expect(html).not.toContain("No invoice needs attention");
+  });
+
+  it("hides the filter sidebar, the Filter button, the search box, Show Deleted and the chips", () => {
+    const html = renderAt("tab=roi&q=acme&am=am-1&showDeleted=1");
+    expect(mockFilterPanel).not.toHaveBeenCalled();
+    expect(html).not.toContain("Search by name, invoice #");
+    expect(html).not.toContain("Show Deleted");
+    expect(html).not.toContain("Clear all filters");
+    expect(html).not.toContain("Filter");
+  });
+
+  it("does not draw the ROI body on any other tab", () => {
+    for (const query of [
+      "",
+      "tab=collections",
+      "tab=ar_deposits",
+      "tab=need_attention",
+      "tab=audit",
+      "tab=kpi",
+    ]) {
+      expect(renderAt(query), query).not.toContain('data-testid="roi-tab"');
+    }
+  });
+
+  it("offers no Status filter, and ignores a status in the URL", () => {
+    renderAt("tab=roi&statuses=quoted");
     expect(lastListFilters().statuses).toEqual([]);
   });
 });
@@ -615,7 +684,7 @@ describe("/accountant Need attention count", () => {
   it("leaves the tab names as they were", () => {
     const html = renderAt("tab=ar_deposits");
 
-    expect(html.match(/role="tab"/g)).toHaveLength(5);
+    expect(html.match(/role="tab"/g)).toHaveLength(6);
     expect(html).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*>AR Deposits</);
     expect(renderAt("tab=need_attention")).toMatch(
       /role="tab"[^>]*aria-selected="true"[^>]*>Need attention</,

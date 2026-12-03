@@ -72,6 +72,50 @@ describe("diffSchedule: the installment that is due on signing", () => {
   });
 });
 
+// docs/specs/payment-schedule-admin-accountant-edit.md §3.3: an admin or an accountant may move the
+// date of the marked row; the caller says so with `firstDateEditable`.
+describe("diffSchedule: firstDateEditable", () => {
+  const marked = (dueDate: string, bps = 5000) => existing("a", dueDate, bps, "USD", true);
+  const editable = { firstDateEditable: true };
+
+  it("counts a changed, non-empty date of the marked row as an update", () => {
+    const next = [inst("a", "2026-12-15", 5000, true)];
+    expect(diffSchedule([marked("2026-11-26")], next, "USD", editable).toUpdate).toEqual(next);
+  });
+
+  it("counts the first date of a marked row that had none (a quote never booked)", () => {
+    const next = [inst("a", "2026-12-15", 5000, true)];
+    expect(diffSchedule([marked("")], next, "USD", editable).toUpdate).toEqual(next);
+  });
+
+  it("never counts an empty date as a change: clearing the field writes nothing", () => {
+    expect(
+      diffSchedule([marked("2026-11-26")], [inst("a", "", 5000, true)], "USD", editable),
+    ).toEqual({ toInsert: [], toUpdate: [], toDelete: [] });
+  });
+
+  it("leaves an unchanged date alone", () => {
+    expect(
+      diffSchedule([marked("2026-11-26")], [inst("a", "2026-11-26", 5000, true)], "USD", editable),
+    ).toEqual({ toInsert: [], toUpdate: [], toDelete: [] });
+  });
+
+  it("without the option a changed date of the marked row is still no change", () => {
+    const next = [inst("a", "2026-12-15", 5000, true)];
+    expect(diffSchedule([marked("2026-11-26")], next, "USD").toUpdate).toEqual([]);
+    expect(
+      diffSchedule([marked("2026-11-26")], next, "USD", { firstDateEditable: false }).toUpdate,
+    ).toEqual([]);
+  });
+
+  it("does not change what the option means for the other rows", () => {
+    const before = [existing("b", "2026-12-01", 5000)];
+    const next = [inst("b", "2026-12-09", 5000)];
+    expect(diffSchedule(before, next, "USD", editable).toUpdate).toEqual(next);
+    expect(diffSchedule(before, next, "USD").toUpdate).toEqual(next);
+  });
+});
+
 describe("diffSchedule", () => {
   it("inserts everything for a brand-new schedule", () => {
     const next = [inst("a", "2026-08-31", 100000)];

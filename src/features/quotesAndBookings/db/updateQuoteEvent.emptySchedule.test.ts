@@ -67,8 +67,8 @@ const stateWith = (status: string, paymentInstallments: unknown[]) =>
   }) as unknown as CreateQuoteState;
 
 const supabase = { from: vi.fn() };
-const save = (state: CreateQuoteState) =>
-  updateQuoteEvent("ev-1", state, supabase as never, "user-1");
+const save = (state: CreateQuoteState, options?: { firstDateEditable?: boolean }) =>
+  updateQuoteEvent("ev-1", state, supabase as never, "user-1", options);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -103,6 +103,22 @@ describe("updateQuoteEvent: the payment schedule", () => {
 
     await save(stateWith("quoted", full));
 
-    expect(mocks.syncPaymentInstallments).toHaveBeenCalledWith("ev-1", full, "USD");
+    expect(mocks.syncPaymentInstallments).toHaveBeenCalledWith("ev-1", full, "USD", {
+      firstDateEditable: false,
+      log: { changedByUserUuid: "user-1", rows: "first-date" },
+    });
+  });
+
+  it("lets an admin or an accountant move the first date: the save says so, and logs it", async () => {
+    const full = [
+      { id: "inst-1", dueDate: "2026-12-15", percentageBps: 10000, dueOnSigning: true },
+    ];
+
+    await save(stateWith("quoted", full), { firstDateEditable: true });
+
+    expect(mocks.syncPaymentInstallments).toHaveBeenCalledWith("ev-1", full, "USD", {
+      firstDateEditable: true,
+      log: { changedByUserUuid: "user-1", rows: "first-date" },
+    });
   });
 });
