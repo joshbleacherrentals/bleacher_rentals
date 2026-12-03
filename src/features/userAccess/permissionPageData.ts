@@ -34,7 +34,7 @@ export const ROLE_DESCRIPTIONS: Record<WebRole, string> = {
   driver:
     "Access to the mobile driver app only. Cannot access the web dashboard at all, and has no permissions related to the web dashboard features.",
   maintainer:
-    "Looks after the condition of the fleet. Owns the Annual Inspections queue, and has full access to Damage Reports and Repairs. Can add and edit bleachers and the driver-app documents on the Assets page, and write notes in Dashboard cells, editing only the ones they wrote themselves. Can read the events and work trackers the Dashboard shows but cannot change them. Also has the Vendors page, where they add and edit vendors. Reads the Dashboard & Analytics page of maintenance figures. No quotes, payments, or team management.",
+    "Looks after the condition of the fleet. Owns the Annual Inspections queue, and has full access to Damage Reports and Repairs. Can add and edit bleachers and the driver-app documents on the Assets page, and write notes in Dashboard cells, editing only the ones they wrote themselves. Can read the events and work trackers the Dashboard shows but cannot change them. Also has the Vendors page, where they add and edit vendors. Also has the Maintenance Settings page under Configuration, which they share with administrators. Reads the Dashboard & Analytics page of maintenance figures. No quotes, payments, or team management.",
   accountant:
     "For the people who handle finances. Sees every week and every driver on the Work Trackers pages, with each work tracker open for reading only, marks a driver's week Ready for Payment, creates its QuickBooks bill, and records it as Paid or Unpaid. Also has the Accountant page, which lists what each booking still owes on its AR Deposits tab, and Quotes & Bookings, read-only: the list and any quote or booking, plus its Files. On a quote or booking they can change its status and the QuickBooks Invoice Flag, and they can record, edit and delete manual payments, change its payment schedule and the date of its first installment, and create or update a quote's QuickBooks invoice. Also has the internal chat: they join, read and post, but cannot add anyone to a chat or remove anyone from one. Also has Companies & Contacts, where they create, edit and delete companies, contacts and venues. Also has the Team page: they see every team member, edit a driver's payment info and vendor, and manage the vendor companies. Cannot create, edit, delete or release work trackers. Also has the Quote Types page under Configuration, where they choose the QuickBooks Product/Service of each quote type. Also has the Collections tab and the invoice page behind it, where they follow up overdue payments with tasks. Also has the Audit tab of the Accountant page, where they see each driver's totals for a date range and open a driver to read that driver's work trackers with their Paid or Not paid status. Also has the KPI tab of the Accountant page, where they see the average number of days it takes to collect a booking's Deposit and Final Payment for a date range. Also has the ROI tab of the Accountant page, where they see the revenue, costs, profit, ROI and margin of every bleacher for a date range. Also has the Vendors page, where they add, edit, delete and restore vendors. Everything else on the web dashboard is hidden from this role.",
 };
@@ -62,7 +62,7 @@ const custom = (note: string): PermissionAccess => ({ level: "custom", note });
 const none = (note?: string): PermissionAccess => ({ level: "none", note });
 
 const MAINTAINER_NO_ACCESS_NOTE =
-  "Maintainers look after the fleet: inspections, damage reports, repairs and bleachers, plus notes on the Dashboard and the Vendors page. Everything else in the web app is hidden from them entirely.";
+  "Maintainers look after the fleet: inspections, damage reports, repairs and bleachers, plus notes on the Dashboard, the Vendors page and the Maintenance Settings page. Everything else in the web app is hidden from them entirely.";
 
 // docs/specs/accountant-role.md, accountant-work-trackers.md, accountant-quotes-02 and -04: the
 // Accountant has the Work Trackers pages, the driver payment window, the Accountant page and
@@ -1143,6 +1143,31 @@ export const PERMISSIONS: PermissionEntry[] = [
       driver: none("Drivers only have access to the Driver Mobile App."),
       maintainer: none(MAINTAINER_NO_ACCESS_NOTE),
       accountant: none(ACCOUNTANT_NO_ACCESS_NOTE),
+    },
+  },
+  {
+    label: "Maintenance Settings",
+    description:
+      "This applies to the Maintenance Settings page under Configuration, for the options that only administrators and maintainers may set. The page is empty for now: options are added to it as they are built, and each one will be listed here with who may change it.",
+    category: "Configuration",
+    roles: {
+      admin: full(
+        "Opens the Maintenance Settings page. It is empty for now; the options that are added to it later can be changed by an administrator.",
+      ),
+      account_manager: none(
+        "The Maintenance Settings page is hidden from account managers. It is for administrators and maintainers only.",
+      ),
+      developer: none(
+        "Developers do not have access to the Maintenance Settings page. This role is limited to the product roadmap and the Dev Tools.",
+      ),
+      viewer: none("Viewers do not have access to the web configuration pages."),
+      driver: none("Drivers only have access to the Driver Mobile App."),
+      maintainer: full(
+        "Opens the Maintenance Settings page, the one page they have under Configuration. It is empty for now; the options that are added to it later can be changed by a maintainer.",
+      ),
+      accountant: none(
+        "The Maintenance Settings page is hidden from accountants. Under Configuration they only have the Quote Types page.",
+      ),
     },
   },
 

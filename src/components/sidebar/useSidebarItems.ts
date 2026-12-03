@@ -33,6 +33,7 @@ import {
   Tags,
   Terminal,
   Store,
+  SlidersHorizontal,
 } from "lucide-react";
 import { QuickBooksIcon } from "@/components/Icons";
 import type { WebRole } from "@/features/userAccess/logic/determineAccess";
@@ -306,6 +307,16 @@ const ALL_ITEMS: SidebarItemConfig[] = [
         icon: Warehouse,
         roles: ["admin"],
       },
+      // Last in Configuration. The one button here that a maintainer sees: it is the only thing
+      // they have under Configuration, so they get the section with this single page.
+      {
+        type: "button",
+        key: "maintenance-settings",
+        label: "Maintenance Settings",
+        href: "/maintenance-settings",
+        icon: SlidersHorizontal,
+        roles: ["admin", "maintainer"],
+      },
     ],
   },
   {
@@ -443,6 +454,7 @@ const ROLE_SIDEBAR_KEYS: Record<WebRole, string[]> = {
     "documentation",
   ],
   driver: [],
+  // "configuration" holds only Maintenance Settings for them (its other buttons name admin).
   maintainer: [
     "dashboard",
     "quality-assurance",
@@ -450,6 +462,7 @@ const ROLE_SIDEBAR_KEYS: Record<WebRole, string[]> = {
     "assets",
     "vendors",
     "blocked-emails",
+    "configuration",
   ],
   // docs/specs/accountant-address-book.md: Companies & Contacts, after Messages (ALL_ITEMS sets the order).
   // docs/specs/accountant-team.md: Team, after Quotes & Bookings.

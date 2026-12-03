@@ -1795,3 +1795,45 @@ describe("Payment Schedule", () => {
     expect(ROLE_DESCRIPTIONS.accountant).toMatch(/change its payment schedule/);
   });
 });
+
+// The Maintenance Settings page under Configuration: opened by an administrator and a maintainer,
+// nobody else. It is empty for now; the matrix row says who may open it so that the options added
+// to it later start from the right audience.
+describe("Maintenance Settings", () => {
+  const row = PERMISSIONS.find((p) => p.label === "Maintenance Settings");
+
+  it("is a Configuration row that answers for every role, right after Zone Manager", () => {
+    expect(row).toBeDefined();
+    expect(row?.category).toBe("Configuration");
+    expect(Object.keys(row?.roles ?? {}).sort()).toEqual(Object.keys(ROLE_LABELS).sort());
+    const labels = PERMISSIONS.map((p) => p.label);
+    expect(labels.indexOf("Maintenance Settings")).toBe(labels.indexOf("Zone Manager") + 1);
+  });
+
+  it("is full for an admin and a maintainer, and none for every other role", () => {
+    const levels = Object.fromEntries(
+      Object.entries(row?.roles ?? {}).map(([role, access]) => [role, access.level]),
+    );
+    expect(levels).toEqual({
+      admin: "full",
+      account_manager: "none",
+      accountant: "none",
+      viewer: "none",
+      developer: "none",
+      driver: "none",
+      maintainer: "full",
+    });
+  });
+
+  it("tells an admin and a maintainer that the page is empty for now", () => {
+    for (const role of ["admin", "maintainer"] as const) {
+      expect(row?.roles[role].note, role).toMatch(/empty for now/i);
+    }
+  });
+
+  it("is in the maintainer's role description and in the note that lists what a maintainer has", () => {
+    expect(ROLE_DESCRIPTIONS.maintainer).toContain("Maintenance Settings");
+    const zoneManager = PERMISSIONS.find((p) => p.label === "Zone Manager");
+    expect(zoneManager?.roles.maintainer.note).toContain("Maintenance Settings");
+  });
+});
