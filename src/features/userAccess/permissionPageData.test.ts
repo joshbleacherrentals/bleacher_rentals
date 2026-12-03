@@ -29,13 +29,14 @@ describe("permission matrix", () => {
     const accountant = (label: string) =>
       PERMISSIONS.find((p) => p.label === label)?.roles.accountant;
 
-    it("is only granted Work Trackers, the driver payment rows, Accounts Receivable, Quotes & Bookings, payments, the QuickBooks invoice and its alerts, the internal chat, Companies & Contacts, Vendors, Blocked Emails, Edit Team Members, and Quote Types", () => {
+    it("is only granted Work Trackers, the driver payment rows, Accounts Receivable, Quotes & Bookings, payments, the QuickBooks invoice and its alerts, the internal chat, Companies & Contacts, Vendors, Blocked Emails, Edit Team Members, Quote Types, the status of a quote, and the read of repairs", () => {
       const granted = PERMISSIONS.filter((p) => p.roles.accountant.level !== "none").map(
         (p) => p.label,
       );
       expect(granted.sort()).toEqual([
         "Accounts Receivable",
         "Ask Claude About Our Data", // docs/specs/analytics-mcp.md D2: open to every active account
+        "Bleacher ROI", // docs/specs/accountant-roi-05-tab.md: the ROI tab of the Accountant page
         "Blocked Customer Emails",
         "Collection KPIs", // docs/specs/accountant-kpi.md: the KPI tab of the Accountant page
         "Collections",
@@ -48,13 +49,16 @@ describe("permission matrix", () => {
         "Events",
         "GPS Proof of Delivery", // shown read-only on the work trackers they open
         "Payment History",
+        "Payment Schedule", // docs/specs/payment-schedule-admin-accountant-edit.md: Edit schedule on Billing
         "Pull Emails from Gmail",
         "QuickBooks Invoice (create and update)",
         "QuickBooks Invoice Alerts",
         "QuickBooks Invoice Flag",
         "Quote Files",
+        "Quote Status", // the status button on the quote card: admin, AM on their own quotes, accountant
         "Quote Types",
         "Record a Payment",
+        "Repairs & Maintenance", // docs/specs/accountant-roi-01-access.md: read for the ROI tab, no page
         "Send Emails",
         "Vendors",
         "Work Trackers",
@@ -75,11 +79,13 @@ describe("permission matrix", () => {
       // docs/specs/accountant-quotes-05-is-qbo-column.md: the QuickBooks flag is what an accountant
       // changes on a quote or booking itself, and the database refuses every other change; since
       // docs/specs/accountant-quotes-10-accountant-writes-payments.md the payments are the other thing.
-      it("ticks the QuickBooks Invoice Flag — apart from payments, the only thing it can change on a quote", () => {
+      it("ticks the QuickBooks Invoice Flag — apart from the status and payments, the only thing it can change on a quote", () => {
         const flag = accountant("QuickBooks Invoice Flag");
         expect(flag?.level).toBe("full");
         expect(flag?.note).toMatch(/any quote or booking, deleted ones included/i);
-        expect(flag?.note).toMatch(/apart from payments \(see Record a Payment\)/i);
+        expect(flag?.note).toMatch(
+          /apart from the status, payments and the payment schedule \(see those rows\)/i,
+        );
         expect(flag?.note).toMatch(/only thing an accountant can change/i);
         expect(flag?.note).toMatch(/database refuses every other change/i);
       });
@@ -157,6 +163,41 @@ describe("permission matrix", () => {
       });
       expect(row?.roles.account_manager.note).toMatch(/only .* they created/i);
       expect(row?.description).toMatch(/12:00/);
+    });
+
+    // The status button on the Contract tab (QuoteStatusButton): Edit and Delete's rule for an
+    // account manager, any quote for an admin and for an accountant (the database lets an accountant
+    // change the status columns of any event).
+    it("has a Quote Status row: full for an admin and an accountant, custom for an account manager, none for everyone else", () => {
+      const row = PERMISSIONS.find((p) => p.label === "Quote Status");
+      expect(row?.category).toBe("Day to Day Operations");
+      expect(Object.keys(row?.roles ?? {}).sort()).toEqual([...roles].sort());
+      const levels = Object.fromEntries(
+        Object.entries(row?.roles ?? {}).map(([role, access]) => [role, access.level]),
+      );
+      expect(levels).toEqual({
+        admin: "full",
+        account_manager: "custom",
+        accountant: "full",
+        viewer: "none",
+        developer: "none",
+        driver: "none",
+        maintainer: "none",
+      });
+      expect(row?.roles.account_manager.note).toMatch(/only .* they created/i);
+      expect(row?.roles.accountant.note).toMatch(/any quote or booking/i);
+      expect(row?.roles.accountant.note).toMatch(/not of a deleted one/i);
+      expect(row?.description).toMatch(/Lost asks for the reason|reason/i);
+    });
+
+    it("says in the Events row and the role description that an accountant changes the status", () => {
+      expect(accountant("Events")?.note).toMatch(/its status/i);
+      expect(ROLE_DESCRIPTIONS.accountant).toMatch(/change its status/i);
+    });
+
+    it("keeps the Booked Date row at none for an accountant, and says the date follows the status", () => {
+      expect(accountant("Booked Date")?.level).toBe("none");
+      expect(accountant("Booked Date")?.note).toMatch(/follows the status/i);
     });
 
     // docs/specs/qbo-invoice-09-banner.md §5: the red notice on a quote whose QuickBooks invoice needs
@@ -577,6 +618,86 @@ describe("permission matrix", () => {
       });
     });
 
+    // docs/specs/accountant-roi-05-tab.md §6: the ROI tab of the Accountant page.
+    describe("Bleacher ROI", () => {
+      const row = PERMISSIONS.find((p) => p.label === "Bleacher ROI");
+
+      it("sits in Day to Day Operations, right after Collection KPIs", () => {
+        const index = PERMISSIONS.findIndex((p) => p.label === "Bleacher ROI");
+        expect(PERMISSIONS[index - 1]?.label).toBe("Collection KPIs");
+        expect(row?.category).toBe("Day to Day Operations");
+        expect(PERMISSIONS.filter((p) => p.label === "Bleacher ROI")).toHaveLength(1);
+      });
+
+      it("is read for an admin and an accountant, and none for the other five roles", () => {
+        const levels = Object.fromEntries(
+          Object.entries(row?.roles ?? {}).map(([role, access]) => [role, access.level]),
+        );
+        expect(levels).toEqual({
+          admin: "read",
+          accountant: "read",
+          account_manager: "none",
+          viewer: "none",
+          developer: "none",
+          driver: "none",
+          maintainer: "none",
+        });
+      });
+
+      it("answers for all seven roles, with a note for each", () => {
+        expect(Object.keys(row?.roles ?? {}).sort()).toEqual(Object.keys(ROLE_LABELS).sort());
+        for (const [role, access] of Object.entries(row?.roles ?? {})) {
+          expect(access.note, role).toBeTruthy();
+        }
+      });
+
+      it("describes the table, the range, the money and the costs, what a click on a number opens, that it is in US dollars and that it is read-only", () => {
+        expect(row?.description).toBe(
+          "The ROI tab of the Accountant page. A table of every bleacher with its revenue, costs, profit, ROI and margin for a date range the user chooses (a preset such as This month, or any From and To dates), all in US dollars. Revenue is the money received in the range from booked events, shared over their bleachers; costs are the bleacher's completed work trackers, its repairs and GPS. The table sorts by any column, both ways. A click on the Revenue or the Costs of a bleacher opens a list of what the number is made of for the range: the payments, work trackers, repairs and GPS days. The numbers follow the payments, work trackers and repairs as they are now. Read-only.",
+        );
+      });
+
+      it("tells an admin and an accountant what they can read, what a click on a number lists, and what Export to CSV does here", () => {
+        const note =
+          "Can open the ROI tab of the Accountant page and read the revenue, costs, profit, ROI and margin of every bleacher for a date range. Nothing on the tab changes data. A click on the Revenue or the Costs of a bleacher lists what the number is made of: the events and payments, the work trackers with their drivers, the repairs with their vendors, and the GPS days. Export to CSV in the page header downloads the table.";
+        expect(row?.roles.admin.note).toBe(note);
+        expect(row?.roles.accountant.note).toBe(note);
+      });
+
+      it("tells an account manager and a viewer that the Accountant page is not theirs", () => {
+        const note = "The Accountant page is for accountants and administrators.";
+        expect(row?.roles.account_manager.note).toBe(note);
+        expect(row?.roles.viewer.note).toBe(note);
+      });
+
+      it("keeps the notes of the developer, driver and maintainer in the wording of the neighbouring rows", () => {
+        const kpi = PERMISSIONS.find((p) => p.label === "Collection KPIs");
+        expect(row?.roles.developer.note).toBe(kpi?.roles.developer.note);
+        expect(row?.roles.driver.note).toBe(kpi?.roles.driver.note);
+        expect(row?.roles.maintainer.note).toBe(kpi?.roles.maintainer.note);
+      });
+
+      it("is named in the accountant's role description, after the KPI tab and before the line about what is hidden", () => {
+        const roi =
+          "Also has the ROI tab of the Accountant page, where they see the revenue, costs, profit, ROI and margin of every bleacher for a date range.";
+        expect(ROLE_DESCRIPTIONS.accountant).toContain(roi);
+        expect(ROLE_DESCRIPTIONS.accountant.indexOf(roi)).toBeGreaterThan(
+          ROLE_DESCRIPTIONS.accountant.indexOf("Also has the KPI tab of the Accountant page"),
+        );
+        expect(
+          ROLE_DESCRIPTIONS.accountant.endsWith(
+            "Everything else on the web dashboard is hidden from this role.",
+          ),
+        ).toBe(true);
+      });
+
+      it("does not touch the administrator's description: full access", () => {
+        expect(ROLE_DESCRIPTIONS.admin).toBe(
+          "Full access to all features, settings, and team management.",
+        );
+      });
+    });
+
     it("names the Accountant page and Quotes & Bookings in the role description and in every hidden-from-you note", () => {
       expect(ROLE_DESCRIPTIONS.accountant).toMatch(/Accountant page/);
       expect(ROLE_DESCRIPTIONS.accountant).toMatch(/Quotes & Bookings/);
@@ -872,7 +993,7 @@ describe("permission matrix", () => {
       expect(ROLE_DESCRIPTIONS.accountant).toMatch(/QuickBooks Invoice Flag/);
       expect(ROLE_DESCRIPTIONS.accountant).toMatch(/can record, edit and delete manual payments/i);
       expect(eventsRow?.roles.accountant.note).toMatch(
-        /What they can change is the QuickBooks Invoice Flag and the payments/,
+        /What they can change is its status, the QuickBooks Invoice Flag, the payments, the payment schedule/,
       );
     });
 
@@ -1590,5 +1711,87 @@ describe("Vendors", () => {
     expect(team?.roles.accountant.note).toContain(
       "the same vendors are managed on the Vendors page",
     );
+  });
+});
+
+// docs/specs/accountant-roi-01-access.md §2.3 (D21 of docs/specs/accountant-roi-plan.md): the
+// database lets an accountant read every repair and its services, because the ROI tab of the
+// Accountant page works out the cost of each bleacher from them. There is still no Repairs page and
+// no write. The text is pinned exactly, since the accountants read it on /permissions.
+describe("Repairs & Maintenance for an accountant (accountant ROI spec 01)", () => {
+  const row = PERMISSIONS.find((p) => p.label === "Repairs & Maintenance");
+
+  it("is custom, not none", () => {
+    expect(row?.roles.accountant.level).toBe("custom");
+  });
+
+  it("says what the role reads and what it does not, in exactly these words", () => {
+    expect(row?.roles.accountant.note).toBe(
+      "Has no Repairs page and cannot add, edit, delete or restore a repair, its services or its files. The database lets this role read every repair and its services, and the ROI tab of the Accountant page uses them to work out the cost of each bleacher.",
+    );
+  });
+
+  it("does not move any other role of the row", () => {
+    const levels = Object.fromEntries(
+      (Object.keys(ROLE_LABELS) as WebRole[]).map((role) => [role, row?.roles[role].level]),
+    );
+    expect(levels).toEqual({
+      admin: "full",
+      account_manager: "read",
+      developer: "none",
+      viewer: "read",
+      driver: "none",
+      maintainer: "full",
+      accountant: "custom",
+    });
+  });
+});
+
+// docs/specs/payment-schedule-admin-accountant-edit.md §3.6: who changes the payment schedule and the
+// date of its first installment.
+describe("Payment Schedule", () => {
+  const row = PERMISSIONS.find((p) => p.label === "Payment Schedule");
+  const eventsRow = PERMISSIONS.find((p) => p.label === "Events");
+
+  it("exists, once", () => {
+    expect(PERMISSIONS.filter((p) => p.label === "Payment Schedule")).toHaveLength(1);
+  });
+
+  it("is full for an admin and an accountant", () => {
+    expect(row?.roles.admin.level).toBe("full");
+    expect(row?.roles.accountant.level).toBe("full");
+  });
+
+  it("is custom for an account manager: the edit page, never the first date", () => {
+    expect(row?.roles.account_manager.level).toBe("custom");
+    expect(row?.roles.account_manager.note).toMatch(/Cannot set the date of the first installment/);
+    expect(row?.roles.account_manager.note).toMatch(/database refuses it/);
+  });
+
+  it("is read for a viewer and none for the other roles", () => {
+    expect(row?.roles.viewer.level).toBe("read");
+    for (const role of ["developer", "driver", "maintainer"] as const) {
+      expect(row?.roles[role].level, role).toBe("none");
+    }
+  });
+
+  it("says in both of the roles that can that the first installment itself is never removed", () => {
+    expect(row?.roles.admin.note).toMatch(/first installment itself cannot be removed/);
+    expect(row?.roles.accountant.note).toMatch(/first installment itself cannot be removed/);
+  });
+
+  it("the Events row no longer says nobody can change the first date, and names the two roles", () => {
+    for (const role of ["admin", "account_manager"] as const) {
+      const note = eventsRow?.roles[role].note ?? "";
+      expect(note, role).not.toMatch(/nobody can set or change that date/i);
+      expect(note, role).toMatch(
+        /Only an admin or an accountant can set or change that date by hand/,
+      );
+      expect(note, role).toMatch(/that installment can never be deleted/);
+    }
+  });
+
+  it("the accountant's role description says it changes the payment schedule", () => {
+    expect(ROLE_DESCRIPTIONS.accountant).toMatch(/change its payment schedule/);
   });
 });

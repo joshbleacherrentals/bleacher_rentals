@@ -32,6 +32,7 @@ import { useAutoTax } from "../../hooks/useAutoTax";
 import { useCurrentUserUuid } from "../../hooks/useCurrentUserUuid";
 import { triage } from "@/features/alerts/triage";
 import { usePermissionsStore } from "@/features/userAccess/state/usePermissionsStore";
+import { useQuotesBookingsCapabilities } from "../../hooks/useQuotesBookingsCapabilities";
 import { useNavigationGuard } from "../../hooks/useNavigationGuard";
 import { UnsavedChangesDialog } from "./modals/UnsavedChangesDialog";
 import { PriceChangeDialog } from "./modals/PriceChangeDialog";
@@ -57,6 +58,9 @@ export function CreateQuoteForm() {
     null,
   );
   const perms = usePermissionsStore();
+  // Who may move the first installment's date: an admin or an accountant. The write and its Log row
+  // follow the same flag the editor window uses (docs/specs/payment-schedule-admin-accountant-edit.md).
+  const can = useQuotesBookingsCapabilities();
   // Review-gating disabled per boss feedback — all AMs can send quotes
   // const canSendDirectly = perms.isAdmin || perms.leadZoneIds.length > 0;
   const canSendDirectly = perms.isAdmin || perms.isAccountManager;
@@ -147,7 +151,9 @@ export function CreateQuoteForm() {
       const state = { ...formState, ...draftSaveDefaults(formState) };
       let eventId: string;
       if (isEditing) {
-        await updateQuoteEvent(editingEventId, state, supabase, currentUserUuid ?? perms.userId);
+        await updateQuoteEvent(editingEventId, state, supabase, currentUserUuid ?? perms.userId, {
+          firstDateEditable: can.editPaymentSchedule,
+        });
         eventId = editingEventId;
       } else {
         eventId = await createQuote(state);
@@ -195,7 +201,9 @@ export function CreateQuoteForm() {
       const state = useCreateQuoteStore.getState();
       let eventId: string;
       if (isEditing) {
-        await updateQuoteEvent(editingEventId, state, supabase, currentUserUuid ?? perms.userId);
+        await updateQuoteEvent(editingEventId, state, supabase, currentUserUuid ?? perms.userId, {
+          firstDateEditable: can.editPaymentSchedule,
+        });
         eventId = editingEventId;
       } else {
         // createQuote also sets editingEventId, so later saves UPDATE this quote, not INSERT.
@@ -230,7 +238,9 @@ export function CreateQuoteForm() {
     try {
       let eventId: string;
       if (isEditing) {
-        await updateQuoteEvent(editingEventId, state, supabase, currentUserUuid ?? perms.userId);
+        await updateQuoteEvent(editingEventId, state, supabase, currentUserUuid ?? perms.userId, {
+          firstDateEditable: can.editPaymentSchedule,
+        });
         eventId = editingEventId;
       } else {
         // createQuote also sets editingEventId, so later saves UPDATE this quote, not INSERT.
@@ -255,6 +265,7 @@ export function CreateQuoteForm() {
       useCreateQuoteStore.getState(),
       supabase,
       currentUserUuid ?? perms.userId,
+      { firstDateEditable: can.editPaymentSchedule },
     );
     void triage("Events", { id: sendTarget.eventId }, supabase);
   };

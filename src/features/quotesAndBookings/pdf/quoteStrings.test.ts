@@ -111,3 +111,12 @@ describe("no word tells a client they are late", () => {
     expect(offenders).toEqual([]);
   });
 });
+
+// docs/specs/sales-office-hst-number.md D7: the HST line reads the same in both languages, and has
+// no space before the colon in either.
+describe("hstNumberLine", () => {
+  it("is label, colon, number, in English and in French", () => {
+    expect(quoteText("en").hstNumberLine("123456789RT0001")).toBe("HST: 123456789RT0001");
+    expect(quoteText("fr").hstNumberLine("123456789RT0001")).toBe("HST: 123456789RT0001");
+  });
+});

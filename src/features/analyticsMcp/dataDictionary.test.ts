@@ -58,6 +58,72 @@ describe("BUSINESS_RULES", () => {
     expect(rule!.source).toContain("src/features/accountantKpi/utils/kpiAverages.ts");
   });
 
+  // docs/specs/accountant-roi-05-tab.md §6: staff ask Claude about the ROI tab's numbers.
+  it("explains the Bleacher ROI: which events and payments make revenue, how costs are worked out, USD, ROI and margin and when they are empty", () => {
+    const rule = BUSINESS_RULES.find((r) => r.topic === "Bleacher ROI (Accountant ROI tab)");
+    expect(rule).toBeDefined();
+    for (const part of [
+      "event_status",
+      "booked",
+      "unsigned_changes",
+      "PaymentHistory",
+      "succeeded",
+      "deleted_at IS NULL",
+      "paid_at",
+      "America/Toronto",
+      "tax",
+      "discount",
+      "WorkTrackers",
+      "completed",
+      "actual_bleacher_uuid",
+      "pay_cents",
+      "calculateDriverPay",
+      "MaintenanceLineItems",
+      "event_start",
+      "linxup_device_id",
+      "$120 a year",
+      "1.37",
+      "USD",
+      "ROI",
+      "margin",
+      "no number",
+    ]) {
+      expect(rule!.rule, part).toContain(part);
+    }
+    for (const file of [
+      "src/features/accountantRoi/utils/bleacherEarnings.ts",
+      "src/features/accountantRoi/utils/trackerCosts.ts",
+      "src/features/accountantRoi/utils/repairCosts.ts",
+      "src/features/accountantRoi/utils/gpsCosts.ts",
+      "src/features/accountantRoi/utils/roiNumbers.ts",
+    ]) {
+      expect(rule!.source, file).toContain(file);
+    }
+  });
+
+  // docs/specs/accountant-roi-06-events-without-lines.md §6 (D26 to D29): the rule of an event with
+  // no line items.
+  it("explains the Bleacher ROI of an event with no line items: the contract amount without tax, shared equally over all attached bleachers, earned as payments arrive", () => {
+    const rule = BUSINESS_RULES.find((r) => r.topic === "Bleacher ROI (Accountant ROI tab)");
+    expect(rule).toBeDefined();
+    for (const part of [
+      "NO LINE ITEMS",
+      "EventLineItems",
+      "contract_revenue_cents",
+      "without tax",
+      "tax_amount_cents",
+      "tax_percent",
+      "equally",
+      "BleacherEvents",
+      "deleted bleachers included",
+      "goes to nobody",
+      "as the payments arrive",
+      "earns nothing",
+    ]) {
+      expect(rule!.rule, part).toContain(part);
+    }
+  });
+
   it("has unique topics", () => {
     const topics = BUSINESS_RULES.map((r) => r.topic);
     expect(new Set(topics).size).toBe(topics.length);

@@ -828,6 +828,7 @@ SalesOffices.address_uuid
 SalesOffices.created_at
 SalesOffices.created_by_user_uuid
 SalesOffices.deleted
+SalesOffices.hst_number
 SalesOffices.id
 SalesOffices.name
 SalesOffices.payment_info

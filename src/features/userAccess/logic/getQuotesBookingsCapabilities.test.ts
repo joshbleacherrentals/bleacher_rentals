@@ -23,8 +23,11 @@ const capsFor = (roles: WebRole[], over: Partial<Input> = {}) =>
 const NOTHING: QuotesBookingsCapabilities = {
   createQuote: false,
   manageQuote: false,
+  changeStatus: false,
+  refreshAlerts: false,
   sendToClient: false,
   recordPayment: false,
+  editPaymentSchedule: false,
   setQuickBooksFlag: false,
   manageQuickBooksInvoice: false,
   seeInvoiceAlerts: false,
@@ -38,8 +41,11 @@ describe("admin", () => {
     expect(capsFor(["admin"])).toEqual({
       createQuote: true,
       manageQuote: true,
+      changeStatus: true,
+      refreshAlerts: true,
       sendToClient: true,
       recordPayment: true,
+      editPaymentSchedule: true,
       setQuickBooksFlag: true,
       manageQuickBooksInvoice: true,
       seeInvoiceAlerts: false,
@@ -64,8 +70,11 @@ describe("lead account manager", () => {
     expect(capsFor(["account_manager"], lead)).toEqual({
       createQuote: true,
       manageQuote: true,
+      changeStatus: true,
+      refreshAlerts: true,
       sendToClient: true,
       recordPayment: false,
+      editPaymentSchedule: false,
       setQuickBooksFlag: true,
       manageQuickBooksInvoice: false,
       seeInvoiceAlerts: false,
@@ -216,6 +225,10 @@ describe("accountant", () => {
     expect(capsFor(["accountant"]).recordPayment).toBe(true);
   });
 
+  it("can edit the payment schedule and the date of its first installment (payment-schedule-admin-accountant-edit)", () => {
+    expect(capsFor(["accountant"]).editPaymentSchedule).toBe(true);
+  });
+
   it("uses the internal chat on the Messages tab (spec 11)", () => {
     expect(capsFor(["accountant"]).useInternalChat).toBe(true);
   });
@@ -228,11 +241,17 @@ describe("accountant", () => {
     expect(capsFor(["accountant"]).seeInvoiceAlerts).toBe(true);
   });
 
-  it("can do nothing else: the flag, the payments, the invoice, its alerts, the chat and Open AR are the only 'yes' in their column", () => {
+  it("can change the status of a quote, on a quote they did not create", () => {
+    expect(capsFor(["accountant"]).changeStatus).toBe(true);
+  });
+
+  it("can do nothing else: the status, the flag, the payments, the payment schedule, the invoice, its alerts, the chat and Open AR are the only 'yes' in their column", () => {
     expect(capsFor(["accountant"])).toEqual({
       ...NOTHING,
+      changeStatus: true,
       setQuickBooksFlag: true,
       recordPayment: true,
+      editPaymentSchedule: true,
       manageQuickBooksInvoice: true,
       seeInvoiceAlerts: true,
       useInternalChat: true,
@@ -240,7 +259,7 @@ describe("accountant", () => {
     });
   });
 
-  it("stays at the flag, the payments, the invoice, its alerts, the chat and Open AR even with the zones and the ownership that would help a manager", () => {
+  it("stays at the status, the flag, the payments, the payment schedule, the invoice, its alerts, the chat and Open AR even with the zones and the ownership that would help a manager", () => {
     expect(
       capsFor(["accountant"], {
         leadZoneIds: ["zone-a"],
@@ -249,8 +268,10 @@ describe("accountant", () => {
       }),
     ).toEqual({
       ...NOTHING,
+      changeStatus: true,
       setQuickBooksFlag: true,
       recordPayment: true,
+      editPaymentSchedule: true,
       manageQuickBooksInvoice: true,
       seeInvoiceAlerts: true,
       useInternalChat: true,
@@ -258,7 +279,7 @@ describe("accountant", () => {
     });
   });
 
-  it("cannot edit, delete or send a quote — the database refuses any other column too", () => {
+  it("cannot edit, delete or send a quote — the database refuses any column but the status ones and the flag", () => {
     const caps = capsFor(["accountant"]);
     expect(caps.manageQuote).toBe(false);
     expect(caps.sendToClient).toBe(false);
@@ -502,22 +523,26 @@ describe("roles are additive", () => {
     ).toBe(true);
   });
 
-  it("account manager + accountant: what the account manager has, the payments, the invoice and its alerts", () => {
+  it("account manager + accountant: what the account manager has, the status of any quote, the payments, the payment schedule, the invoice and its alerts", () => {
     expect(capsFor(["account_manager", "accountant"])).toEqual({
       ...capsFor(["account_manager"]),
+      changeStatus: true,
       recordPayment: true,
+      editPaymentSchedule: true,
       manageQuickBooksInvoice: true,
       seeInvoiceAlerts: true,
       openAp: true,
     });
   });
 
-  it("viewer + accountant: the flag, the payments, the invoice, its alerts, the chat and the dashboard, still no create, manage or send", () => {
+  it("viewer + accountant: the status, the flag, the payments, the payment schedule, the invoice, its alerts, the chat and the dashboard, still no create, manage or send", () => {
     expect(capsFor(["viewer", "accountant"])).toEqual({
       ...NOTHING,
       openInDashboard: true,
+      changeStatus: true,
       setQuickBooksFlag: true,
       recordPayment: true,
+      editPaymentSchedule: true,
       manageQuickBooksInvoice: true,
       seeInvoiceAlerts: true,
       useInternalChat: true,
@@ -587,5 +612,119 @@ describe("openAp: admin and accountant only", () => {
   it("is false with no roles, and for a role the function does not know", () => {
     expect(capsFor([]).openAp).toBe(false);
     expect(capsFor(["superuser" as WebRole]).openAp).toBe(false);
+  });
+});
+
+// docs/specs/payment-schedule-admin-accountant-edit.md §3.1: one flag for the Edit schedule button and
+// the first-date field of the editor window. An admin or an accountant, on any quote, not tied to the
+// owner; no other role is shown either.
+describe("editPaymentSchedule: admin and accountant only", () => {
+  const lead = { leadZoneIds: ["zone-a"], accountManagerZoneIds: ["zone-a"] };
+  const junior = { leadZoneIds: [], accountManagerZoneIds: ["zone-b"] };
+  const own = { quote: { createdByUserId: ME } };
+  const others = { quote: { createdByUserId: SOMEONE_ELSE } };
+
+  it("is true for an admin, on any quote", () => {
+    expect(capsFor(["admin"], own).editPaymentSchedule).toBe(true);
+    expect(capsFor(["admin"], others).editPaymentSchedule).toBe(true);
+    expect(capsFor(["admin"], { quote: undefined }).editPaymentSchedule).toBe(true);
+  });
+
+  it("is true for an accountant, on any quote", () => {
+    expect(capsFor(["accountant"], own).editPaymentSchedule).toBe(true);
+    expect(capsFor(["accountant"], others).editPaymentSchedule).toBe(true);
+    expect(capsFor(["accountant"], { quote: undefined }).editPaymentSchedule).toBe(true);
+  });
+
+  it("is true for a user who holds both roles, and for an account manager who is also an accountant", () => {
+    expect(capsFor(["admin", "accountant"]).editPaymentSchedule).toBe(true);
+    expect(capsFor(["account_manager", "accountant"], junior).editPaymentSchedule).toBe(true);
+  });
+
+  it("is false for an account manager, lead or junior, on their own quote and on someone else's", () => {
+    expect(capsFor(["account_manager"], { ...lead, ...own }).editPaymentSchedule).toBe(false);
+    expect(capsFor(["account_manager"], { ...lead, ...others }).editPaymentSchedule).toBe(false);
+    expect(capsFor(["account_manager"], { ...junior, ...own }).editPaymentSchedule).toBe(false);
+    expect(capsFor(["account_manager"], { ...junior, ...others }).editPaymentSchedule).toBe(false);
+  });
+
+  it("is false for a viewer, maintainer, developer, driver, no roles and an unknown role", () => {
+    for (const role of ["viewer", "maintainer", "developer", "driver"] as const) {
+      expect(capsFor([role]).editPaymentSchedule, role).toBe(false);
+    }
+    expect(capsFor([]).editPaymentSchedule).toBe(false);
+    expect(capsFor(["superuser" as WebRole]).editPaymentSchedule).toBe(false);
+  });
+});
+
+// docs: the status button on the Contract tab (QuoteStatusButton). Admin and account manager keep
+// the owner rule (it is manageQuote's); an accountant changes the status of any quote, because the
+// database lets them change the status columns of any event.
+describe("changeStatus: manageQuote's rule, plus the accountant", () => {
+  const junior = { leadZoneIds: [], accountManagerZoneIds: ["zone-b"] };
+  const own = { quote: { createdByUserId: ME } };
+  const others = { quote: { createdByUserId: SOMEONE_ELSE } };
+
+  it("is true for an admin, on any quote", () => {
+    expect(capsFor(["admin"], own).changeStatus).toBe(true);
+    expect(capsFor(["admin"], others).changeStatus).toBe(true);
+  });
+
+  it("is true for an accountant, on any quote: their own, someone else's, and none at all", () => {
+    expect(capsFor(["accountant"], own).changeStatus).toBe(true);
+    expect(capsFor(["accountant"], others).changeStatus).toBe(true);
+    expect(capsFor(["accountant"], { quote: undefined }).changeStatus).toBe(true);
+  });
+
+  it("is an account manager's on their own quote only — manageQuote's owner rule", () => {
+    expect(capsFor(["account_manager"], { ...junior, ...own }).changeStatus).toBe(true);
+    expect(capsFor(["account_manager"], { ...junior, ...others }).changeStatus).toBe(false);
+  });
+
+  it("follows the accountant right when a user holds several roles", () => {
+    expect(capsFor(["account_manager", "accountant"], { ...junior, ...others }).changeStatus).toBe(
+      true,
+    );
+    expect(capsFor(["viewer", "accountant"], others).changeStatus).toBe(true);
+  });
+
+  it("is false for a viewer, maintainer, developer and driver, even on a quote they created", () => {
+    for (const role of ["viewer", "maintainer", "developer", "driver"] as const) {
+      expect(capsFor([role], own).changeStatus, role).toBe(false);
+    }
+  });
+
+  it("is not tied to manageQuote the other way: an accountant changes the status and cannot manage the quote", () => {
+    const caps = capsFor(["accountant"], others);
+    expect(caps.manageQuote).toBe(false);
+    expect(caps.changeStatus).toBe(true);
+  });
+});
+
+// An accountant's device does not sync Alerts, UserAlerts or BleacherEvents, so the alert cascade
+// that follows a status change runs only where the device holds them: an admin's and an account
+// manager's. Not tied to changeStatus: an accountant changes the status and does not refresh.
+describe("refreshAlerts: admin and account manager only", () => {
+  const others = { quote: { createdByUserId: SOMEONE_ELSE } };
+
+  it("is true for an admin and for an account manager, on any quote", () => {
+    expect(capsFor(["admin"], others).refreshAlerts).toBe(true);
+    expect(capsFor(["account_manager"], others).refreshAlerts).toBe(true);
+    expect(capsFor(["account_manager"], { quote: undefined }).refreshAlerts).toBe(true);
+  });
+
+  it("is false for an accountant, who changes the status all the same", () => {
+    const caps = capsFor(["accountant"], others);
+    expect(caps.changeStatus).toBe(true);
+    expect(caps.refreshAlerts).toBe(false);
+  });
+
+  it("is true when a user is an accountant and also an account manager or an admin", () => {
+    expect(capsFor(["account_manager", "accountant"], others).refreshAlerts).toBe(true);
+    expect(capsFor(["admin", "accountant"], others).refreshAlerts).toBe(true);
+  });
+
+  it.each(["viewer", "maintainer", "developer", "driver"] as const)("is false for a %s", (role) => {
+    expect(capsFor([role], others).refreshAlerts).toBe(false);
   });
 });

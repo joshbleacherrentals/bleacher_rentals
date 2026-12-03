@@ -31,14 +31,16 @@ describe("the /quotes-bookings declaration", () => {
 describe("the /accountant declaration", () => {
   // docs/specs/accountant-collections-07-collections-list.md §3.
   // docs/specs/accountant-audit-01-tab.md §5: Audit is the fourth tab.
-  // docs/specs/accountant-kpi.md §2.2 (D15): KPI is the fifth and last.
-  it("has Collections first, then AR Deposits, Need attention, Audit and KPI; opens on Collections; writes the tab to the URL", () => {
+  // docs/specs/accountant-kpi.md §2.2 (D15): KPI is the fifth.
+  // docs/specs/accountant-roi-05-tab.md §2.2: ROI is the sixth and last.
+  it("has Collections first, then AR Deposits, Need attention, Audit, KPI and ROI; opens on Collections; writes the tab to the URL", () => {
     expect(ACCOUNTANT_TABS.tabs.map((tab) => tab.id)).toEqual([
       "collections",
       "ar_deposits",
       "need_attention",
       "audit",
       "kpi",
+      "roi",
     ]);
     expect(ACCOUNTANT_TABS.openingTab).toBe("collections");
     expect(ACCOUNTANT_TABS.writeTabToUrl).toBe(true);
@@ -60,6 +62,22 @@ describe("the /accountant declaration", () => {
 
   it("gives KPI the default sort, which it never uses (it has no list to sort)", () => {
     expect(defaultSortForTab("kpi", ACCOUNTANT_TABS)).toEqual(DEFAULT_SORT);
+  });
+
+  // docs/specs/accountant-roi-05-tab.md §2.2: the last tab, with a table of its own.
+  it("reads ?tab=roi back, and offers no Status filter on ROI", () => {
+    expect(parseListTab("roi", ACCOUNTANT_TABS)).toBe("roi");
+    expect(tabUsesStatusFilter("roi", ACCOUNTANT_TABS)).toBe(false);
+  });
+
+  it("is last: ROI comes after KPI", () => {
+    const ids = ACCOUNTANT_TABS.tabs.map((tab) => tab.id);
+    expect(ids.at(-1)).toBe("roi");
+    expect(ids.at(-2)).toBe("kpi");
+  });
+
+  it("gives ROI the default sort, which it never uses (it keeps its own order in the tab)", () => {
+    expect(defaultSortForTab("roi", ACCOUNTANT_TABS)).toEqual(DEFAULT_SORT);
   });
 
   it("gives Collections the default sort (it owns its own order) and no Status filter", () => {

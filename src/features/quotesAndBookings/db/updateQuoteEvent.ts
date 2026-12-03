@@ -60,6 +60,14 @@ export async function updateQuoteEvent(
   state: CreateQuoteState,
   supabase: SupabaseClient<Database>,
   currentUserUuid?: string | null,
+  options: {
+    /**
+     * The caller is an admin or an accountant, so a date typed on the first installment is written
+     * and logged (docs/specs/payment-schedule-admin-accountant-edit.md D1, D3). Without it that
+     * date is the database's alone.
+     */
+    firstDateEditable?: boolean;
+  } = {},
 ): Promise<void> {
   const scheduleError = state.scheduleError ?? validatePaymentSchedule(state.paymentInstallments);
   if (scheduleError) throw new Error(scheduleError);
@@ -280,7 +288,12 @@ export async function updateQuoteEvent(
   await syncEventLineItems(eventId, state.lineItems, state.currency);
 
   // Propagate errors so the editor retains the draft for retry.
-  await syncPaymentInstallments(eventId, state.paymentInstallments, state.currency);
+  // The Log row exists only for a moved first date; the rest of the schedule is not logged from the
+  // edit page (docs/specs/payment-schedule-admin-accountant-edit.md D3, D7, §8).
+  await syncPaymentInstallments(eventId, state.paymentInstallments, state.currency, {
+    firstDateEditable: !!options.firstDateEditable,
+    log: { changedByUserUuid: currentUserUuid ?? null, rows: "first-date" },
+  });
 
   // Everything is saved — now tell finance if this save is what booked the quote.
   if (shouldNotifyFinanceBooked(oldEvent?.event_status, state.status || "draft")) {

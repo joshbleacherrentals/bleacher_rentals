@@ -72,6 +72,10 @@ export type QuoteDocumentData = {
     website: string;
     // The office's own extra payment instructions (SalesOffices.payment_info); null when blank.
     paymentInfo: string | null;
+    // The office's HST registration number (SalesOffices.hst_number), printed as "HST: ..." under the
+    // phone. Set only when the quote is in CAD and the office has one; null otherwise, so a US
+    // document never carries it. See docs/specs/sales-office-hst-number.md.
+    hstNumber: string | null;
   };
 
   // Client contact. Resolved from Events.finance_contact_uuid when set,
@@ -303,6 +307,7 @@ export async function buildQuoteDocumentData(
               name,
               phone,
               payment_info,
+              hst_number,
               Addresses!SalesOffices_address_uuid_fkey (
                 street, city, state_province, zip_postal
               )
@@ -363,6 +368,7 @@ export async function buildQuoteDocumentData(
     name: string;
     phone: string | null;
     paymentInfo: string | null;
+    hstNumber: string | null;
     street: string;
     city: string;
     state: string;
@@ -375,6 +381,7 @@ export async function buildQuoteDocumentData(
       name: so.name,
       phone: so.phone ?? null,
       paymentInfo: so.payment_info?.trim() || null,
+      hstNumber: so.hst_number?.trim() || null,
       street: soAddr?.street ?? "",
       city: soAddr?.city ?? "",
       state: soAddr?.state_province ?? "",
@@ -468,6 +475,9 @@ export async function buildQuoteDocumentData(
       email: "office@bleacherrentals.com",
       website: "www.BleacherRentals.com",
       paymentInfo: salesOffice?.paymentInfo ?? null,
+      // Only a quote in CAD carries the office's HST number (D4): a USD quote never does, even when
+      // its office holds one.
+      hstNumber: currency === "CAD" ? (salesOffice?.hstNumber ?? null) : null,
     },
 
     contact: effectiveContact
