@@ -39,3 +39,11 @@ describe("buildSampleQuoteData", () => {
     expect(html).toContain("Totals");
   });
 });
+
+describe("buildSampleQuoteData and the HST number", () => {
+  it("has none: the sample is a US quote, so the form's preview never shows an HST line", () => {
+    const data = buildSampleQuoteData({ ...office, paymentInfo: "" });
+    expect(data.currency).toBe("USD");
+    expect(data.company.hstNumber).toBeNull();
+  });
+});

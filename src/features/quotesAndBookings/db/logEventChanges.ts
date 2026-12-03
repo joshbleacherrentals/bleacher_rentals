@@ -25,7 +25,14 @@ export type ActionType =
   // (docs/specs/event-change-log-02). `field_name` is `file`; the file's name is `next_value` of an
   // upload and `prev_value` of a delete. `file_add` stays for the send dialog only.
   | "file_upload"
-  | "file_delete";
+  | "file_delete"
+  // A change to the payment schedule saved from the Billing tab: an installment added, removed or
+  // changed (docs/specs/payment-schedule-admin-accountant-edit.md §3.5). `field_name` is
+  // `payment_schedule`; an installment is written as "Due Aug 31, 2026 · 50%". The first
+  // installment's date has its own `update` row, `first_installment_date`.
+  | "schedule_add"
+  | "schedule_remove"
+  | "schedule_change";
 
 export const TRACKED_FIELDS = [
   "event_name",
@@ -84,6 +91,10 @@ export const FIELD_LABELS: Record<string, string> = {
   // Written by the date button on the quote page (changeBookedAt), never by the edit page, so it is
   // not in TRACKED_FIELDS.
   booked_at: "Booked At",
+  // Written by the Billing schedule window and the edit page when an admin or an
+  // accountant moves the first installment's date, and by the Billing schedule window for the rest.
+  first_installment_date: "First Installment Date",
+  payment_schedule: "Payment Schedule",
   line_item: "Line Item",
   signature: "Contract Signature",
   email_sent: "Email Sent",

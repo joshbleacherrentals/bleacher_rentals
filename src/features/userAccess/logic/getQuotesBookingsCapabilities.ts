@@ -30,6 +30,23 @@ export type QuotesBookingsCapabilities = {
   /** The card's Edit and Delete, for one quote. The owner rule applies to an account manager. */
   manageQuote: boolean;
   /**
+   * The status button on the Contract tab (QuoteStatusButton): clickable when true, a plain badge
+   * when false. Whoever manages the quote (admin, and an account manager on their own quote), and
+   * an accountant on any quote — the database lets an accountant change the status columns of any
+   * event and no other (guard_events_accountant_columns, migration 20261202130000).
+   */
+  changeStatus: boolean;
+  /**
+   * Whether a status change re-runs the alert cascade (triage) on this device. An admin's and an
+   * account manager's device holds Alerts, UserAlerts and BleacherEvents; an accountant's does not
+   * (br_powersync sync_rules.yaml, "Deliberately not synced"), and the cascade run there would
+   * upload alerts built from an empty picture of the event. Known gap: nothing else re-derives
+   * an event's alerts (/api/cron/alerts only handles Work Tracker Still in Draft), so the ones that
+   * depend on the status (double booking, bleacher transportation) stay as they were until staff
+   * next save the event.
+   */
+  refreshAlerts: boolean;
+  /**
    * Send To Client. Any admin or account manager, on any quote: review-gating was disabled per
    * boss feedback, so it does not follow the owner rule.
    */
@@ -42,6 +59,14 @@ export type QuotesBookingsCapabilities = {
    * docs/specs/accountant-quotes-10-accountant-writes-payments.md).
    */
   recordPayment: boolean;
+  /**
+   * The Billing tab's Edit schedule, and the date field of the first row in the Edit Payment
+   * Schedule window (where the first installment's date is changed): drawn when true, not drawn
+   * when false. An admin or an accountant, on any quote: the database lets exactly these two
+   * roles change that date (guard_payment_installments_first_date) and the accountant write the
+   * schedule (docs/specs/payment-schedule-admin-accountant-edit.md §3.1).
+   */
+  editPaymentSchedule: boolean;
   /**
    * The QuickBooks Invoice checkbox. Bookkeeping, so not tied to the quote's owner: an admin, an
    * account manager or an accountant, on any quote.
@@ -114,10 +139,17 @@ export function getQuotesBookingsCapabilities(input: {
   return {
     createQuote: isStaff,
     manageQuote,
+    // manageQuote's owner rule for an admin and an account manager; an accountant is not tied to
+    // the quote's owner (and gains nothing else from this: manageQuote stays false for them).
+    changeStatus: manageQuote || isAccountant,
+    refreshAlerts: isStaff,
     sendToClient: isStaff,
     // Who the database lets write PaymentHistory (payment_history_insert and _update): an admin or
     // an accountant, not tied to the quote's owner and not to manageQuote.
     recordPayment: isAdmin || isAccountant,
+    // Who the database lets write the whole payment schedule and move its first date: an admin or an
+    // accountant, not tied to the quote's owner and not to manageQuote.
+    editPaymentSchedule: isAdmin || isAccountant,
     // The one cell the accountant has: the database lets them change Events.is_qbo and no other
     // column (docs/specs/accountant-quotes-05-is-qbo-column.md).
     setQuickBooksFlag: isStaff || isAccountant,

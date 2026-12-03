@@ -51,6 +51,9 @@ const ACTION_CONFIG: Record<string, { icon: string; color: string; label: string
   payment_add: { icon: "💳", color: "text-green-600", label: "Payment recorded" },
   payment_edit: { icon: "💳", color: "text-amber-600", label: "Payment edited" },
   payment_delete: { icon: "🗑️", color: "text-red-600", label: "Payment deleted" },
+  schedule_add: { icon: "➕", color: "text-green-600", label: "Installment Added" },
+  schedule_remove: { icon: "➖", color: "text-red-600", label: "Installment Removed" },
+  schedule_change: { icon: "✏️", color: "text-amber-600", label: "Installment Changed" },
 };
 
 /** The second line of a "file added" row (D13). */
@@ -132,6 +135,10 @@ export function getTitle(row: LogRow, payments: readonly PaymentForEdit[] = []):
   if (row.action_type === "line_item_add") return `Line Item Added`;
   if (row.action_type === "line_item_remove") return `Line Item Removed`;
   if (row.action_type === "line_item_change") return `Line Item Changed`;
+  // The installments of the payment schedule (docs/specs/payment-schedule-admin-accountant-edit.md).
+  if (row.action_type === "schedule_add") return "Installment Added";
+  if (row.action_type === "schedule_remove") return "Installment Removed";
+  if (row.action_type === "schedule_change") return "Installment Changed";
   if (row.action_type === "status_change" && row.field_name === "deleted") return "Quote Deleted";
   return `${config.label}: ${fieldLabel}`;
 }
@@ -144,6 +151,12 @@ export function getTitle(row: LogRow, payments: readonly PaymentForEdit[] = []):
  */
 export function getDetail(row: LogRow, payments: readonly PaymentForEdit[] = []): string | null {
   if (row.action_type === "file_add") return FILE_ADD_DETAIL;
+  // A schedule row's second line is the installment as the row wrote it ("Due Aug 31, 2026 · 50%").
+  if (row.action_type === "schedule_add") return row.next_value;
+  if (row.action_type === "schedule_remove") return row.prev_value;
+  if (row.action_type === "schedule_change") {
+    return `${row.prev_value ?? "—"} → ${row.next_value ?? "—"}`;
+  }
   if (row.action_type === "payment_edit") {
     return `${row.prev_value ?? "—"} → ${row.next_value ?? "—"}`;
   }
@@ -261,7 +274,7 @@ export function ChangeDetailModal({
             </div>
           )}
 
-          {log.action_type === "line_item_add" && (
+          {(log.action_type === "line_item_add" || log.action_type === "schedule_add") && (
             <div className="text-sm">
               <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">
                 Added
@@ -272,7 +285,7 @@ export function ChangeDetailModal({
             </div>
           )}
 
-          {log.action_type === "line_item_remove" && (
+          {(log.action_type === "line_item_remove" || log.action_type === "schedule_remove") && (
             <div className="text-sm">
               <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">
                 Removed
@@ -283,7 +296,7 @@ export function ChangeDetailModal({
             </div>
           )}
 
-          {log.action_type === "line_item_change" && (
+          {(log.action_type === "line_item_change" || log.action_type === "schedule_change") && (
             <div className="grid grid-cols-2 gap-4 text-sm">
               <div>
                 <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">

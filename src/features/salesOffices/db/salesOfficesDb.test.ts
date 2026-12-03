@@ -69,6 +69,7 @@ const baseInput = (over: Partial<SalesOfficeInput> = {}): SalesOfficeInput => ({
   address: null,
   paymentInfo: null,
   phone: null,
+  hstNumber: null,
   ...over,
 });
 
@@ -156,6 +157,47 @@ describe("phone", () => {
   });
 });
 
+// docs/specs/sales-office-hst-number.md §4, §9
+describe("HST number", () => {
+  it("is saved normalised (trimmed, upper-cased) when creating an office", async () => {
+    await createSalesOffice(baseInput({ hstNumber: "  123456789rt0001 " }));
+    expect(executed[0].sql).toContain('"hst_number"');
+    expect(executed[0].parameters).toContain("123456789RT0001");
+  });
+
+  it("is saved as null, not an empty string, when left blank", async () => {
+    await createSalesOffice(baseInput({ hstNumber: "   " }));
+    expect(executed[0].sql).toContain('"hst_number"');
+    expect(executed[0].parameters).not.toContain("   ");
+    expect(executed[0].parameters).not.toContain("");
+  });
+
+  it("is written when updating an office, and can be cleared", async () => {
+    await updateSalesOffice("office-1", null, baseInput({ hstNumber: "123456789RT0001" }));
+    expect(executed[0].sql).toContain('"hst_number" = ?');
+    expect(executed[0].parameters).toContain("123456789RT0001");
+
+    executed.length = 0;
+    await updateSalesOffice("office-1", null, baseInput({ hstNumber: "" }));
+    expect(executed[0].sql).toContain('"hst_number" = ?');
+    expect(executed[0].parameters).not.toContain("");
+  });
+
+  it("refuses an invalid number before writing anything, address included", async () => {
+    for (const hstNumber of ["12345", "123456789RT000", "123456789 RT0001", "ABCDEFGHIRT0001"]) {
+      await expect(
+        createSalesOffice(baseInput({ hstNumber, address: addr })),
+        `create "${hstNumber}"`,
+      ).rejects.toThrow("Invalid HST number");
+      await expect(
+        updateSalesOffice("office-1", null, baseInput({ hstNumber, address: addr })),
+        `update "${hstNumber}"`,
+      ).rejects.toThrow("Invalid HST number");
+    }
+    expect(executed).toHaveLength(0);
+  });
+});
+
 describe("updateSalesOffice", () => {
   it("updates name + quickbook without touching address when none provided", async () => {
     await updateSalesOffice("office-1", null, baseInput({ quickbookUuid: "qbo-2" }));
@@ -222,5 +264,10 @@ describe("fetchAllSalesOffices", () => {
   it("reads the office's phone, so the edit form can show it", async () => {
     await fetchAllSalesOffices();
     expect(executed[0].sql).toContain('"so"."phone" as "phone"');
+  });
+
+  it("reads the office's HST number, so the edit form can show it", async () => {
+    await fetchAllSalesOffices();
+    expect(executed[0].sql).toContain('"so"."hst_number" as "hst_number"');
   });
 });

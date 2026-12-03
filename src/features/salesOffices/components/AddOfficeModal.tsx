@@ -20,6 +20,8 @@ import { createErrorToast } from "@/components/toasts/ErrorToast";
 import { AutoEmailsForSalesOfficeBtn } from "./AutoEmailsForSalesOfficeBtn";
 import { buildSampleQuoteData } from "@/features/quotesAndBookings/pdf/sampleQuoteData";
 import { QuotePreviewPanel } from "./QuotePreviewPanel";
+import { HstInput } from "@/features/manageTeam/components/inputs/HstInput";
+import { hstNumberError, hstNumberFieldValue } from "../utils/hstNumber";
 
 type Props = {
   open: boolean;
@@ -37,6 +39,7 @@ export function AddOfficeModal({ open, onClose, onSaved, editing }: Props) {
   const [stripeConnectionUuid, setStripeConnectionUuid] = useState<string | null>(null);
   const [address, setAddress] = useState<SalesOfficeAddress | null>(null);
   const [phone, setPhone] = useState("");
+  const [hstNumber, setHstNumber] = useState("");
   const [paymentInfo, setPaymentInfo] = useState("");
   const [paymentInfoFocused, setPaymentInfoFocused] = useState(false);
   const previewing = open && paymentInfoFocused;
@@ -71,6 +74,7 @@ export function AddOfficeModal({ open, onClose, onSaved, editing }: Props) {
       setStripeConnectionUuid(editing.stripe_connection_uuid ?? null);
       setPaymentInfo(editing.payment_info ?? "");
       setPhone(editing.phone ?? "");
+      setHstNumber(hstNumberFieldValue(editing));
       setAddress(
         editing.address_street
           ? {
@@ -87,6 +91,7 @@ export function AddOfficeModal({ open, onClose, onSaved, editing }: Props) {
       setStripeConnectionUuid(null);
       setPaymentInfo("");
       setPhone("");
+      setHstNumber(hstNumberFieldValue(null));
       setAddress(null);
     }
   }, [open, editing]);
@@ -124,6 +129,13 @@ export function AddOfficeModal({ open, onClose, onSaved, editing }: Props) {
 
   const handleSave = async () => {
     if (!name.trim() || !quickbookUuid) return;
+    // A number that is not 9 digits, 2 letters, 4 digits is refused before anything is written
+    // (docs/specs/sales-office-hst-number.md §5); an empty field means no number.
+    const hstError = hstNumberError(hstNumber);
+    if (hstError) {
+      createErrorToast([hstError.title, hstError.message]);
+      return;
+    }
     setSaving(true);
     try {
       const payload = {
@@ -133,6 +145,7 @@ export function AddOfficeModal({ open, onClose, onSaved, editing }: Props) {
         address,
         paymentInfo,
         phone,
+        hstNumber,
       };
       if (isEditing && editing) {
         await updateSalesOffice(editing.id, editing.address_uuid, payload);
@@ -229,6 +242,13 @@ export function AddOfficeModal({ open, onClose, onSaved, editing }: Props) {
             />
             <p className="text-xs text-gray-500 mt-1">
               Optional. Printed under the office&apos;s address on its quotes and invoices.
+            </p>
+          </div>
+
+          <div>
+            <HstInput value={hstNumber} onChange={setHstNumber} />
+            <p className="text-xs text-gray-500 mt-1">
+              Optional. Printed under the phone on quotes and invoices in CAD.
             </p>
           </div>
 

@@ -2,6 +2,7 @@ import { SupabaseClient } from "@supabase/supabase-js";
 import { Database } from "../../../../database.types";
 import { db } from "@/components/providers/SystemProvider";
 import { expect, typedExecute, typedGetAll } from "@/lib/powersync/typedQuery";
+import { isValidHstNumber, normalizeHstNumber } from "../utils/hstNumber";
 
 // ── Types ──
 
@@ -13,6 +14,7 @@ export type SalesOfficeRow = {
   stripe_connection_uuid: string | null;
   payment_info: string | null;
   phone: string | null;
+  hst_number: string | null;
   deleted: number | null;
   address_street: string | null;
   address_city: string | null;
@@ -48,7 +50,23 @@ export type SalesOfficeInput = {
   paymentInfo: string | null;
   /** Printed under the office's address on its quotes and invoices; blank is stored as null. */
   phone: string | null;
+  /**
+   * The office's HST number (9 digits, 2 letters, 4 digits), printed on its CAD quotes and invoices
+   * (docs/specs/sales-office-hst-number.md). Blank is stored as null; an invalid one is refused.
+   */
+  hstNumber: string | null;
 };
+
+/**
+ * The HST number as it is stored: trimmed, upper-cased, null when blank. Throws before anything is
+ * written when it is not valid, so a value the database check would refuse never reaches the upload
+ * queue.
+ */
+function hstNumberToStore(raw: string | null): string | null {
+  const hst = normalizeHstNumber(raw);
+  if (!isValidHstNumber(hst)) throw new Error("Invalid HST number");
+  return hst;
+}
 
 // ── Read (PowerSync, reactive) ──
 
@@ -63,6 +81,7 @@ export const allSalesOfficesQuery = db
     "so.stripe_connection_uuid as stripe_connection_uuid",
     "so.payment_info as payment_info",
     "so.phone as phone",
+    "so.hst_number as hst_number",
     "so.deleted as deleted",
     "a.street as address_street",
     "a.city as address_city",
@@ -164,6 +183,7 @@ export async function upsertSalesOfficeAddress(
 }
 
 export async function createSalesOffice(params: SalesOfficeInput): Promise<string> {
+  const hstNumber = hstNumberToStore(params.hstNumber);
   const addressUuid = await upsertSalesOfficeAddress(params.address, null);
 
   const id = crypto.randomUUID();
@@ -178,6 +198,7 @@ export async function createSalesOffice(params: SalesOfficeInput): Promise<strin
         address_uuid: addressUuid,
         payment_info: params.paymentInfo?.trim() || null,
         phone: params.phone?.trim() || null,
+        hst_number: hstNumber,
         deleted: 0,
       } as any)
       .compile(),
@@ -191,6 +212,7 @@ export async function updateSalesOffice(
   existingAddressUuid: string | null,
   params: SalesOfficeInput,
 ): Promise<void> {
+  const hstNumber = hstNumberToStore(params.hstNumber);
   const addressUuid = await upsertSalesOfficeAddress(params.address, existingAddressUuid);
 
   await typedExecute(
@@ -203,6 +225,7 @@ export async function updateSalesOffice(
         address_uuid: addressUuid,
         payment_info: params.paymentInfo?.trim() || null,
         phone: params.phone?.trim() || null,
+        hst_number: hstNumber,
       } as any)
       .where("id", "=", id)
       .compile(),

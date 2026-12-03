@@ -68,6 +68,7 @@ export function QuoteStatusButton({
   hideLeadAlert,
   createdAt,
   canChange,
+  refreshAlerts,
   supabase,
   userId,
 }: {
@@ -80,6 +81,8 @@ export function QuoteStatusButton({
   /** When the quote was created, which is when a website request arrived. */
   createdAt: string;
   canChange: boolean;
+  /** Whether this device holds the alert tables, so a change may re-run the alert cascade. */
+  refreshAlerts: boolean;
   supabase: SupabaseClient<Database>;
   userId: string | null;
 }) {
@@ -93,7 +96,14 @@ export function QuoteStatusButton({
     setSaving(true);
     try {
       await changeQuoteStatus(
-        { eventId, from: storedStatus, to, lostReason: lost?.reason, lostReasonNote: lost?.note },
+        {
+          eventId,
+          from: storedStatus,
+          to,
+          lostReason: lost?.reason,
+          lostReasonNote: lost?.note,
+          refreshAlerts,
+        },
         supabase,
         userId,
       );

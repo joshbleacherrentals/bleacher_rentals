@@ -279,7 +279,8 @@ export function QuoteDetailView({ eventId }: { eventId: string }) {
                 hasLeadSubmission={quote.hasLeadSubmission}
                 hideLeadAlert={quote.hideLeadAlert}
                 createdAt={quote.createdAt}
-                canChange={can.manageQuote && !isDeleted}
+                canChange={can.changeStatus && !isDeleted}
+                refreshAlerts={can.refreshAlerts}
                 supabase={supabase}
                 userId={perms.userId}
               />
