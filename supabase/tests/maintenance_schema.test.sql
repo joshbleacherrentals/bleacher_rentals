@@ -51,7 +51,10 @@ DECLARE
   x_drc_read     INT[] := ARRAY[1,1,0,1,0,0,1];
   x_drc_insert   INT[] := ARRAY[1,1,0,1,0,0,1];
   x_drc_delete   INT[] := ARRAY[1,1,0,1,0,0,0];
-  x_line_read    INT[] := ARRAY[1,1,1,1,0,0,0];
+  -- The accountant reads the services of a repair for the cost side of the ROI tab
+  -- (migration 20261201120000_accountant_roi_read_access, docs/specs/accountant-roi-01-access.md);
+  -- they still insert and delete nothing.
+  x_line_read    INT[] := ARRAY[1,1,1,1,0,1,0];
   x_line_insert  INT[] := ARRAY[1,1,0,1,0,0,0];
   x_line_delete  INT[] := ARRAY[1,1,0,1,0,0,0];
   x_budget_read  INT[] := ARRAY[1,1,1,1,0,0,0];
