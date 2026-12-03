@@ -159,6 +159,13 @@ describe("RepairServicesBlock rows", () => {
     expect(cell(rows[1], "service-severity")).toContain("bg-[#fbe7e5]");
   });
 
+  it("draws a dash for a service with no severity", () => {
+    const noSeverity = repairService({ id: "s-none", bleacherNumber: 28, severity: null });
+    const row = serviceRows(render({ services: [noSeverity] }))[0];
+    expect(cellText(row, "service-severity")).toBe("—");
+    expect(cell(row, "service-severity")).not.toContain("rounded-full");
+  });
+
   it("writes Reported as the first day and +N, as plain text", () => {
     expect(cellText(rows[0], "service-reported")).toBe("2026-09-17");
     expect(cellText(rows[1], "service-reported")).toBe("2026-09-17 +2");

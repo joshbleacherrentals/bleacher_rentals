@@ -588,6 +588,10 @@ export const DATA_DICTIONARY: DataDictionary = {
   MaintenanceLineItems: {
     purpose:
       "Repair lines: one bleacher and damage category each, with labor, parts, tax and freight cents.",
+    columns: {
+      severity:
+        "minor | major | routine, or NULL when whoever entered the repair gave none (optional since 2026-12-04). NULL means 'not stated', not 'minor'; do not count it as minor. Older lines made by the repair backfill carry 'minor' because the column was required then.",
+    },
   },
   MaintenanceBudgets: { purpose: "Maintenance budget per year and currency." },
   MaintenancePhotos: { purpose: "Photos of a repair (files, not data)." },

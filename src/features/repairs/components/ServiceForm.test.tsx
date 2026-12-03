@@ -123,21 +123,26 @@ describe("the Reported line (the canvas)", () => {
   });
 });
 
-describe("the error texts (D151, D155)", () => {
-  it("sit under Bleacher and Severity and nowhere else", () => {
-    const markup = render({
-      errors: { bleacherUuid: "Bleacher is required.", severity: "Severity is required." },
-    });
+describe("the error texts (D151, D155; Severity is optional)", () => {
+  it("sit under Bleacher and nowhere else", () => {
+    const markup = render({ errors: { bleacherUuid: "Bleacher is required." } });
     expect(markup).toMatch(/data-testid="service-error-bleacher"[^>]*>Bleacher is required\./);
-    expect(markup).toMatch(/data-testid="service-error-severity"[^>]*>Severity is required\./);
-    expect((markup.match(/role="alert"/g) ?? []).length).toBe(2);
+    expect(markup).not.toContain("service-error-severity");
+    expect((markup.match(/role="alert"/g) ?? []).length).toBe(1);
     expect(text(render())).not.toContain("is required");
   });
 
-  it("firstServiceErrorFieldId names the first field with an error in the order drawn", () => {
+  it("firstServiceErrorFieldId names the bleacher field when it has an error", () => {
     expect(firstServiceErrorFieldId({})).toBeNull();
-    expect(firstServiceErrorFieldId({ severity: "x" })).toBe("service-severity");
-    expect(firstServiceErrorFieldId({ bleacherUuid: "x", severity: "y" })).toBe("service-bleacher");
+    expect(firstServiceErrorFieldId({ bleacherUuid: "x" })).toBe("service-bleacher");
+  });
+});
+
+describe("the Severity field is optional", () => {
+  it("says No severity in Edit when none is chosen, and Select severity in Add", () => {
+    const empty = { ...values, severity: null };
+    expect(text(render({ mode: "edit", values: empty }))).toContain("No severity");
+    expect(text(render({ mode: "new", values: empty }))).toContain("Select severity");
   });
 });
 

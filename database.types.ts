@@ -1769,14 +1769,14 @@ isOneToOne: false
                   ]
                 },"MaintenanceLineItems": {
                   Row: {
-                    "bleacher_uuid": string,"created_at": string,"damage_category_uuid": string | null,"deleted": boolean,"description": string | null,"freight_cents": number,"id": string,"labor_cents": number,"maintenance_event_uuid": string,"parts_cents": number,"severity": Database["public"]['Enums']["maintenance_severity"],"tax_cents": number
+                    "bleacher_uuid": string,"created_at": string,"damage_category_uuid": string | null,"deleted": boolean,"description": string | null,"freight_cents": number,"id": string,"labor_cents": number,"maintenance_event_uuid": string,"parts_cents": number,"severity": Database["public"]['Enums']["maintenance_severity"] | null,"tax_cents": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "bleacher_uuid": string,"created_at"?: string,"damage_category_uuid"?: string | null,"deleted"?: boolean,"description"?: string | null,"freight_cents"?: number,"id"?: string,"labor_cents"?: number,"maintenance_event_uuid": string,"parts_cents"?: number,"severity": Database["public"]['Enums']["maintenance_severity"],"tax_cents"?: number
+                    "bleacher_uuid": string,"created_at"?: string,"damage_category_uuid"?: string | null,"deleted"?: boolean,"description"?: string | null,"freight_cents"?: number,"id"?: string,"labor_cents"?: number,"maintenance_event_uuid": string,"parts_cents"?: number,"severity"?: Database["public"]['Enums']["maintenance_severity"] | null,"tax_cents"?: number
                   }
                   Update: {
-                    "bleacher_uuid"?: string,"created_at"?: string,"damage_category_uuid"?: string | null,"deleted"?: boolean,"description"?: string | null,"freight_cents"?: number,"id"?: string,"labor_cents"?: number,"maintenance_event_uuid"?: string,"parts_cents"?: number,"severity"?: Database["public"]['Enums']["maintenance_severity"],"tax_cents"?: number
+                    "bleacher_uuid"?: string,"created_at"?: string,"damage_category_uuid"?: string | null,"deleted"?: boolean,"description"?: string | null,"freight_cents"?: number,"id"?: string,"labor_cents"?: number,"maintenance_event_uuid"?: string,"parts_cents"?: number,"severity"?: Database["public"]['Enums']["maintenance_severity"] | null,"tax_cents"?: number
                   }
                   Relationships: [
                     {

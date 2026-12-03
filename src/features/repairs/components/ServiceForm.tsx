@@ -30,11 +30,15 @@ const ERROR = "mt-1 text-[13px] leading-[18px] text-[#b23c36]";
 /** The "No category" entry at the top of the Category list (D151). */
 const NO_CATEGORY = "__no_category__";
 
+/** The "No severity" entry at the top of the Severity list: Severity is optional, so it can be cleared. */
+const NO_SEVERITY = "__no_severity__";
+type SeverityChoice = RepairSeverity | typeof NO_SEVERITY;
+
 const SEVERITIES: RepairSeverity[] = ["minor", "major", "routine"];
-const SEVERITY_OPTIONS = SEVERITIES.map((severity) => ({
-  label: severityPill(severity).label,
-  value: severity,
-}));
+const SEVERITY_OPTIONS: { label: string; value: SeverityChoice }[] = [
+  { label: "No severity", value: NO_SEVERITY },
+  ...SEVERITIES.map((severity) => ({ label: severityPill(severity).label, value: severity })),
+];
 
 /** The sign the money inputs carry, as the money of the table is written (`$` and `C$`). */
 const CURRENCY_SIGN: Record<RepairCurrency, string> = { USD: "$", CAD: "C$" };
@@ -54,7 +58,6 @@ export type ServiceFormFieldsProps = {
 /** The id of the first input that carries an error, in the order the fields are drawn. */
 export function firstServiceErrorFieldId(errors: ServiceFormErrors): string | null {
   if (errors.bleacherUuid) return "service-bleacher";
-  if (errors.severity) return "service-severity";
   return null;
 }
 
@@ -185,15 +188,16 @@ export function ServiceFormFields({
           </Field>
           <Field label="Severity">
             <div id="service-severity">
-              <Dropdown<RepairSeverity>
+              <Dropdown<SeverityChoice>
                 options={SEVERITY_OPTIONS}
                 selected={values.severity ?? undefined}
-                onSelect={(severity) => onChange("severity", severity)}
-                placeholder="Select severity"
+                onSelect={(severity) =>
+                  onChange("severity", severity === NO_SEVERITY ? null : severity)
+                }
+                placeholder={mode === "edit" ? "No severity" : "Select severity"}
                 disabled={disabled}
               />
             </div>
-            <FieldError name="severity" message={errors.severity} />
           </Field>
         </div>
 

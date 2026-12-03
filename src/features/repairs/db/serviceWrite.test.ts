@@ -139,13 +139,30 @@ describe("buildCreateServiceStatement (what Add service writes)", () => {
     ]);
   });
 
-  it("refuses to build a service without a bleacher or a severity", () => {
+  it("refuses to build a service without a bleacher", () => {
     expect(() =>
       buildCreateServiceStatement(createInput({ values: values({ bleacherUuid: null }) })),
     ).toThrow();
-    expect(() =>
-      buildCreateServiceStatement(createInput({ values: values({ severity: null }) })),
-    ).toThrow();
+  });
+
+  it("writes a service with no severity as NULL: Severity is optional", () => {
+    const statement = buildCreateServiceStatement(
+      createInput({ values: values({ severity: null }) }),
+    );
+    expect(statement.parameters).toEqual([
+      SERVICE,
+      REPAIR,
+      "b1",
+      "c1",
+      null,
+      "Needed spindles rewelded",
+      126000,
+      34860,
+      3455,
+      0,
+      NOW,
+      0,
+    ]);
   });
 });
 
@@ -175,6 +192,16 @@ describe("buildUpdateServiceStatement (what Save of an Edit writes)", () => {
       expect(statement?.sql).not.toContain(`"${other}"`);
     }
     expect(statement?.parameters).toEqual(["major", 130000, SERVICE]);
+  });
+
+  it("clearing the severity writes NULL", () => {
+    const statement = buildUpdateServiceStatement({
+      serviceId: SERVICE,
+      initial: values(),
+      values: values({ severity: null }),
+    });
+    expect(statement?.sql).toContain('"severity"');
+    expect(statement?.parameters).toEqual([null, SERVICE]);
   });
 
   it("never writes the repair, the creation moment or deleted", () => {
@@ -386,12 +413,9 @@ describe("the writers", () => {
       return rest;
     };
 
-    it("returns the errors and writes nothing when the bleacher or the severity is missing", async () => {
+    it("returns the errors and writes nothing when the bleacher is missing", async () => {
       expect(await createService(input({ values: values({ bleacherUuid: null }) }))).toEqual({
         bleacherUuid: SERVICE_FORM_MESSAGES.bleacherRequired,
-      });
-      expect(await createService(input({ values: values({ severity: null }) }))).toEqual({
-        severity: SERVICE_FORM_MESSAGES.severityRequired,
       });
       expect(writeRepairChanges).not.toHaveBeenCalled();
       expect(typedExecuteBatch).not.toHaveBeenCalled();
