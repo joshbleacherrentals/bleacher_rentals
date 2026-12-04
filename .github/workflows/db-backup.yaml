@@ -1,10 +1,14 @@
 name: Nightly Backup
 
 # Backups into the "DB Backups" Google Shared Drive. How to restore: docs/DB_BACKUP.md.
+# Every file goes into the folder of its day (YYYY-MM-DD, Toronto time), which br_driver and
+# br_powersync also write their code backups into. Day folders older than 30 days are moved to the
+# drive's trash at the end of each night's run.
 #
-#   every night  <stamp>_database.tar.gz  roles, schema and data of production
-#   Sundays      <stamp>_storage.tar.gz   every file in Supabase Storage (contracts, photos…)
-#                <stamp>_code.bundle      the whole git repository, all branches
+#   every night  <stamp>_database.tar.gz               roles, schema and data of production
+#                <stamp>_signed_events                 Google Sheet: one row per signed event
+#                <stamp>_bleacher_rentals_code.bundle  the whole git repository, all branches
+#   Sundays      <stamp>_storage.tar.gz                every file in Supabase Storage
 #
 # Security:
 #   * No `npm ci`: the scripts use Node built-ins only, so no third-party package ever runs while
@@ -12,11 +16,14 @@ name: Nightly Backup
 #   * Each secret is given only to the step that uses it.
 #   * Not encrypted, by decision (Dec 2026): a forgotten key would make every backup unreadable.
 #     The files rely on who can open the Shared Drive, so keep its members to the owners.
-#   * The service account is a Contributor on the Shared Drive: it can add backups, not delete
-#     them. Old backups are removed by hand.
+#   * The service account is a Content manager on the Shared Drive so it can trash old backups.
+#     Chosen knowingly (Dec 2026): a leaked key could also trash every backup. Trash is kept by
+#     Drive for 30 days, so that is recoverable for a month.
 #
 # Scheduled runs only happen from the default branch (main). GitHub emails a failed scheduled run
-# to whoever last changed the cron line below.
+# to whoever last changed the cron line below. This repo is public, and GitHub turns off the
+# schedule of a public repo after 60 days without commits: the last step re-enables this workflow
+# every night, which resets that timer (no empty commits: a commit on main would deploy).
 
 on:
   schedule:
@@ -24,12 +31,13 @@ on:
   workflow_dispatch:
     inputs:
       weekly:
-        description: "Also back up Storage files and the code"
+        description: "Also back up Storage files"
         type: boolean
         default: true
 
 permissions:
   contents: read
+  actions: write # only for the keep-alive step at the end
 
 concurrency:
   group: nightly-backup
@@ -37,6 +45,7 @@ concurrency:
 
 env:
   BACKUP_DRIVE_ID: 0AEKVo9106Ae4Uk9PVA
+  BACKUP_KEEP_DAYS: 30
 
 jobs:
   backup:
@@ -61,8 +70,11 @@ jobs:
         env:
           MANUAL_WEEKLY: ${{ github.event_name == 'workflow_dispatch' && inputs.weekly }}
         run: |
-          echo "STAMP=$(date -u +%Y-%m-%d_%H%M)" >> "$GITHUB_ENV"
-          if [ "$MANUAL_WEEKLY" = "true" ] || [ "$(date -u +%u)" = "7" ]; then
+          # Toronto time, like the app's days. The folder is the date part of the stamp.
+          STAMP=$(TZ=America/Toronto date +%Y-%m-%d_%H%M)
+          echo "STAMP=$STAMP" >> "$GITHUB_ENV"
+          echo "BACKUP_FOLDER=${STAMP%_*}" >> "$GITHUB_ENV"
+          if [ "$MANUAL_WEEKLY" = "true" ] || [ "$(TZ=America/Toronto date +%u)" = "7" ]; then
             echo "WEEKLY=true" >> "$GITHUB_ENV"
           else
             echo "WEEKLY=false" >> "$GITHUB_ENV"
@@ -91,6 +103,11 @@ jobs:
           # --linked returns a bare array, --local wraps it in {rows}; the jq above takes both.
           test -s dump/cron_jobs.sql
 
+          # Signed events, one row each, uploaded as a Google Sheet (a .csv in out/ becomes one).
+          supabase db query --linked -o json -f scripts/dbBackup/signedEvents.sql \
+            | node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/dbBackup/queryToCsv.cli.ts \
+                scripts/dbBackup/signedEvents.sql "out/${STAMP}_signed_events.csv"
+
           # A dump that "worked" but is empty is worse than a failed run: fail loudly instead.
           grep -q 'CREATE TABLE IF NOT EXISTS "public"."Events"' dump/schema.sql
           grep -q 'COPY "public"."Events"' dump/data.sql
@@ -112,18 +129,34 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PROD_SERVICE_ROLE_KEY }}
         run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/dbBackup/downloadStorage.cli.ts storage
 
-      - name: Pack Storage files and code
+      - name: Pack Storage files
         if: env.WEEKLY == 'true'
         run: |
-          set -euo pipefail
           tar -czf "out/${STAMP}_storage.tar.gz" -C storage .
           rm -rf storage
-          git bundle create "out/${STAMP}_code.bundle" --all
+
+      - name: Bundle the code
+        run: git bundle create "out/${STAMP}_bleacher_rentals_code.bundle" --all
 
       - name: Upload to Google Drive
         env:
           GOOGLE_BACKUP_SA_KEY: ${{ secrets.GOOGLE_BACKUP_SA_KEY }}
         run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/dbBackup/uploadToDrive.cli.ts out/*
+
+      # Only after tonight's upload worked (a failed step stops the job before this), so there is
+      # always a fresh backup before an old one goes.
+      - name: Trash backups older than ${{ env.BACKUP_KEEP_DAYS }} days
+        env:
+          GOOGLE_BACKUP_SA_KEY: ${{ secrets.GOOGLE_BACKUP_SA_KEY }}
+          BACKUP_TODAY: ${{ env.BACKUP_FOLDER }}
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/dbBackup/pruneOldBackups.cli.ts
+
+      # Re-enabling the workflow resets GitHub's 60-day inactivity timer for this public repo, so
+      # the nightly schedule never gets turned off. See the note at the top.
+      - name: Keep the nightly schedule alive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/db-backup.yaml/enable"
 
       - name: Summary
         if: always()
