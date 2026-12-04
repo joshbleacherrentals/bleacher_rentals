@@ -89,7 +89,7 @@ const BleachersCols = {
   nvis_pdf_path: column.text,
   zone_uuid: column.text,
   storage_location_uuid: column.text,
-  model_number: column.text,
+  model_uuid: column.text,
   asset_value_cents: column.integer,
 } satisfies PowerSyncColsFor<"Bleachers">;
 const Bleachers = new Table(BleachersCols, {
@@ -1112,6 +1112,12 @@ const RoadmapTaskTypingIndicators = new Table(RoadmapTaskTypingIndicatorsCols, {
 // =====================
 // Send Quotes
 // =====================
+const BleacherModelsCols = {
+  created_at: column.text,
+  name: column.text,
+} satisfies PowerSyncColsFor<"BleacherModels">;
+const BleacherModels = new Table(BleacherModelsCols);
+
 const BleacherTypesCols = {
   created_at: column.text,
   created_by_user_uuid: column.text,
@@ -1673,6 +1679,7 @@ export const AppSchema = new Schema({
   RoadmapTaskTypingIndicators,
   Alerts,
   UserAlerts,
+  BleacherModels,
   BleacherTypes,
   Companies,
   Contacts,
@@ -1761,6 +1768,7 @@ export type RoadmapTaskSubscriptionRecord = PowerSyncDB["RoadmapTaskSubscription
 export type RoadmapTaskMessageRecord = PowerSyncDB["RoadmapTaskMessages"];
 export type RoadmapTaskMessageReadReceiptRecord = PowerSyncDB["RoadmapTaskMessageReadReceipts"];
 export type RoadmapTaskTypingIndicatorRecord = PowerSyncDB["RoadmapTaskTypingIndicators"];
+export type BleacherModelsRecord = PowerSyncDB["BleacherModels"];
 export type BleacherTypesRecord = PowerSyncDB["BleacherTypes"];
 export type CompaniesRecord = PowerSyncDB["Companies"];
 export type ContactsRecord = PowerSyncDB["Contacts"];

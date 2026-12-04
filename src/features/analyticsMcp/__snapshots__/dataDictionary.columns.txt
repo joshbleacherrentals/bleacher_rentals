@@ -114,6 +114,9 @@ BleacherMaintEvents.bleacher_uuid
 BleacherMaintEvents.created_at
 BleacherMaintEvents.id
 BleacherMaintEvents.maintenance_event_uuid
+BleacherModels.created_at
+BleacherModels.id
+BleacherModels.name
 BleacherTypes.created_at
 BleacherTypes.created_by_user_uuid
 BleacherTypes.deleted
@@ -141,7 +144,7 @@ Bleachers.hitch_type
 Bleachers.id
 Bleachers.linxup_device_id
 Bleachers.manufacturer
-Bleachers.model_number
+Bleachers.model_uuid
 Bleachers.nvis_pdf_path
 Bleachers.opening_direction
 Bleachers.storage_location_uuid

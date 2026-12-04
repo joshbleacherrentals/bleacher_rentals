@@ -111,6 +111,9 @@ The tables and the chart:
   sheet does; a bleacher with no model is left out; the top five by cost, then a Top 5 Models
   Total row. With no model numbers the block says "No model numbers yet". Nothing in the app can
   fill the field today (a separate piece of work), and 0 of the 144 local bleachers have one.
+  Amended by [bleacher-models-and-asset-value.md](bleacher-models-and-asset-value.md): the models are the rows
+  of `BleacherModels`, chosen on the Assets page; the sentence that nothing can fill the field no
+  longer holds.
 - **D21:** the category table has every active damage category, even with no spend, and a
   switched-off category that has spend. A service with no category, and a repair with no
   services, go to Unassigned (the category exists among the nine). The Total row is the sum of

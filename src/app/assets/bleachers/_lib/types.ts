@@ -14,6 +14,8 @@ export type FormattedBleacher = {
   trailerHeightIn: number | null;
   openingDirection: string | null;
   nvisPdfPath: string | null;
+  modelName: string | null;
+  assetValueCents: number | null;
   zone: {
     zoneUuid: string;
     zoneName: string;

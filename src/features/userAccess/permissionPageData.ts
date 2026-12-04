@@ -913,22 +913,25 @@ export const PERMISSIONS: PermissionEntry[] = [
   // Configuration
   {
     label: "Bleachers",
-    description: "This applies to the Assets page.",
+    description:
+      "This applies to the Assets page. A bleacher has a model, chosen from a list of models, and an asset value in US dollars; everyone who opens the page sees both.",
     category: "Configuration",
     roles: {
-      admin: full("Able to create, update, delete, and edit all bleachers in the assets page."),
+      admin: full(
+        "Able to create, update, delete, and edit all bleachers in the assets page. Also sets a bleacher's model, choosing it from the list or adding a new model to the list, and its asset value. A model cannot be renamed or removed from the app.",
+      ),
       account_manager: read(
-        "Account managers should have view only access to the assets page and should not be able to make changes to the bleachers. they should not be able to create, delete or update. only read.",
+        "Account managers should have view only access to the assets page and should not be able to make changes to the bleachers. they should not be able to create, delete or update. only read. They can see a bleacher's model and asset value but cannot change them or add a model.",
       ),
       developer: none(
         "Unable to even access the pages where they can see bleachers, and developer is only meant to work on the developer roadmap.",
       ),
       viewer: read(
-        "This user will be able to see all the bleachers and every detail but not able to create, edit, or delete any bleachers.",
+        "This user will be able to see all the bleachers and every detail but not able to create, edit, or delete any bleachers. They can see a bleacher's model and asset value but cannot change them or add a model.",
       ),
       driver: none("Drivers only have access to the Driver Mobile App."),
       maintainer: full(
-        "Can add a bleacher, edit any of its details, and delete or restore it, on the Bleachers tab of the Assets page. Sees no add button or editable form on the Other Assets tab — that stays Administrator-only. The Documents tab has its own entry below.",
+        "Can add a bleacher, edit any of its details, and delete or restore it, on the Bleachers tab of the Assets page. Also sets a bleacher's model, choosing it from the list or adding a new model to the list, and its asset value. A model cannot be renamed or removed from the app. Sees no add button or editable form on the Other Assets tab — that stays Administrator-only. The Documents tab has its own entry below.",
       ),
       accountant: none(ACCOUNTANT_NO_ACCESS_NOTE),
     },

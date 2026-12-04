@@ -1956,3 +1956,41 @@ describe("Maintenance Budget", () => {
     expect(row?.roles.viewer.note).toMatch(/Dashboard & Analytics/);
   });
 });
+
+// docs/specs/bleacher-models-and-asset-value.md §8: the Assets page gets a model, chosen from a
+// list of models, and an asset value; no role gains or loses a level.
+describe("permission matrix: the Bleachers row (models and asset value)", () => {
+  const bleachers = PERMISSIONS.find((p) => p.label === "Bleachers");
+
+  it("says in the description that a bleacher has a model and an asset value that everyone who opens the page sees", () => {
+    expect(bleachers?.description).toContain(
+      "A bleacher has a model, chosen from a list of models, and an asset value in US dollars; everyone who opens the page sees both.",
+    );
+  });
+
+  it("tells admin and maintainer that they set the model (from the list or a new one) and the value, and that a model cannot be renamed or removed", () => {
+    for (const role of ["admin", "maintainer"] as const) {
+      expect(bleachers?.roles[role].note, role).toContain(
+        "Also sets a bleacher's model, choosing it from the list or adding a new model to the list, and its asset value. A model cannot be renamed or removed from the app.",
+      );
+    }
+  });
+
+  it("tells account manager and viewer that they can see both but change nothing", () => {
+    for (const role of ["account_manager", "viewer"] as const) {
+      expect(bleachers?.roles[role].note, role).toContain(
+        "They can see a bleacher's model and asset value but cannot change them or add a model.",
+      );
+    }
+  });
+
+  it("keeps every level as it was", () => {
+    expect(bleachers?.roles.admin.level).toBe("full");
+    expect(bleachers?.roles.maintainer.level).toBe("full");
+    expect(bleachers?.roles.account_manager.level).toBe("read");
+    expect(bleachers?.roles.viewer.level).toBe("read");
+    expect(bleachers?.roles.developer.level).toBe("none");
+    expect(bleachers?.roles.driver.level).toBe("none");
+    expect(bleachers?.roles.accountant.level).toBe("none");
+  });
+});

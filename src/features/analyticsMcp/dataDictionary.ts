@@ -277,8 +277,16 @@ export const DATA_DICTIONARY: DataDictionary = {
   },
   PriceDurations: { purpose: "Rental-length bands (min_days..max_days) used by Prices." },
   BleacherTypes: {
-    purpose: "Bleacher models (e.g. '10 Row'), used on quotes and prices.",
+    purpose:
+      "Bleacher types (e.g. '10 Row'): the category that quotes and prices use. Not the model code: that is BleacherModels.",
     columns: { description: "Copied into quote line items." },
+  },
+  BleacherModels: {
+    purpose:
+      "Manufacturer model codes of bleachers (TSP15-450, BR7-108). Not the pricing type: that is BleacherTypes.",
+    columns: {
+      name: "Unique ignoring case, spaces and hyphens ('BR7-100' = 'BR-7-100'). Cannot be renamed or removed from the app.",
+    },
   },
   Contacts: {
     purpose: "Customer people; belong to a Company.",
@@ -532,7 +540,8 @@ export const DATA_DICTIONARY: DataDictionary = {
       bleacher_number: "The number people use for a bleacher.",
       zone_uuid: "The zone that owns it (authoritative).",
       deleted: "Soft delete — filter deleted = false.",
-      asset_value_cents: "Asset value, always USD.",
+      model_uuid: "The bleacher's model (BleacherModels.id); null = not set.",
+      asset_value_cents: "Asset value, always USD; null = not set, which is not zero.",
       summer_account_manager_uuid: "Legacy, unused.",
       winter_account_manager_uuid: "Legacy, unused.",
       summer_home_base_uuid: "Legacy label.",

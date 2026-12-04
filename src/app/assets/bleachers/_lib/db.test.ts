@@ -20,6 +20,9 @@ const testDb = new Kysely<any>({
 const executed: CompiledQuery[] = [];
 // Controls what the BleacherTypes lookup returns (empty = "create new").
 let bleacherTypeLookup: { id: string }[] = [];
+// The queries the read hooks compiled, and the rows the test hands back to them.
+const readQueries: CompiledQuery[] = [];
+let readRows: unknown[] = [];
 
 vi.mock("@/components/providers/SystemProvider", () => ({
   get db() {
@@ -37,13 +40,29 @@ vi.mock("@/lib/powersync/typedQuery", () => ({
     executed.push(compiled);
     return Promise.resolve(bleacherTypeLookup);
   },
-  // useTypedQuery is unused by the write functions under test.
-  useTypedQuery: () => ({ data: [] }),
+  // The write functions do not use it; the list and single-bleacher hooks do, and the test reads
+  // the query they compiled and feeds them rows.
+  useTypedQuery: (compiled: CompiledQuery) => {
+    readQueries.push(compiled);
+    return { data: readRows };
+  },
 }));
+
+// The hooks call useMemo; outside a render it only has to run its function.
+vi.mock("react", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react")>();
+  return { ...actual, useMemo: (fn: () => unknown) => fn() };
+});
 
 vi.mock("sonner", () => ({ toast: { custom: vi.fn(), success: vi.fn(), error: vi.fn() } }));
 
-import { insertBleacher, updateBleacher, setBleacherDeleted } from "./db";
+import {
+  insertBleacher,
+  updateBleacher,
+  setBleacherDeleted,
+  useBleacherByNumber,
+  useBleachersQuery,
+} from "./db";
 
 const baseFields = {
   bleacher_number: 42,
@@ -54,6 +73,8 @@ const baseFields = {
 
 beforeEach(() => {
   executed.length = 0;
+  readQueries.length = 0;
+  readRows = [];
   bleacherTypeLookup = [];
 });
 
@@ -94,6 +115,100 @@ describe("updateBleacher", () => {
     expect(update.sql).toContain('where "id" = ?');
     expect(update.parameters).toContain("bl-1");
     expect(update.parameters).toContain("type-7");
+  });
+});
+
+// docs/specs/bleacher-models-and-asset-value.md §3.2, §3.3 and §6: the model and the asset value
+// travel with the other fields, and the list reads the model's name through the new link.
+describe("the model and the asset value", () => {
+  it("insertBleacher carries model_uuid and asset_value_cents", async () => {
+    bleacherTypeLookup = [{ id: "type-1" }];
+    await insertBleacher({ ...baseFields, model_uuid: "model-1", asset_value_cents: 6400050 });
+
+    const insert = executed[1];
+    expect(insert.sql).toContain('"model_uuid"');
+    expect(insert.sql).toContain('"asset_value_cents"');
+    expect(insert.parameters).toContain("model-1");
+    expect(insert.parameters).toContain(6400050);
+  });
+
+  it("updateBleacher carries model_uuid and asset_value_cents, and can clear them to null", async () => {
+    bleacherTypeLookup = [{ id: "type-1" }];
+    await updateBleacher({
+      id: "bl-1",
+      ...baseFields,
+      model_uuid: null,
+      asset_value_cents: null,
+    });
+
+    const update = executed[1];
+    expect(update.sql).toContain('"model_uuid" = ?');
+    expect(update.sql).toContain('"asset_value_cents" = ?');
+    expect(update.parameters.filter((p) => p === null).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("the list query joins BleacherModels and selects the model's name and the value", () => {
+    useBleachersQuery(false);
+
+    const { sql } = readQueries[0];
+    expect(sql).toContain('left join "BleacherModels" as "m" on "m"."id" = "b"."model_uuid"');
+    expect(sql).toContain('"m"."name" as "model_name"');
+    expect(sql).toContain('"b"."asset_value_cents"');
+  });
+
+  it("the list turns a row into modelName and assetValueCents, and keeps null as null", () => {
+    readRows = [
+      {
+        bleacher_number: 26,
+        bleacher_rows: 15,
+        bleacher_seats: 450,
+        deleted: 0,
+        model_name: "TSP15-450",
+        asset_value_cents: 6400050,
+        zone_uuid: null,
+        zone_name: null,
+      },
+      {
+        bleacher_number: 27,
+        bleacher_rows: 15,
+        bleacher_seats: 450,
+        deleted: 0,
+        model_name: null,
+        asset_value_cents: null,
+        zone_uuid: null,
+        zone_name: null,
+      },
+    ];
+
+    const [withBoth, withNone] = useBleachersQuery(false);
+
+    expect(withBoth).toMatchObject({ modelName: "TSP15-450", assetValueCents: 6400050 });
+    expect(withNone).toMatchObject({ modelName: null, assetValueCents: null });
+  });
+
+  it("a value of zero stays zero in the list: it is a value, not an empty field", () => {
+    readRows = [
+      {
+        bleacher_number: 28,
+        bleacher_rows: 4,
+        bleacher_seats: 20,
+        deleted: 0,
+        model_name: null,
+        asset_value_cents: 0,
+        zone_uuid: null,
+        zone_name: null,
+      },
+    ];
+
+    expect(useBleachersQuery(false)[0].assetValueCents).toBe(0);
+  });
+
+  it("the single-bleacher query selects model_uuid and asset_value_cents for the form", () => {
+    useBleacherByNumber(26);
+
+    const { sql } = readQueries[0];
+    expect(sql).toContain('"b"."model_uuid"');
+    expect(sql).toContain('"b"."asset_value_cents"');
   });
 });
 
