@@ -6,11 +6,22 @@ GitHub is not.
 
 ## What is backed up
 
-| File                     | When        | Holds                                                                             |
-| ------------------------ | ----------- | --------------------------------------------------------------------------------- |
-| `<date>_database.tar.gz` | every night | `roles.sql`, `schema.sql`, `data.sql`, `cron_jobs.sql`, `migrations/`, this guide |
-| `<date>_storage.tar.gz`  | Sundays     | every file in Supabase Storage, as `<bucket>/<path>`                              |
-| `<date>_code.bundle`     | Sundays     | the whole git repository, every branch and commit                                 |
+Each day's files are in a folder named after the day, `YYYY-MM-DD` (Toronto time). The
+`br_driver` and `br_powersync` repos put their code backups (`<date>_br_driver_code.bundle`,
+`<date>_br_powersync_code.bundle`) in the same day folders, every night and on every push to
+their `main`. All three workflows re-enable themselves each night, because GitHub turns off the
+schedule of a public repo after 60 days without commits.
+
+Folders older than **30 days** are moved to the drive's trash by the nightly run, after that
+night's upload has worked. Drive keeps trash for 30 more days: to undo, open the Shared Drive's
+**Trash** and restore the folder. Folders not named `YYYY-MM-DD` are never touched.
+
+| File                                  | When        | Holds                                                                                 |
+| ------------------------------------- | ----------- | ------------------------------------------------------------------------------------- |
+| `<date>_database.tar.gz`              | every night | `roles.sql`, `schema.sql`, `data.sql`, `cron_jobs.sql`, `migrations/`, this guide     |
+| `<date>_signed_events`                | every night | a Google Sheet, one row per signed event (query: `scripts/dbBackup/signedEvents.sql`) |
+| `<date>_storage.tar.gz`               | Sundays     | every file in Supabase Storage, as `<bucket>/<path>`                                  |
+| `<date>_bleacher_rentals_code.bundle` | every night | the whole git repository, every branch and commit                                     |
 
 `data.sql` holds the `public`, `auth` and `storage` schemas (storage = the file list, not the
 files). Logins live in Clerk, not here: `Users.clerk_user_id` links each row back to its Clerk user.
@@ -30,9 +41,9 @@ passkeys.
 
 ```bash
 mkdir restore storage
-tar -xzf 2026-12-04_0717_database.tar.gz -C restore/
-tar -xzf 2026-12-04_0717_storage.tar.gz -C storage/
-git clone 2026-12-04_0717_code.bundle bleacher_rentals
+tar -xzf 2026-12-04_0217_database.tar.gz -C restore/
+tar -xzf 2026-12-04_0217_storage.tar.gz -C storage/
+git clone 2026-12-04_0217_bleacher_rentals_code.bundle bleacher_rentals
 ```
 
 ## Restore the database into a new Supabase project
@@ -66,5 +77,4 @@ git clone 2026-12-04_0717_code.bundle bleacher_rentals
 ## Test a restore every quarter
 
 A backup nobody has restored is a guess. Each quarter, do steps 1–2 into a throwaway project and
-check that a recent event is there, then delete the project. Delete old backups from the Drive at
-the same time: the backup account can add files but cannot delete them, on purpose.
+check that a recent event is there, then delete the project.
