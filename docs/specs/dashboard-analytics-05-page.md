@@ -94,6 +94,9 @@ The cards:
 - **D16:** the card Bleachers Ready (the sheet's Operational Readiness Rate, named so in spec 01)
   is always about today, whatever the year: a bleacher is not ready when it belongs to a live
   repair that is not finished; the card shows the ready bleachers out of all bleachers.
+  **Replaced 2026-12-04 by spec 07** (`dashboard-analytics-07-bleachers-ready-major-reports.md`,
+  D47 and D48): a bleacher is not ready when it has an open major damage report; repairs no longer
+  decide it. The card is still about today.
 - **D17:** Active Open Work Orders counts the live repairs that are not finished and whose Repair
   from is in the chosen year (All time: all of them). Its caption counts the five statuses of D15;
   the sheet's line has four, and Inbound is the new one (a consequence of D15).
@@ -252,7 +255,8 @@ Money is written `$1,234.56` (a minus before the dollar sign: `-$4,946.00`); "wh
   it is "{year} spend across {bleachersTotal} bleachers", and for All time "All-time spend across
   {bleachersTotal} bleachers".
 - **Bleachers Ready (D27):** the value is the ratio as a percent; the line under it is "{ready} of
-  {total} ready to go". It never changes with the period (D16).
+  {total} ready to go". It never changes with the period (D16). **Which bleachers are ready was
+  replaced 2026-12-04 by spec 07** (D47, D48): not ready means an open major damage report.
 - **Avg Maint Spend / Bleacher:** the value is `avgPerBleacherCents` with cents; the line is
   "Range: {min} – {max}" in whole dollars, with an en dash.
 - **Active Open Work Orders:** the value is `openWorkOrders.total`. The line is "No open
@@ -452,7 +456,8 @@ so no test reaches the real API.
   choosing the earlier year changes the total and the caption; All time shows the sum of both.
 - **S8** (admin): a seeded repair in an open status holds a bleacher; Bleachers Ready is one lower
   than before and does not move when the period changes; after the repair is set to Completed it
-  is back.
+  is back. **Rewritten 2026-12-04 by spec 07** (S8): an open repair and a minor report do not block
+  a bleacher; an open major report does, and resolving it gives the bleacher back.
 - **S9** (admin): a seeded CAD repair with the API answered at a fixed rate is converted
   (total equals the USD repair plus the converted CAD amount to the cent), and the CAD note says
   "1 CAD repair was converted…".

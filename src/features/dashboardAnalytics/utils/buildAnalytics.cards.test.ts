@@ -172,82 +172,122 @@ describe("CAD counters (R4, D9, D10)", () => {
   });
 });
 
-describe("Bleachers Ready (D16, D36)", () => {
+describe("Bleachers Ready (D16 for today, spec 07 D47 and D48)", () => {
   const five = ["b1", "b2", "b3", "b4", "b5"].map((id) => bleacher({ id }));
+  const major = (id: string, bleacherId: string) => damageReport(id, bleacherId, true);
+  const minor = (id: string, bleacherId: string) => damageReport(id, bleacherId, false);
 
-  it("is about today: it ignores the year and counts a bleacher in two open repairs once", () => {
-    const inputs = {
-      bleachers: five,
-      repairs: [
-        repair({ id: "r1", eventStart: "2020-01-01", status: "inbound" }),
-        repair({ id: "r2", eventStart: "2026-05-01", status: "in_repair" }),
-      ],
-      repairBleachers: [
-        { repairId: "r1", bleacherId: "b1" },
-        { repairId: "r1", bleacherId: "b2" },
-        { repairId: "r2", bleacherId: "b2" },
-      ],
-    };
-    for (const period of [ALL_TIME, yearOf(2026), yearOf(2020), yearOf(1999)]) {
-      const { ready } = figuresOf(inputs, period).cards;
-      expect(ready).toEqual({ ready: 3, total: 5, ratio: 3 / 5 });
-    }
+  it("is the request's example: 100 bleachers, 53 open reports, major on only 3 bleachers", () => {
+    const bleachers = Array.from({ length: 100 }, (_, i) => bleacher({ id: `b${i}` }));
+    // 53 reports in all: 3 major (one on each of b0, b1, b2) and 50 minor on b0 to b49.
+    const damageReports = [
+      major("m0", "b0"),
+      major("m1", "b1"),
+      major("m2", "b2"),
+      ...Array.from({ length: 50 }, (_, i) => minor(`n${i}`, `b${i}`)),
+    ];
+    expect(damageReports).toHaveLength(53);
+    const { ready } = figuresOf({ bleachers, damageReports }).cards;
+    expect(ready).toEqual({ ready: 97, total: 100, ratio: 0.97 });
   });
 
-  it("ignores a completed repair", () => {
+  it("counts a bleacher with several major reports once", () => {
     const { ready } = figuresOf({
       bleachers: five,
-      repairs: [repair({ id: "r1", status: "completed" })],
-      repairBleachers: [{ repairId: "r1", bleacherId: "b1" }],
+      damageReports: [major("d1", "b1"), major("d2", "b1"), major("d3", "b1"), major("d4", "b2")],
+    }).cards;
+    expect(ready).toEqual({ ready: 3, total: 5, ratio: 3 / 5 });
+  });
+
+  it("is not blocked by a bleacher with a minor report alone, or a minor and no major", () => {
+    const { ready } = figuresOf({
+      bleachers: five,
+      damageReports: [minor("d1", "b1"), minor("d2", "b1"), minor("d3", "b2")],
     }).cards;
     expect(ready).toEqual({ ready: 5, total: 5, ratio: 1 });
   });
 
-  it("is blocked by every status except completed", () => {
+  it("is blocked by a bleacher that has a major and a minor report, once", () => {
+    const { ready } = figuresOf({
+      bleachers: five,
+      damageReports: [minor("d1", "b1"), major("d2", "b1")],
+    }).cards;
+    expect(ready).toEqual({ ready: 4, total: 5, ratio: 4 / 5 });
+  });
+
+  it("is blocked by a major report on a bleacher that is in no repair at all", () => {
+    const { ready } = figuresOf({
+      bleachers: five,
+      repairs: [],
+      repairBleachers: [],
+      damageReports: [major("d1", "b5")],
+    }).cards;
+    expect(ready).toEqual({ ready: 4, total: 5, ratio: 4 / 5 });
+  });
+
+  it("never counts a major report on a bleacher that is not live", () => {
+    const { ready } = figuresOf({
+      bleachers: five,
+      damageReports: [major("d1", "deleted-bleacher")],
+    }).cards;
+    expect(ready).toEqual({ ready: 5, total: 5, ratio: 1 });
+  });
+
+  it("is all ready with no report", () => {
+    expect(figuresOf({ bleachers: five }).cards.ready).toEqual({ ready: 5, total: 5, ratio: 1 });
+  });
+
+  it("is 0 of 0 with ratio 0 when there is no bleacher", () => {
+    expect(figuresOf({}).cards.ready).toEqual({ ready: 0, total: 0, ratio: 0 });
+    expect(figuresOf({ damageReports: [major("d1", "b1")] }).cards.ready).toEqual({
+      ready: 0,
+      total: 0,
+      ratio: 0,
+    });
+  });
+
+  it("is about today: it ignores the year, All time and the rates", () => {
+    const inputs = {
+      bleachers: five,
+      damageReports: [major("d1", "b1"), major("d2", "b2"), minor("d3", "b3")],
+      repairs: [
+        repair({ id: "r1", eventStart: "2020-01-01" }),
+        repair({ id: "r2", eventStart: "2026-05-01", currency: "CAD" }),
+      ],
+    };
+    const expected = { ready: 3, total: 5, ratio: 3 / 5 };
+    for (const period of [ALL_TIME, yearOf(2026), yearOf(2020), yearOf(1999)]) {
+      expect(figuresOf(inputs, period).cards.ready).toEqual(expected);
+      expect(figuresOf(inputs, period, () => 0.7).cards.ready).toEqual(expected);
+    }
+  });
+
+  it("is not changed by repairs: any status, a CAD repair with no rate, a repair holding a bleacher", () => {
     const statuses = [
       "inbound",
       "triaged",
       "waiting_repair",
       "in_repair",
       "confirm_repair",
+      "completed",
     ] as const;
-    const { ready } = figuresOf({
-      bleachers: five,
-      repairs: statuses.map((status, i) => repair({ id: `r${i}`, status })),
-      repairBleachers: statuses.map((_, i) => ({ repairId: `r${i}`, bleacherId: `b${i + 1}` })),
-    }).cards;
-    expect(ready).toEqual({ ready: 0, total: 5, ratio: 0 });
-  });
-
-  it("never counts a bleacher that is not live", () => {
-    const { ready } = figuresOf({
-      bleachers: five,
-      repairs: [repair({ id: "r1" })],
-      repairBleachers: [{ repairId: "r1", bleacherId: "deleted-bleacher" }],
-    }).cards;
-    expect(ready).toEqual({ ready: 5, total: 5, ratio: 1 });
-  });
-
-  it("is blocked by a CAD repair that has no rate (readiness has nothing to do with money)", () => {
-    const { ready } = figuresOf({
-      bleachers: five,
-      repairs: [repair({ id: "r1", currency: "CAD" })],
-      repairBleachers: [{ repairId: "r1", bleacherId: "b5" }],
-    }).cards;
-    expect(ready).toEqual({ ready: 4, total: 5, ratio: 4 / 5 });
-  });
-
-  it("is not blocked by a repair with no list of bleachers (R3)", () => {
-    const { ready } = figuresOf({
-      bleachers: five,
-      repairs: [repair({ id: "r1" })],
-      services: [service({ id: "s1", repairId: "r1", bleacherId: "b1", laborCents: 100 })],
-    }).cards;
-    expect(ready.ready).toBe(5);
-  });
-
-  it("is 0 of 0 with ratio 0 when there is no bleacher", () => {
-    expect(figuresOf({}).cards.ready).toEqual({ ready: 0, total: 0, ratio: 0 });
+    const repairs = [
+      ...statuses.map((status, i) => repair({ id: `r${i}`, status })),
+      repair({ id: "rc", currency: "CAD" }),
+    ];
+    const repairBleachers = [
+      ...statuses.map((_, i) => ({ repairId: `r${i}`, bleacherId: `b${(i % 5) + 1}` })),
+      { repairId: "rc", bleacherId: "b5" },
+    ];
+    const damageReports = [major("d1", "b2")];
+    expect(
+      figuresOf({ bleachers: five, damageReports, repairs, repairBleachers }).cards.ready,
+    ).toEqual(figuresOf({ bleachers: five, damageReports }).cards.ready);
+    expect(figuresOf({ bleachers: five, repairs, repairBleachers }).cards.ready).toEqual({
+      ready: 5,
+      total: 5,
+      ratio: 1,
+    });
   });
 
   it("gives bleachersTotal as the number of live bleachers", () => {

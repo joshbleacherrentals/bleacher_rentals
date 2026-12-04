@@ -124,15 +124,14 @@ export function buildAnalytics(params: {
   const bleachersTotal = bleachers.length;
   const liveBleacherIds = new Set(bleachers.map((b) => b.id));
 
-  // ---- Bleachers Ready: about today, never the period (D16, D36) ------------------------------
-  const statusOf = new Map(repairs.map((r) => [r.id, r.status]));
-  const busy = new Set<string>();
-  for (const link of repairBleachers) {
-    const status = statusOf.get(link.repairId);
-    if (status === undefined || status === "completed") continue;
-    if (liveBleacherIds.has(link.bleacherId)) busy.add(link.bleacherId);
+  // ---- Bleachers Ready: about today, never the period (D16, spec 07) --------------------------
+  // A live bleacher is not ready while an open damage report on it is major (D47, D48). Repairs,
+  // their status and their rate play no part. A bleacher counts once, however many reports it has.
+  const blocked = new Set<string>();
+  for (const report of damageReports) {
+    if (report.isMajor && liveBleacherIds.has(report.bleacherId)) blocked.add(report.bleacherId);
   }
-  const readyCount = bleachersTotal - busy.size;
+  const readyCount = bleachersTotal - blocked.size;
 
   // ---- The spend of one bleacher, for the range under the average (§2.4) ----------------------
   const spendByBleacher = new Map<string, number>();

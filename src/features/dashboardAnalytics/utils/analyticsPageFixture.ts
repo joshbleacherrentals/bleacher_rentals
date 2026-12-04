@@ -32,9 +32,11 @@ import type { AnalyticsBleacher, AnalyticsInputs } from "./analyticsTypes";
 //       s6 b4 (no category) parts 10000                           -> 10000
 //
 // Open damage reports (spec 06): d1 and d2 on b1, d3 on b5, d4, d5 and d6 on b6, and d7 on a
-// bleacher that is not live. The card shows 3 bleachers and "6 open reports".
+// bleacher that is not live. The card shows 3 bleachers and "6 open reports". Major (spec 07):
+// d2, d4, d5 and d7; d7 is on a bleacher that is not live, so it blocks nothing.
 //
-// 2026: spend 612500; 140 of 144 ready (b1, b2, b11, b143 are in an open repair).
+// 2026: spend 612500; 142 of 144 ready (b1 and b6 have an open major report; the open repairs of
+// b1, b2, b11 and b143 play no part).
 // Budgets: 2026 is 1225000 (the spend is exactly half), 2025 is 2000000.
 
 export function fleetBleachers(): AnalyticsBleacher[] {
@@ -127,12 +129,12 @@ export function fleetInputs(over: Partial<AnalyticsInputs> = {}): AnalyticsInput
     ],
     damageReports: [
       damageReport("d1", "b1"),
-      damageReport("d2", "b1"),
+      damageReport("d2", "b1", true),
       damageReport("d3", "b5"),
-      damageReport("d4", "b6"),
-      damageReport("d5", "b6"),
+      damageReport("d4", "b6", true),
+      damageReport("d5", "b6", true),
       damageReport("d6", "b6"),
-      damageReport("d7", "b-not-live"),
+      damageReport("d7", "b-not-live", true),
     ],
     budgets: [budget(2026, 1225000), budget(2025, 2000000)],
     ...over,

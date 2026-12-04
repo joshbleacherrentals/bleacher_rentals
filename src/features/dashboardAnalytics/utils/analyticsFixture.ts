@@ -50,10 +50,15 @@ export function bleacher(over: Partial<AnalyticsBleacher> & { id: string }): Ana
   return { zoneId: null, modelNumber: null, ...over };
 }
 
-/** An open damage report (D46) on bleacher "b1", unless the case says otherwise. */
-export const damageReport = (id: string, bleacherId: string = "b1"): AnalyticsDamageReport => ({
+/** An open damage report (D46) on bleacher "b1", not major, unless the case says otherwise. */
+export const damageReport = (
+  id: string,
+  bleacherId: string = "b1",
+  isMajor: boolean = false,
+): AnalyticsDamageReport => ({
   id,
   bleacherId,
+  isMajor,
 });
 
 export const zone = (id: string, name: string = id): AnalyticsZone => ({ id, name });

@@ -134,46 +134,53 @@ export async function expectedSpendCents(
 }
 
 /**
- * Bleachers Ready from the database: how many live bleachers are not in a live repair that is not
- * Completed, and which ones are.
+ * Bleachers Ready from the database (spec 07): how many live bleachers have no open major damage
+ * report, and which ones have. An open report is not deleted, not resolved and has its photos
+ * uploaded (D48). Major is the rule of the Damage Reports page (D47), written out here on purpose
+ * so that this oracle does not share the code under test: a side is major when its column says
+ * major, or when its column says none and its old safe flag is not true; a minor column wins.
  */
 export async function expectedReady(
   supabase: SupabaseClient,
-): Promise<{ ready: number; total: number; busy: Set<string> }> {
+): Promise<{ ready: number; total: number; blocked: Set<string> }> {
   const bleachers = await fetchAll<{ id: string }>(
     (from, to) =>
       supabase.from("Bleachers").select("id").eq("deleted", false).order("id").range(from, to),
     "oracle bleachers",
   );
-  const open = await fetchAll<{ id: string }>(
+  const open = await fetchAll<{
+    id: string;
+    bleacher_uuid: string | null;
+    seat_damage: string;
+    haul_damage: string;
+    is_safe_to_sit: boolean;
+    is_safe_to_haul: boolean;
+  }>(
     (from, to) =>
       supabase
-        .from("MaintenanceEvents")
-        .select("id")
+        .from("DamageReports")
+        .select("id, bleacher_uuid, seat_damage, haul_damage, is_safe_to_sit, is_safe_to_haul")
         .eq("deleted", false)
-        .neq("status", "completed")
+        .is("resolved_at", null)
+        .eq("photos_uploaded", true)
         .order("id")
         .range(from, to),
-    "oracle open repairs",
+    "oracle open reports",
   );
-  const links = await fetchAll<{ maintenance_event_uuid: string; bleacher_uuid: string }>(
-    (from, to) =>
-      supabase
-        .from("BleacherMaintEvents")
-        .select("maintenance_event_uuid, bleacher_uuid")
-        .order("maintenance_event_uuid")
-        .range(from, to),
-    "oracle junction",
-  );
-  const openIds = new Set(open.map((r) => r.id));
+  const sideIsMajor = (damage: string, safe: boolean) =>
+    damage === "major" || (damage !== "minor" && !safe);
   const live = new Set(bleachers.map((b) => b.id));
-  const busy = new Set<string>();
-  for (const link of links) {
-    if (openIds.has(link.maintenance_event_uuid) && live.has(link.bleacher_uuid)) {
-      busy.add(link.bleacher_uuid);
+  const blocked = new Set<string>();
+  for (const report of open) {
+    if (report.bleacher_uuid === null || !live.has(report.bleacher_uuid)) continue;
+    if (
+      sideIsMajor(report.seat_damage, report.is_safe_to_sit) ||
+      sideIsMajor(report.haul_damage, report.is_safe_to_haul)
+    ) {
+      blocked.add(report.bleacher_uuid);
     }
   }
-  return { ready: live.size - busy.size, total: live.size, busy };
+  return { ready: live.size - blocked.size, total: live.size, blocked };
 }
 
 /**
@@ -310,17 +317,19 @@ export async function createAnalyticsFixtures() {
   /**
    * A damage report on `bleacher`, with one photo. The photo is `uploaded` unless the case says
    * `pending`: the database sets `photos_uploaded` from the photo, so the report is open for the
-   * page when its photo is uploaded and is still being uploaded when it is pending (D46).
+   * page when its photo is uploaded and is still being uploaded when it is pending (D46). The seat
+   * damage is `minor` unless the case says `major` (spec 07); the flag is false for both, as the
+   * driver app writes it.
    */
   async function addReport(
     bleacher: BleacherRef,
-    options: { photo?: "uploaded" | "pending" } = {},
+    options: { photo?: "uploaded" | "pending"; severity?: "minor" | "major" } = {},
   ): Promise<string> {
     const res = await supabase
       .from("DamageReports")
       .insert({
         bleacher_uuid: bleacher.uuid,
-        seat_damage: "minor",
+        seat_damage: options.severity ?? "minor",
         haul_damage: "none",
         is_safe_to_sit: false,
         is_safe_to_haul: true,
@@ -352,17 +361,6 @@ export async function createAnalyticsFixtures() {
   async function deleteReport(reportId: string) {
     const res = await supabase.from("DamageReports").update({ deleted: true }).eq("id", reportId);
     if (res.error) throw new Error(`fixture report delete failed: ${res.error.message}`);
-  }
-
-  async function setStatus(repairId: string, status: RepairStatus) {
-    const res = await supabase
-      .from("MaintenanceEvents")
-      .update({
-        status,
-        completed_at: status === "completed" ? new Date().toISOString() : null,
-      })
-      .eq("id", repairId);
-    if (res.error) throw new Error(`fixture status failed: ${res.error.message}`);
   }
 
   /** Sets the USD budget of a year, and remembers what to put back. */
@@ -405,7 +403,6 @@ export async function createAnalyticsFixtures() {
     addReport,
     resolveReport,
     deleteReport,
-    setStatus,
     setBudget,
     cleanup: async () => {
       await supabase.from("DamageReportPhotos").delete().in("damage_report_uuid", reportIds);

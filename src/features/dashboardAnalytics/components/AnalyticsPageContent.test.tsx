@@ -216,8 +216,28 @@ describe("the five cards", () => {
     });
   });
 
-  it("Bleachers Ready: the percent and how many are ready", () => {
-    expect(card(render(), "ready")).toEqual({ value: "97.2%", note: "140 of 144 ready to go" });
+  it("Bleachers Ready: the percent and how many have no open major report (spec 07)", () => {
+    expect(card(render(), "ready")).toEqual({ value: "98.6%", note: "142 of 144 ready to go" });
+  });
+
+  it("Bleachers Ready: open repairs no longer block a bleacher (spec 07)", () => {
+    const inputs = fleetInputs({ damageReports: [] });
+    expect(card(render({ inputs }), "ready")).toEqual({
+      value: "100.0%",
+      note: "144 of 144 ready to go",
+    });
+  });
+
+  it("Bleachers Ready: a minor report alone does not block, a major one does (spec 07)", () => {
+    const minorOnly = fleetInputs({
+      damageReports: [{ id: "d1", bleacherId: "b1", isMajor: false }],
+    });
+    const major = fleetInputs({ damageReports: [{ id: "d1", bleacherId: "b1", isMajor: true }] });
+    expect(card(render({ inputs: minorOnly }), "ready").note).toBe("144 of 144 ready to go");
+    expect(card(render({ inputs: major }), "ready")).toEqual({
+      value: "99.3%",
+      note: "143 of 144 ready to go",
+    });
   });
 
   it("Avg Maint Spend / Bleacher: the average with cents and the range in whole dollars", () => {
@@ -247,7 +267,9 @@ describe("the five cards", () => {
   });
 
   it("Active Open Work Orders: one report is singular", () => {
-    const inputs = fleetInputs({ damageReports: [{ id: "d1", bleacherId: "b1" }] });
+    const inputs = fleetInputs({
+      damageReports: [{ id: "d1", bleacherId: "b1", isMajor: false }],
+    });
     expect(card(render({ inputs }), "open")).toEqual({ value: "1", note: "1 open report" });
   });
 
@@ -293,7 +315,7 @@ describe("the five cards", () => {
 
   it("keeps Bleachers Ready the same for every period (D16)", () => {
     const readies = [YEAR_2026, YEAR_2025, ALL].map((choice) => card(render({ choice }), "ready"));
-    expect(readies[0]).toEqual({ value: "97.2%", note: "140 of 144 ready to go" });
+    expect(readies[0]).toEqual({ value: "98.6%", note: "142 of 144 ready to go" });
     expect(readies[1]).toEqual(readies[0]);
     expect(readies[2]).toEqual(readies[0]);
   });

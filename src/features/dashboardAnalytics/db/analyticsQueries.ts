@@ -135,17 +135,34 @@ export function buildAnalyticsBudgetsQuery() {
     .compile();
 }
 
-export type RawAnalyticsDamageReport = { id: string; bleacherUuid: string | null };
+export type RawAnalyticsDamageReport = {
+  id: string;
+  bleacherUuid: string | null;
+  // The four columns of the severity rule (spec 07, D47); `buildAnalyticsInputs` turns them into
+  // `isMajor`.
+  seatDamage: string | null;
+  haulDamage: string | null;
+  isSafeToSit: number | null;
+  isSafeToHaul: number | null;
+};
 
 /**
  * The open damage reports (spec 06, D46): not deleted, not resolved, and with the photos uploaded,
  * as the Damage Reports page shows them. A report that a repair holds, or that a driver marked
- * fixed, is still open. The live-bleacher check is made in `buildAnalytics` (D45).
+ * fixed, is still open. The live-bleacher check is made in `buildAnalytics` (D45). The severity
+ * columns are read for Bleachers Ready (spec 07).
  */
 export function buildAnalyticsDamageReportsQuery() {
   return db
     .selectFrom("DamageReports as dr")
-    .select(["dr.id as id", "dr.bleacher_uuid as bleacherUuid"])
+    .select([
+      "dr.id as id",
+      "dr.bleacher_uuid as bleacherUuid",
+      "dr.seat_damage as seatDamage",
+      "dr.haul_damage as haulDamage",
+      "dr.is_safe_to_sit as isSafeToSit",
+      "dr.is_safe_to_haul as isSafeToHaul",
+    ])
     .where("dr.deleted", "=", 0)
     .where("dr.resolved_at", "is", null)
     .where("dr.photos_uploaded", "=", 1)

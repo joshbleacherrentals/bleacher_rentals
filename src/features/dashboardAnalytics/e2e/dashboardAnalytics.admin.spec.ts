@@ -37,7 +37,8 @@ import {
  * scenarios that need an exact total seed into a year no real repair is in. The Frankfurter calls
  * are answered by `page.route`; no spec reaches the real API. Written, not run (project rule).
  * Spec: docs/specs/dashboard-analytics-05-page.md §6 (S6 to S10, S12) and
- * docs/specs/dashboard-analytics-06-open-damage-reports-card.md §7 (S14 to S16).
+ * docs/specs/dashboard-analytics-06-open-damage-reports-card.md §7 (S14 to S16) and
+ * docs/specs/dashboard-analytics-07-bleachers-ready-major-reports.md §7 (S8 rewritten).
  */
 
 const POLL = { timeout: 60_000 };
@@ -144,7 +145,7 @@ test.describe("Dashboard & Analytics (administrator)", () => {
     });
   });
 
-  test("S8: a repair that is not Completed holds its bleacher, Bleachers Ready ignores the period, and Completed gives the bleacher back", async ({
+  test("S8: only an open major damage report blocks a bleacher in Bleachers Ready; repairs and minor reports do not, and the period does not move it", async ({
     page,
   }) => {
     await withFixtures(async (fx) => {
@@ -153,7 +154,7 @@ test.describe("Dashboard & Analytics (administrator)", () => {
 
       /** Waits until the card equals the database, then returns what the database says. */
       const settle = async () => {
-        let seen = { ready: -1, total: -1, busy: new Set<string>() };
+        let seen = { ready: -1, total: -1, blocked: new Set<string>() };
         await expect
           .poll(async () => {
             seen = await expectedReady(fx.supabase);
@@ -166,19 +167,31 @@ test.describe("Dashboard & Analytics (administrator)", () => {
         return seen;
       };
 
-      // A fresh bleacher with no repair is ready.
+      // A fresh bleacher with no report is ready.
       const free = await settle();
-      expect(free.busy.has(bleacher.uuid)).toBe(false);
+      expect(free.blocked.has(bleacher.uuid)).toBe(false);
 
-      // An open repair on it makes it not ready.
-      const repair = await fx.addRepair({
+      // An open repair on it does not block it (spec 07: repairs play no part).
+      await fx.addRepair({
         day: `${currentYear()}-06-06`,
         bleacher,
         status: "inbound",
         services: [SERVICE_USD],
       });
-      const held = await settle();
-      expect(held.busy.has(bleacher.uuid)).toBe(true);
+      const repaired = await settle();
+      expect(repaired.ready).toBe(free.ready);
+
+      // An open minor report does not block it either.
+      await fx.addReport(bleacher, { severity: "minor" });
+      const minor = await settle();
+      expect(minor.blocked.has(bleacher.uuid)).toBe(false);
+      expect(minor.ready).toBe(free.ready);
+
+      // An open major report does: the card is one lower.
+      const major = await fx.addReport(bleacher, { severity: "major" });
+      const blocked = await settle();
+      expect(blocked.blocked.has(bleacher.uuid)).toBe(true);
+      expect(blocked.ready).toBe(free.ready - 1);
 
       // The card is about today: choosing another period does not move it.
       const before = await cardNote(page, "ready").textContent();
@@ -186,10 +199,11 @@ test.describe("Dashboard & Analytics (administrator)", () => {
       await expect(cardNote(page, "ready")).toHaveText(before ?? "");
       expect(readyOf(before)?.total).toBeGreaterThan(0);
 
-      // Completed gives the bleacher back.
-      await fx.setStatus(repair.id, "completed");
+      // Resolving the major report gives the bleacher back, minor report and repair still open.
+      await fx.resolveReport(major);
       const back = await settle();
-      expect(back.busy.has(bleacher.uuid)).toBe(false);
+      expect(back.blocked.has(bleacher.uuid)).toBe(false);
+      expect(back.ready).toBe(free.ready);
     });
   });
 

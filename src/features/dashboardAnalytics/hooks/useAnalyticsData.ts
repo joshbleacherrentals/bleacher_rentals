@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { computeDamageOverlaySeverity } from "@/lib/damageReportSeverity";
 import { expect, useTypedQuery } from "@/lib/powersync/typedQuery";
 import {
   buildAnalyticsBleachersQuery,
@@ -154,7 +155,18 @@ export function buildAnalyticsInputs(raw: {
   const damageReports: AnalyticsInputs["damageReports"] = [];
   for (const report of raw.damageReports) {
     if (report.bleacherUuid === null) continue;
-    damageReports.push({ id: report.id, bleacherId: report.bleacherUuid });
+    damageReports.push({
+      id: report.id,
+      bleacherId: report.bleacherUuid,
+      // Spec 07, D47: the rule of the Damage Reports page, kept in one place.
+      isMajor:
+        computeDamageOverlaySeverity(
+          report.seatDamage,
+          report.haulDamage,
+          report.isSafeToSit,
+          report.isSafeToHaul,
+        ) === "major",
+    });
   }
 
   const budgets: AnalyticsInputs["budgets"] = [];

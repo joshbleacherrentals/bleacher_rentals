@@ -93,6 +93,9 @@ The cards:
 - **D16:** the card Bleachers Ready (the sheet's Operational Readiness Rate, named so in spec 01)
   is always about today, whatever the year: a bleacher is not ready when it belongs to a live
   repair that is not finished; the card shows the ready bleachers out of all bleachers.
+  **Replaced 2026-12-04 by spec 07** (`dashboard-analytics-07-bleachers-ready-major-reports.md`,
+  D47 and D48): a bleacher is not ready when it has an open major damage report; repairs no longer
+  decide it. The card is still about today.
 - **D17:** Active Open Work Orders counts the live repairs that are not finished and whose Repair
   from is in the chosen year (All time: all of them). Its caption counts the five statuses of D15;
   the sheet's line has four, and Inbound is the new one (a consequence of D15).
@@ -288,6 +291,9 @@ export function oldestCadDay(repairs: AnalyticsRepair[]): string | null;
     status is not `completed`, of any year, with or without a rate. A bleacher in several
     repairs counts once. A bleacher not live is never counted.
   - `ready` is `total` minus the number of busy bleachers; `ratio` is `ready / total`.
+  - **Replaced 2026-12-04 by spec 07** (D47, D48): a bleacher is not ready when an open damage
+    report on it is major (`AnalyticsDamageReport.isMajor`); repairs, their status and their rate
+    play no part.
 - **Avg Maint Spend / Bleacher** (`avgPerBleacherCents`): `totalSpendCents` divided by the number
   of live bleachers (D14), rounded as the averages are.
 - **Its caption, the range** (`rangeCents`): the spend of one bleacher is the sum of the USD
@@ -563,7 +569,8 @@ Changing a type or a signature needs a new "Approved". File names are free.
   0 of 0 with ratio 0.
 - **A CAD repair with no rate:** left out of every figure and counted in `cad.withoutRate` (R4).
   It still blocks its bleachers in Bleachers Ready (readiness has nothing to do with money), and
-  it still counts in the list of years.
+  it still counts in the list of years. (Spec 07: it no longer blocks any bleacher in Bleachers
+  Ready.)
 - **A repair with services on bleachers that are not in its list, or the reverse:** the list
   decides which bleachers a repair holds (D36); the services decide the money of a bleacher. They
   differ only for a moment after a deletion.

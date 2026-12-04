@@ -34,8 +34,11 @@ export type AnalyticsService = {
 };
 export type AnalyticsRepairBleacher = { repairId: string; bleacherId: string };
 export type AnalyticsBleacher = { id: string; zoneId: string | null; modelNumber: string | null };
-/** An open damage report (not deleted, not resolved, photos uploaded) on a bleacher (spec 06). */
-export type AnalyticsDamageReport = { id: string; bleacherId: string };
+/**
+ * An open damage report (not deleted, not resolved, photos uploaded) on a bleacher (spec 06).
+ * `isMajor` is the app's severity rule worked out once (spec 07, D47).
+ */
+export type AnalyticsDamageReport = { id: string; bleacherId: string; isMajor: boolean };
 export type AnalyticsZone = { id: string; name: string };
 export type AnalyticsVendor = { id: string; name: string };
 export type AnalyticsCategory = { id: string; name: string; isActive: boolean };
