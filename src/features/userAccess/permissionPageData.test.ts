@@ -1870,14 +1870,17 @@ describe("Damage Categories", () => {
     });
   });
 
-  it("tells both roles that a name is locked once a damage report or a repair refers to it, and that only the page enforces it", () => {
+  it("tells both roles that a name is locked once a damage report or a repair refers to it, by the page and by the database", () => {
     for (const role of ["admin", "maintainer"] as const) {
       const note = row?.roles[role].note ?? "";
       expect(note, role).toMatch(/only while no damage report and no repair line refers to it/);
       expect(note, role).toMatch(/its name is locked/);
-      expect(note, role).toMatch(/the database does not check it/);
+      expect(note, role).toMatch(/the database refuses the rename too/);
+      expect(note, role).not.toMatch(/database does not check/);
     }
     expect(row?.description).toMatch(/name of a category that .* refers to cannot be changed/);
+    expect(row?.description).toMatch(/the database refuses the rename of a used category as well/);
+    expect(row?.description).not.toMatch(/database does not check/);
     expect(ROLE_DESCRIPTIONS.maintainer).toMatch(
       /a name is locked once a damage report or repair uses it/,
     );

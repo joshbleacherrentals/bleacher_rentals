@@ -1171,11 +1171,11 @@ export const PERMISSIONS: PermissionEntry[] = [
   {
     label: "Damage Categories",
     description:
-      "The Damage Categories tab of the Maintenance Settings page: the list of categories that damage reports and repair lines are sorted into (Tires, Wiring, Jacks and so on), with each one's status. A category is added with a name that no other category has, whatever the case, and can be renamed, but the name of a category that a damage report or a repair line refers to cannot be changed: its Edit button is disabled. That lock is a rule of the page; the database does not check it. A category is never deleted: Deactivate switches it off, so it is no longer offered for new damage reports and repairs while the ones that already have it keep it, and Reactivate brings it back, a used category included. This applies to the tab; the database refuses a write from any other role.",
+      "The Damage Categories tab of the Maintenance Settings page: the list of categories that damage reports and repair lines are sorted into (Tires, Wiring, Jacks and so on), with each one's status. A category is added with a name that no other category has, whatever the case, and can be renamed, but the name of a category that a damage report or a repair line refers to cannot be changed: its Edit button is disabled, and the database refuses the rename of a used category as well, so another client cannot get around it. A category is never deleted: Deactivate switches it off, so it is no longer offered for new damage reports and repairs while the ones that already have it keep it, and Reactivate brings it back, a used category included. This applies to the tab; the database refuses a write from any other role.",
     category: "Configuration",
     roles: {
       admin: custom(
-        "Adds a category, deactivates it and reactivates it, including one that is already on damage reports and repairs. Renames a category only while no damage report and no repair line refers to it; after that its name is locked and Edit is disabled. The lock is a rule of the page: the database does not check it.",
+        "Adds a category, deactivates it and reactivates it, including one that is already on damage reports and repairs. Renames a category only while no damage report and no repair line refers to it; after that its name is locked: Edit is disabled and the database refuses the rename too.",
       ),
       account_manager: none(
         "The Maintenance Settings page is hidden from account managers. They still see the categories where they are used, on the Repairs page.",
@@ -1188,7 +1188,7 @@ export const PERMISSIONS: PermissionEntry[] = [
       ),
       driver: none("Drivers only have access to the Driver Mobile App."),
       maintainer: custom(
-        "Adds a category, deactivates it and reactivates it, the same as an administrator. Renames a category only while no damage report and no repair line refers to it; after that its name is locked and Edit is disabled. The lock is a rule of the page: the database does not check it.",
+        "Adds a category, deactivates it and reactivates it, the same as an administrator. Renames a category only while no damage report and no repair line refers to it; after that its name is locked: Edit is disabled and the database refuses the rename too.",
       ),
       accountant: none(
         "The Maintenance Settings page is hidden from accountants. Under Configuration they only have the Quote Types page.",

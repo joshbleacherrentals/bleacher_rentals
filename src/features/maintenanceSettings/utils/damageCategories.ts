@@ -29,8 +29,9 @@ export function isDamageCategoryInUse(row: { is_used?: number | null }): boolean
 
 /**
  * The name of a category that something refers to is locked, so the records that show it do not
- * change under the people who wrote them. This is a rule of the page only: the database does not
- * check it, so another client could still rename the row.
+ * change under the people who wrote them. The page enforces it (Edit is disabled, Save refuses), and
+ * the database does too: the trigger `damage_category_name_lock` refuses the rename of a used
+ * category (migration 20261204130000), so a stale page or another client cannot get around it.
  */
 export function canRenameDamageCategory(row: { is_used?: number | null }): boolean {
   return !isDamageCategoryInUse(row);

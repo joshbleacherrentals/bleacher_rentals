@@ -576,6 +576,7 @@ export const DATA_DICTIONARY: DataDictionary = {
   DamageCategories: {
     purpose: "Damage categories (Tires, Wiring, Jacks, …); is_active instead of delete.",
     columns: {
+      name: "Unique. Cannot be renamed once a damage report or a repair line refers to the category (the database refuses it).",
       is_active:
         "false = switched off on the Maintenance Settings page: no longer offered for new damage reports and repair lines. Reports and lines that already have the category keep it, so count inactive categories in totals and reports about the past.",
     },

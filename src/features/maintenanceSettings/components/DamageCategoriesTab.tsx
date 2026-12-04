@@ -20,7 +20,8 @@ import { DamageCategoryModal } from "./DamageCategoryModal";
  * are sorted into. An administrator and a maintainer add, rename, deactivate and reactivate them.
  * A category is never deleted: an inactive one is no longer offered for new reports and repairs,
  * and the ones that already have it keep it. The name of a category that a damage report or a
- * repair line refers to cannot be changed (its Edit button is disabled); only the page enforces it.
+ * repair line refers to cannot be changed: its Edit button is disabled here, and the database
+ * refuses the rename too.
  */
 export function DamageCategoriesTab() {
   const { categories, isLoading } = useDamageCategories();

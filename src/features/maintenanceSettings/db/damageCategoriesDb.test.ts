@@ -195,7 +195,7 @@ describe("saveDamageCategory", () => {
     ]);
   });
 
-  it("does not ask the database whether a category is used: the page decides, the schema is untouched", async () => {
+  it("decides from the list it is given and sends the database only the write itself: the trigger is the second line", async () => {
     await saveDamageCategory({ name: "Springs", editingId: "1", categories });
     expect(executed.every((q) => /^(insert|update) /.test(q.sql))).toBe(true);
   });

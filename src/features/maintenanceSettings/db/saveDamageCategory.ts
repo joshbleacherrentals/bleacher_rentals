@@ -15,8 +15,9 @@ export type SaveDamageCategoryResult = { ok: true } | { ok: false; message: stri
  *
  * A category that a damage report or a repair line refers to cannot be renamed. That is decided
  * from `categories`, the live list, not from the row the window opened with, so a category that
- * became used while the window was open is refused too. Only the page enforces it (there is no
- * database rule behind it).
+ * became used while the window was open is refused too. The database refuses the same rename with
+ * a trigger (`damage_category_name_lock`); this check comes first so the user gets a message at once
+ * and nothing reaches the upload queue.
  */
 export async function saveDamageCategory(params: {
   name: string;
