@@ -12,6 +12,7 @@ import type {
   ZoneRow,
 } from "./analyticsTypes";
 import { convertCents } from "./exchangeRates";
+import { allYearsBudgetUsdCents, yearBudgetUsdCents } from "./yearlyBudgets";
 
 // docs/specs/dashboard-analytics-04-data-numbers.md §2. Every figure of the page, from the rows of
 // the local database. Pure: no React, no database, no network. A CAD repair is converted with one
@@ -152,11 +153,12 @@ export function buildAnalytics(params: {
   }
 
   // ---- Annual Budget Utilization (D18, D40) ---------------------------------------------------
-  const usdBudgets = budgets.filter((b) => b.currency === "USD" && b.amountCents > 0);
+  // A year's budget is its USD row and its CAD row joined at 1.37 CAD to the USD (a lone row of
+  // either currency stands alone); All time is the sum of the yearly figures (yearlyBudgets.ts).
   const budgetCents =
     period.kind === "all"
-      ? sum(usdBudgets.map((b) => b.amountCents))
-      : (usdBudgets.find((b) => b.year === period.year)?.amountCents ?? 0);
+      ? allYearsBudgetUsdCents(budgets)
+      : yearBudgetUsdCents(budgets, period.year);
   const budgetIsSet = budgetCents > 0;
 
   const avgPerBleacherCents = average(totalSpendCents, bleachersTotal);

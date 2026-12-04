@@ -34,7 +34,7 @@ export const ROLE_DESCRIPTIONS: Record<WebRole, string> = {
   driver:
     "Access to the mobile driver app only. Cannot access the web dashboard at all, and has no permissions related to the web dashboard features.",
   maintainer:
-    "Looks after the condition of the fleet. Owns the Annual Inspections queue, and has full access to Damage Reports and Repairs. Can add and edit bleachers and the driver-app documents on the Assets page, and write notes in Dashboard cells, editing only the ones they wrote themselves. Can read the events and work trackers the Dashboard shows but cannot change them. Also has the Vendors page, where they add and edit vendors. Also has the Maintenance Settings page under Configuration, which they share with administrators: its Damage Categories tab, where they add, rename, deactivate and reactivate damage categories (a name is locked once a damage report or repair uses it). Reads the Dashboard & Analytics page of maintenance figures. No quotes, payments, or team management.",
+    "Looks after the condition of the fleet. Owns the Annual Inspections queue, and has full access to Damage Reports and Repairs. Can add and edit bleachers and the driver-app documents on the Assets page, and write notes in Dashboard cells, editing only the ones they wrote themselves. Can read the events and work trackers the Dashboard shows but cannot change them. Also has the Vendors page, where they add and edit vendors. Also has the Maintenance Settings page under Configuration, which they share with administrators: its Damage Categories tab, where they add, rename, deactivate and reactivate damage categories (a name is locked once a damage report or repair uses it), and its Budget tab, where they add and edit the yearly maintenance budget. Reads the Dashboard & Analytics page of maintenance figures. No quotes, payments, or team management.",
   accountant:
     "For the people who handle finances. Sees every week and every driver on the Work Trackers pages, with each work tracker open for reading only, marks a driver's week Ready for Payment, creates its QuickBooks bill, and records it as Paid or Unpaid. Also has the Accountant page, which lists what each booking still owes on its AR Deposits tab, and Quotes & Bookings, read-only: the list and any quote or booking, plus its Files. On a quote or booking they can change its status and the QuickBooks Invoice Flag, and they can record, edit and delete manual payments, change its payment schedule and the date of its first installment, and create or update a quote's QuickBooks invoice. Also has the internal chat: they join, read and post, but cannot add anyone to a chat or remove anyone from one. Also has Companies & Contacts, where they create, edit and delete companies, contacts and venues. Also has the Team page: they see every team member, edit a driver's payment info and vendor, and manage the vendor companies. Cannot create, edit, delete or release work trackers. Also has the Quote Types page under Configuration, where they choose the QuickBooks Product/Service of each quote type. Also has the Collections tab and the invoice page behind it, where they follow up overdue payments with tasks. Also has the Audit tab of the Accountant page, where they see each driver's totals for a date range and open a driver to read that driver's work trackers with their Paid or Not paid status. Also has the KPI tab of the Accountant page, where they see the average number of days it takes to collect a booking's Deposit and Final Payment for a date range. Also has the ROI tab of the Accountant page, where they see the revenue, costs, profit, ROI and margin of every bleacher for a date range. Also has the Vendors page, where they add, edit, delete and restore vendors. Everything else on the web dashboard is hidden from this role.",
 };
@@ -1148,7 +1148,7 @@ export const PERMISSIONS: PermissionEntry[] = [
   {
     label: "Maintenance Settings",
     description:
-      "This applies to the Maintenance Settings page under Configuration, for the options that only administrators and maintainers may set. Every tab on the page is one option and has its own row below it (Damage Categories); a tab added later is listed here with who may change it.",
+      "This applies to the Maintenance Settings page under Configuration, for the options that only administrators and maintainers may set. Every tab on the page is one option and has its own row below it (Damage Categories, Maintenance Budget); a tab added later is listed here with who may change it.",
     category: "Configuration",
     roles: {
       admin: full("Opens the Maintenance Settings page and every tab on it."),
@@ -1189,6 +1189,34 @@ export const PERMISSIONS: PermissionEntry[] = [
       driver: none("Drivers only have access to the Driver Mobile App."),
       maintainer: custom(
         "Adds a category, deactivates it and reactivates it, the same as an administrator. Renames a category only while no damage report and no repair line refers to it; after that its name is locked: Edit is disabled and the database refuses the rename too.",
+      ),
+      accountant: none(
+        "The Maintenance Settings page is hidden from accountants. Under Configuration they only have the Quote Types page.",
+      ),
+    },
+  },
+
+  {
+    label: "Maintenance Budget",
+    description:
+      "The Budget tab of the Maintenance Settings page: the yearly maintenance budget that the Dashboard & Analytics page compares the spend with. A budget has a year (any four-digit year), a currency (USD, which is the usual one, or CAD) and an amount above 0. There is one budget per year and currency, so a second budget with the same year and currency is refused. A budget can be edited at any time, its year, currency and amount alike, and cannot be deleted. When a year has both a USD and a CAD budget, Dashboard & Analytics joins them into one by adding the CAD one to the USD one at 1 USD = 1.37 CAD; when it has only one, that one is used (a CAD one converted at the same rate). This applies to the tab; the database refuses a write from any other role.",
+    category: "Configuration",
+    roles: {
+      admin: custom(
+        "Adds a budget for any year and edits any budget at any time: its year, currency and amount. Cannot delete a budget; nobody can.",
+      ),
+      account_manager: none(
+        "The Maintenance Settings page is hidden from account managers. It is for administrators and maintainers only.",
+      ),
+      developer: none(
+        "Developers do not have access to the Maintenance Settings page. This role is limited to the product roadmap and the Dev Tools.",
+      ),
+      viewer: none(
+        "Viewers do not have access to the web configuration pages. They still read the yearly budget on the Dashboard & Analytics page.",
+      ),
+      driver: none("Drivers only have access to the Driver Mobile App."),
+      maintainer: custom(
+        "Adds a budget for any year and edits any budget at any time: its year, currency and amount, the same as an administrator. Cannot delete a budget; nobody can.",
       ),
       accountant: none(
         "The Maintenance Settings page is hidden from accountants. Under Configuration they only have the Quote Types page.",

@@ -1834,6 +1834,7 @@ describe("Maintenance Settings", () => {
   it("is in the maintainer's role description, with its Damage Categories tab, and in the note that lists what a maintainer has", () => {
     expect(ROLE_DESCRIPTIONS.maintainer).toContain("Maintenance Settings");
     expect(ROLE_DESCRIPTIONS.maintainer).toContain("Damage Categories tab");
+    expect(ROLE_DESCRIPTIONS.maintainer).toContain("Budget tab");
     const zoneManager = PERMISSIONS.find((p) => p.label === "Zone Manager");
     expect(zoneManager?.roles.maintainer.note).toContain("Maintenance Settings");
   });
@@ -1895,5 +1896,61 @@ describe("Damage Categories", () => {
   it("tells an account manager and a viewer where they still see the categories", () => {
     expect(row?.roles.account_manager.note).toMatch(/Repairs page/);
     expect(row?.roles.viewer.note).toMatch(/Repairs page/);
+  });
+});
+
+// The Budget tab of the Maintenance Settings page: an administrator and a maintainer add and edit the
+// yearly maintenance budget; nobody deletes one. The database already lets only those two roles write
+// MaintenanceBudgets (and has no delete policy); the Dashboard & Analytics page reads the budgets.
+describe("Maintenance Budget", () => {
+  const row = PERMISSIONS.find((p) => p.label === "Maintenance Budget");
+
+  it("is a Configuration row that answers for every role, right after Damage Categories", () => {
+    expect(row).toBeDefined();
+    expect(row?.category).toBe("Configuration");
+    expect(Object.keys(row?.roles ?? {}).sort()).toEqual(Object.keys(ROLE_LABELS).sort());
+    const labels = PERMISSIONS.map((p) => p.label);
+    expect(labels.indexOf("Maintenance Budget")).toBe(labels.indexOf("Damage Categories") + 1);
+  });
+
+  it("is custom for an admin and a maintainer (no delete), and none for every other role", () => {
+    const levels = Object.fromEntries(
+      Object.entries(row?.roles ?? {}).map(([role, access]) => [role, access.level]),
+    );
+    expect(levels).toEqual({
+      admin: "custom",
+      account_manager: "none",
+      accountant: "none",
+      viewer: "none",
+      developer: "none",
+      driver: "none",
+      maintainer: "custom",
+    });
+  });
+
+  it("says what a budget is, the one-per-year-and-currency rule, that it is edited at any time and never deleted", () => {
+    const description = row?.description ?? "";
+    expect(description).toMatch(/one budget per year and currency/);
+    expect(description).toMatch(/edited at any time/);
+    expect(description).toMatch(/cannot be deleted/);
+  });
+
+  it("says how Dashboard & Analytics joins two budgets of a year, at 1.37", () => {
+    const description = row?.description ?? "";
+    expect(description).toMatch(/1 USD = 1\.37 CAD/);
+    expect(description).toMatch(/only one/);
+  });
+
+  it("tells an admin and a maintainer they add and edit, and that nobody deletes", () => {
+    for (const role of ["admin", "maintainer"] as const) {
+      const note = row?.roles[role].note ?? "";
+      expect(note, role).toMatch(/Adds a budget/);
+      expect(note, role).toMatch(/edits any budget at any time/);
+      expect(note, role).toMatch(/Cannot delete a budget/);
+    }
+  });
+
+  it("tells a viewer where they still read the budget", () => {
+    expect(row?.roles.viewer.note).toMatch(/Dashboard & Analytics/);
   });
 });

@@ -406,9 +406,48 @@ describe("Annual Budget Utilization (D18, D40)", () => {
     expect(b.isOver).toBe(false);
   });
 
-  it("ignores a row in another currency", () => {
+  it("reads a lone CAD row, converted at 1.37 to the nearest cent", () => {
     const { budget: b } = figuresOf(
       { repairs: spending, budgets: [budget(2026, 500000, "CAD")] },
+      yearOf(2026),
+    ).cards;
+    expect(b).toEqual({
+      setCents: 364964,
+      spentCents: 250000,
+      remainingCents: 114964,
+      usedRatio: 250000 / 364964,
+      isOver: false,
+    });
+  });
+
+  it("joins a USD and a CAD row of the same year into one budget: USD plus CAD divided by 1.37", () => {
+    const { budget: b } = figuresOf(
+      {
+        repairs: spending,
+        budgets: [budget(2026, 1000000), budget(2026, 1370000, "CAD")],
+      },
+      yearOf(2026),
+    ).cards;
+    expect(b).toEqual({
+      setCents: 2000000,
+      spentCents: 250000,
+      remainingCents: 1750000,
+      usedRatio: 0.125,
+      isOver: false,
+    });
+  });
+
+  it("uses only the USD row when the other currency is a row of 0 (D40)", () => {
+    const { budget: b } = figuresOf(
+      { repairs: spending, budgets: [budget(2026, 1000000), budget(2026, 0, "CAD")] },
+      yearOf(2026),
+    ).cards;
+    expect(b.setCents).toBe(1000000);
+  });
+
+  it("ignores a row in a currency that is neither USD nor CAD", () => {
+    const { budget: b } = figuresOf(
+      { repairs: spending, budgets: [budget(2026, 500000, "EUR")] },
       yearOf(2026),
     ).cards;
     expect(b.setCents).toBeNull();
@@ -419,7 +458,7 @@ describe("Annual Budget Utilization (D18, D40)", () => {
     expect(figuresOf({ repairs: spending }, ALL_TIME).cards.budget.setCents).toBeNull();
   });
 
-  it("is, for All time, the sum of every USD row above 0 against all the spend of all time", () => {
+  it("is, for All time, the sum of every year's budget (USD and CAD joined) against all the spend of all time", () => {
     const { budget: b } = figuresOf(
       {
         repairs: [
@@ -430,16 +469,16 @@ describe("Annual Budget Utilization (D18, D40)", () => {
           budget(2024, 0),
           budget(2025, 1000000),
           budget(2026, 2000000),
-          budget(2026, 9999999, "CAD"),
+          budget(2026, 1370000, "CAD"),
         ],
       },
       ALL_TIME,
     ).cards;
     expect(b).toEqual({
-      setCents: 3000000,
+      setCents: 4000000, // 1,000,000 (2025) + 2,000,000 + 1,000,000 (2026, CAD joined)
       spentCents: 300000,
-      remainingCents: 2700000,
-      usedRatio: 0.1,
+      remainingCents: 3700000,
+      usedRatio: 0.075,
       isOver: false,
     });
   });

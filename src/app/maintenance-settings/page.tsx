@@ -2,13 +2,14 @@
 
 import { PageHeader } from "@/components/PageHeader";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { BudgetsTab } from "@/features/maintenanceSettings/components/BudgetsTab";
 import { DamageCategoriesTab } from "@/features/maintenanceSettings/components/DamageCategoriesTab";
 
 /**
  * Maintenance Settings, under Configuration. Open to an administrator and a maintainer only: the
  * path is in their `allowedPaths` (accessConfig.ts) and in nobody else's, so the redirect guard
- * sends everyone else back to their home page. Each tab is one setting; the first is Damage
- * Categories, and the next ones are added here.
+ * sends everyone else back to their home page. Each tab is one setting: Damage Categories, then
+ * Budget; the next ones are added here.
  */
 export default function MaintenanceSettingsPage() {
   return (
@@ -20,9 +21,13 @@ export default function MaintenanceSettingsPage() {
       <Tabs defaultValue="damage-categories">
         <TabsList className="mb-2">
           <TabsTrigger value="damage-categories">Damage Categories</TabsTrigger>
+          <TabsTrigger value="budget">Budget</TabsTrigger>
         </TabsList>
         <TabsContent value="damage-categories">
           <DamageCategoriesTab />
+        </TabsContent>
+        <TabsContent value="budget">
+          <BudgetsTab />
         </TabsContent>
       </Tabs>
     </main>

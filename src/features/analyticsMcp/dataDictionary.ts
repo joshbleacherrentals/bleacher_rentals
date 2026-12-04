@@ -177,13 +177,13 @@ export const BUSINESS_RULES: BusinessRule[] = [
   },
   {
     topic: "Repairs",
-    rule: "MaintenanceEvents = one repair = one vendor invoice. status: inbound → triaged → waiting_repair → in_repair → confirm_repair → completed (completed_at stamped). cost_cents = the invoice total = sum of non-deleted MaintenanceLineItems labor + parts + tax + freight (kept by a trigger), in MaintenanceEvents.currency. zone_uuid = the zone the bleacher was in at event_start. MaintenanceBudgets = one budget per year and currency; Dashboard & Analytics compares the USD budget (see Repair spend).",
+    rule: "MaintenanceEvents = one repair = one vendor invoice. status: inbound → triaged → waiting_repair → in_repair → confirm_repair → completed (completed_at stamped). cost_cents = the invoice total = sum of non-deleted MaintenanceLineItems labor + parts + tax + freight (kept by a trigger), in MaintenanceEvents.currency. zone_uuid = the zone the bleacher was in at event_start. MaintenanceBudgets = one budget per year and currency (USD or CAD); Dashboard & Analytics compares the year's budget in USD (see Repair spend).",
     source:
       "src/features/repairs/utils/repairStatus.ts, supabase/migrations/20261123120000_maintenance_schema.sql",
   },
   {
     topic: "Repair spend (Dashboard & Analytics)",
-    rule: "The Dashboard & Analytics page reports repair money in USD. It counts non-deleted MaintenanceEvents and their non-deleted MaintenanceLineItems; a repair belongs to the year of its event_start. A CAD repair is converted at the CAD→USD rate (Frankfurter) of its event_start day, or the latest earlier day with a rate; a repair with no rate yet is left out. Open repairs = status not completed. 'Budget used' = the year's total spend ÷ the USD MaintenanceBudgets row for that year (CAD budgets are ignored; none set = no comparison).",
+    rule: "The Dashboard & Analytics page reports repair money in USD. It counts non-deleted MaintenanceEvents and their non-deleted MaintenanceLineItems; a repair belongs to the year of its event_start. A CAD repair is converted at the CAD→USD rate (Frankfurter) of its event_start day, or the latest earlier day with a rate; a repair with no rate yet is left out. Open repairs = status not completed. 'Budget used' = the year's total spend ÷ the year's budget in USD. A year's budget is its USD MaintenanceBudgets row plus its CAD row divided by 1.37 (a fixed rate, 1 USD = 1.37 CAD, not the Frankfurter rate); a year with only one of the two uses only that one (a CAD one divided by 1.37); a row of 0 counts as not set; none set = no comparison. For all time it is the sum of the yearly budgets.",
     source: "src/features/dashboardAnalytics/utils/buildAnalytics.ts",
   },
   {
@@ -598,7 +598,14 @@ export const DATA_DICTIONARY: DataDictionary = {
         "minor | major | routine, or NULL when whoever entered the repair gave none (optional since 2026-12-04). NULL means 'not stated', not 'minor'; do not count it as minor. Older lines made by the repair backfill carry 'minor' because the column was required then.",
     },
   },
-  MaintenanceBudgets: { purpose: "Maintenance budget per year and currency." },
+  MaintenanceBudgets: {
+    purpose: "Maintenance budget per year and currency.",
+    columns: {
+      currency:
+        "USD or CAD, at most one budget per year and currency. Dashboard & Analytics joins a year's two budgets at 1 USD = 1.37 CAD (see Repair spend).",
+      amount_cents: "The yearly budget in cents of its own currency. 0 counts as not set.",
+    },
+  },
   MaintenancePhotos: { purpose: "Photos of a repair (files, not data)." },
   Vendors: {
     purpose:

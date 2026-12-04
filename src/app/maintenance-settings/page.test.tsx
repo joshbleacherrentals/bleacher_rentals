@@ -6,6 +6,10 @@ vi.mock("@/features/maintenanceSettings/components/DamageCategoriesTab", () => (
   DamageCategoriesTab: () => <div data-testid="damage-categories-tab">damage categories</div>,
 }));
 
+vi.mock("@/features/maintenanceSettings/components/BudgetsTab", () => ({
+  BudgetsTab: () => <div data-testid="budgets-tab">budgets</div>,
+}));
+
 import MaintenanceSettingsPage from "./page";
 import MaintenanceSettingsLayout from "./layout";
 
@@ -24,9 +28,13 @@ describe("the Maintenance Settings page", () => {
     expect(html).toContain("damage categories</div>");
   });
 
-  it("has no other tab yet", () => {
+  it("has Budget as its second tab, closed", () => {
     const html = renderToStaticMarkup(<MaintenanceSettingsPage />);
-    expect(html.match(/role="tab"/g)).toHaveLength(1);
+    expect(html.match(/role="tab"/g)).toHaveLength(2);
+    expect(html.indexOf("Damage Categories")).toBeLessThan(html.indexOf(">Budget<"));
+    expect(html.match(/aria-selected="true"/g)).toHaveLength(1);
+    // Only the open tab draws its content.
+    expect(html).not.toContain("budgets</div>");
   });
 
   it("is wrapped in the same padded layout as the other Configuration pages", () => {
