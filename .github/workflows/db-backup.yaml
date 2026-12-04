@@ -90,7 +90,9 @@ jobs:
           supabase db query --linked -o json \
             "select format('select cron.schedule(%L, %L, %L);', jobname, schedule, command) as stmt
              from cron.job order by jobname" \
-            | jq -r '.rows[].stmt' > dump/cron_jobs.sql
+            | jq -r '(if type == "array" then . else .rows end)[].stmt' > dump/cron_jobs.sql
+          # --linked returns a bare array, --local wraps it in {rows}; the jq above takes both.
+          test -s dump/cron_jobs.sql
 
           # A dump that "worked" but is empty is worse than a failed run: fail loudly instead.
           grep -q 'CREATE TABLE IF NOT EXISTS "public"."Events"' dump/schema.sql
