@@ -2,7 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AnalyticsPageContent } from "./AnalyticsPageContent";
 import { repair } from "../utils/analyticsFixture";
-import { fleetBleachers, fleetInputs } from "../utils/analyticsPageFixture";
+import {
+  fleetBleachers,
+  fleetInputs,
+  fleetInputsWithCostBlock,
+} from "../utils/analyticsPageFixture";
 import { budget } from "../utils/analyticsFixture";
 import type { AnalyticsInputs, Period } from "../utils/analyticsTypes";
 
@@ -565,10 +569,110 @@ describe("the vendor table (D23)", () => {
   });
 });
 
+describe("the completed repairs cost block (spec 08, D49 to D55)", () => {
+  const RATE_READY: Rates = { status: "ready", rateFor: () => 0.7 };
+  const COST_COLUMNS = ["Labor", "Parts", "Tax", "Freight"];
+
+  it("is the last block of the page, after the vendors (D52)", () => {
+    const markup = render();
+    const at = (id: string) => markup.indexOf(`data-testid="${id}"`);
+    expect(at("completed-costs-block")).toBeGreaterThan(at("vendors-block"));
+    const after = markup.slice(at("completed-costs-block") + 1);
+    expect(after.match(/data-testid="[a-z-]+-block"/)).toBeNull();
+  });
+
+  it("has the name, the grey line and the four column headers (D49, D51)", () => {
+    const costs = block(render(), "completed-costs-block");
+    const content = text(costs);
+    expect(content).toContain("Completed Repairs Cost Breakdown");
+    expect(content).toContain("Line items of completed repairs");
+    expect(rowsOf(costs)[0]).toEqual(COST_COLUMNS);
+    expect(costs.match(/role="columnheader"/g)).toHaveLength(4);
+  });
+
+  it("is a table named after what it holds", () => {
+    expect(block(render(), "completed-costs-block")).toContain(
+      'aria-label="Labor, parts, tax and freight of completed repairs"',
+    );
+  });
+
+  it("shows one row of four amounts, with cents, and no total row (D51, D53)", () => {
+    // 2026 of the base fleet: only r3 is completed (labor 120000, parts 10000). The open repair r1
+    // has tax 5000 and freight 2500, and they are not counted.
+    const rows = rowsOf(block(render(), "completed-costs-block"));
+    expect(rows).toEqual([COST_COLUMNS, ["$1,200.00", "$100.00", "$0.00", "$0.00"]]);
+  });
+
+  it("adds a USD and a CAD completed repair, the CAD one converted whole (D37)", () => {
+    const markup = render({ inputs: fleetInputsWithCostBlock(), rates: RATE_READY });
+    expect(rowsOf(block(markup, "completed-costs-block"))[1]).toEqual([
+      "$1,610.07",
+      "$185.18",
+      "$25.58",
+      "$15.65",
+    ]);
+  });
+
+  it("follows the period: another year, and All time adds every year (D50)", () => {
+    const inputs = fleetInputsWithCostBlock();
+    const rowOfPeriod = (choice: Period) =>
+      rowsOf(block(render({ inputs, rates: RATE_READY, choice }), "completed-costs-block"))[1];
+    expect(rowOfPeriod(YEAR_2026)).toEqual(["$1,610.07", "$185.18", "$25.58", "$15.65"]);
+    expect(rowOfPeriod(YEAR_2025)).toEqual(["$400.00", "$0.00", "$0.00", "$0.00"]);
+    expect(rowOfPeriod(ALL)).toEqual(["$2,010.07", "$285.18", "$25.58", "$15.65"]);
+  });
+
+  it("leaves a completed CAD repair out while no rate is known", () => {
+    const markup = render({ inputs: fleetInputsWithCostBlock(), rates: NO_RATE });
+    expect(rowsOf(block(markup, "completed-costs-block"))[1]).toEqual([
+      "$1,400.00",
+      "$150.00",
+      "$18.00",
+      "$7.00",
+    ]);
+  });
+
+  it("draws the row of four $0.00, and no message, when the year has no completed repair (D55)", () => {
+    const inputs = fleetInputs({ repairs: [], services: [], repairBleachers: [] });
+    const costs = block(render({ inputs }), "completed-costs-block");
+    expect(rowsOf(costs)).toEqual([COST_COLUMNS, ["$0.00", "$0.00", "$0.00", "$0.00"]]);
+    expect(costs).toContain('role="table"');
+    expect(text(costs)).not.toContain("No completed repairs");
+    expect(costs).not.toContain("completed-costs-empty");
+  });
+
+  it("says no count of repairs or line items (D54)", () => {
+    const content = text(
+      block(render({ inputs: fleetInputsWithCostBlock() }), "completed-costs-block"),
+    );
+    expect(content).not.toMatch(/line items\s*[·:]/i);
+    expect(content).not.toMatch(/\d+ repairs?\b/i);
+  });
+});
+
 describe("the tables cannot be sorted (D41)", () => {
+  it("still draws the total row of the four older tables", () => {
+    const markup = render();
+    // The models table has an empty Rank cell in its total row, so the label is the first filled cell.
+    const lastRow = (id: string) =>
+      rowsOf(block(markup, id))
+        .at(-1)
+        ?.find((cell) => cell !== "");
+    expect(lastRow("zones-block")).toBe("Total / Fleet Summary");
+    expect(lastRow("models-block")).toBe("Top 5 Models Total");
+    expect(lastRow("categories-block")).toBe("Total Category Spend");
+    expect(lastRow("vendors-block")).toBe("Total Labor & Parts Spend, all 2 vendors");
+  });
+
   it("has no button and no aria-sort in any table block", () => {
     const markup = render();
-    for (const id of ["zones-block", "models-block", "categories-block", "vendors-block"]) {
+    for (const id of [
+      "zones-block",
+      "models-block",
+      "categories-block",
+      "vendors-block",
+      "completed-costs-block",
+    ]) {
       const part = block(markup, id);
       expect(part, id).not.toContain("<button");
       expect(part, id).not.toContain("aria-sort");

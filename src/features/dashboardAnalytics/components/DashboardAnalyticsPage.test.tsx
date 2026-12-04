@@ -155,6 +155,7 @@ describe("DashboardAnalyticsPage", () => {
       "categories-block",
       "chart-block",
       "vendors-block",
+      "completed-costs-block",
     ]) {
       expect(markup, id).toContain(`data-testid="${id}"`);
     }

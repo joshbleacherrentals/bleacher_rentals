@@ -1600,7 +1600,7 @@ describe("the Dashboard & Analytics row (dashboard-analytics specs 02 and 05)", 
 
   it("describes the page, in US dollars, as read-only", () => {
     expect(row?.description).toBe(
-      "The Dashboard & Analytics page, in the Quality Assurance menu. It adds up what the fleet's repairs cost, in US dollars (a repair paid in Canadian dollars is converted at the exchange rate of the day it starts), for a year or for all time: the total spend, the share of bleachers with no open major damage report, the average spend per bleacher, the bleachers that have an open damage report and how much of the yearly budget is used; the cost by operating zone, by bleacher model and by damage category, with a chart; and the six vendors with the most labor and parts spend. Everything on the page is read only.",
+      "The Dashboard & Analytics page, in the Quality Assurance menu. It adds up what the fleet's repairs cost, in US dollars (a repair paid in Canadian dollars is converted at the exchange rate of the day it starts), for a year or for all time: the total spend, the share of bleachers with no open major damage report, the average spend per bleacher, the bleachers that have an open damage report and how much of the yearly budget is used; the cost by operating zone, by bleacher model and by damage category, with a chart; the six vendors with the most labor and parts spend; and the labor, parts, tax and freight of the completed repairs. Everything on the page is read only.",
     );
   });
 
@@ -1620,6 +1620,7 @@ describe("the Dashboard & Analytics row (dashboard-analytics specs 02 and 05)", 
       "with a chart",
       "six vendors",
       "labor and parts",
+      "labor, parts, tax and freight of the completed repairs",
       "read only",
     ]) {
       expect(description, part).toContain(part);

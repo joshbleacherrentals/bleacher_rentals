@@ -11,7 +11,8 @@ import { convertCents } from "../../utils/exchangeRates";
  * holds repairs and other specs seed theirs at the same time, so a spec cannot assume a total. A
  * spec waits until the card equals the oracle, and checks its own seeds against the oracle.
  * docs/specs/dashboard-analytics-05-page.md §6 (S6 to S13) and
- * docs/specs/dashboard-analytics-06-open-damage-reports-card.md §7 (S14 to S16).
+ * docs/specs/dashboard-analytics-06-open-damage-reports-card.md §7 (S14 to S16) and
+ * docs/specs/dashboard-analytics-08-completed-repairs-cost-breakdown.md §7 (S17).
  *
  * It writes `MaintenanceEvents`, `MaintenanceLineItems`, `BleacherMaintEvents`, `Bleachers`,
  * `MaintenanceBudgets`, `DamageReports` and `DamageReportPhotos`, which reach a user's device only
@@ -32,7 +33,7 @@ export const SERVICE_USD_2: ServiceAmounts = { labor: 41500, parts: 0, tax: 0, f
 export const SERVICE_CAD: ServiceAmounts = { labor: 0, parts: 25000, tax: 3250, freight: 0 };
 
 /** Years no real repair is in, one for each scenario that must read an exact total. */
-export const YEARS = { list: 2001, converted: 2002, noRate: 2003 };
+export const YEARS = { list: 2001, converted: 2002, noRate: 2003, costs: 2004 };
 
 export type RepairStatus =
   | "inbound"
@@ -129,6 +130,80 @@ export async function expectedSpendCents(
     } else {
       total += cents;
     }
+  }
+  return total;
+}
+
+/**
+ * The block Completed Repairs Cost Breakdown from the database (spec 08): the four amounts of the
+ * live line items of the live repairs whose status is completed, in the period (the year of
+ * `event_start`, or every year). A repair with no line item adds nothing. A CAD repair is converted
+ * whole, each of its four sums once, at `cadRate`, or left out when `cadRate` is null. Written out
+ * on purpose, and not sharing the code under test.
+ */
+export async function expectedCompletedCostCents(
+  supabase: SupabaseClient,
+  period: { year: number } | "all",
+  cadRate: number | null,
+): Promise<{ labor: number; parts: number; tax: number; freight: number }> {
+  const repairs = await fetchAll<{
+    id: string;
+    event_start: string | null;
+    currency: string | null;
+  }>(
+    (from, to) =>
+      supabase
+        .from("MaintenanceEvents")
+        .select("id, event_start, currency")
+        .eq("deleted", false)
+        .eq("status", "completed")
+        .order("id")
+        .range(from, to),
+    "oracle completed repairs",
+  );
+  const services = await fetchAll<{
+    maintenance_event_uuid: string | null;
+    labor_cents: number | null;
+    parts_cents: number | null;
+    tax_cents: number | null;
+    freight_cents: number | null;
+  }>(
+    (from, to) =>
+      supabase
+        .from("MaintenanceLineItems")
+        .select("maintenance_event_uuid, labor_cents, parts_cents, tax_cents, freight_cents")
+        .eq("deleted", false)
+        .order("id")
+        .range(from, to),
+    "oracle completed services",
+  );
+
+  const sums = new Map<string, { labor: number; parts: number; tax: number; freight: number }>();
+  for (const s of services) {
+    if (s.maintenance_event_uuid === null) continue;
+    const sum = sums.get(s.maintenance_event_uuid) ?? { labor: 0, parts: 0, tax: 0, freight: 0 };
+    sum.labor += s.labor_cents ?? 0;
+    sum.parts += s.parts_cents ?? 0;
+    sum.tax += s.tax_cents ?? 0;
+    sum.freight += s.freight_cents ?? 0;
+    sums.set(s.maintenance_event_uuid, sum);
+  }
+
+  const total = { labor: 0, parts: 0, tax: 0, freight: 0 };
+  for (const repair of repairs) {
+    const day = repair.event_start ?? "";
+    if (period !== "all" && Number(day.slice(0, 4)) !== period.year) continue;
+    const sum = sums.get(repair.id);
+    if (!sum) continue;
+    let rate = 1;
+    if (repair.currency === "CAD") {
+      if (cadRate === null) continue;
+      rate = cadRate;
+    }
+    total.labor += convertCents(sum.labor, rate);
+    total.parts += convertCents(sum.parts, rate);
+    total.tax += convertCents(sum.tax, rate);
+    total.freight += convertCents(sum.freight, rate);
   }
   return total;
 }

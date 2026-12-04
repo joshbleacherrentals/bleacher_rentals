@@ -306,6 +306,9 @@ plain text in capitals (D41). Numbers are right-aligned with tabular digits. The
   `vendors.rows`; last row "Total Labor & Parts Spend, all {vendorsWithSpend} vendors". With no
   vendor spend the block says "No vendor spend in {year}." (All time: "No vendor spend yet.", not
   drawn).
+- **Completed Repairs Cost Breakdown (added 2026-12-04 by spec 08).** The last block, after the
+  vendors. Grey line "Line items of completed repairs". Columns Labor, Parts, Tax, Freight, one
+  row of four amounts, no total row, no counts; with nothing to count the row is four $0.00.
 
 ### 2.6 The chart (D22, D42)
 

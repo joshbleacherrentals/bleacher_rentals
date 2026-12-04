@@ -175,6 +175,10 @@ USD at the rate of its Repair from day. **Bleachers:** D13.
   that category; a dash when none).
 - **Service Vendor Repair & Parts Cost Breakdown:** D23. Columns: Work Orders (the repairs of the
   vendor), Labor Cost, Parts Cost, Total Labor & Parts Spend, % Labor & Parts.
+- **Completed Repairs Cost Breakdown:** added 2026-12-04 by spec 08
+  (`dashboard-analytics-08-completed-repairs-cost-breakdown.md`, D49 to D55): the last block, one
+  row with the Labor, Parts, Tax and Freight of the line items of the Completed repairs of the
+  period.
 - **Notes and warnings:** the CAD note (D10) and the no-rate line (D9). The year selector (D11)
   sits in the page header.
 - **Words and layout.** The labels follow the sheet; the arrangement, the texts, the colours and

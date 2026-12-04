@@ -17,12 +17,14 @@ import {
   periodButton,
   periodOption,
   readyOf,
+  TABLE_NAMES,
 } from "./helpers/analyticsPage";
 import {
   SERVICE_CAD,
   SERVICE_USD,
   SERVICE_USD_2,
   YEARS,
+  expectedCompletedCostCents,
   expectedOpenReports,
   expectedReady,
   expectedSpendCents,
@@ -38,7 +40,8 @@ import {
  * are answered by `page.route`; no spec reaches the real API. Written, not run (project rule).
  * Spec: docs/specs/dashboard-analytics-05-page.md §6 (S6 to S10, S12) and
  * docs/specs/dashboard-analytics-06-open-damage-reports-card.md §7 (S14 to S16) and
- * docs/specs/dashboard-analytics-07-bleachers-ready-major-reports.md §7 (S8 rewritten).
+ * docs/specs/dashboard-analytics-07-bleachers-ready-major-reports.md §7 (S8 rewritten) and
+ * docs/specs/dashboard-analytics-08-completed-repairs-cost-breakdown.md §7 (S17).
  */
 
 const POLL = { timeout: 60_000 };
@@ -376,6 +379,77 @@ test.describe("Dashboard & Analytics (administrator)", () => {
       const seen = await settleOpenCard(page, fx.supabase);
       // The database holds three reports of this bleacher and none of them is open for the page.
       expect(seen.perBleacher.has(bleacher.uuid)).toBe(false);
+    });
+  });
+
+  test("S17: the cost block adds the line items of the completed repairs only, a CAD repair converted whole, and follows the period", async ({
+    page,
+  }) => {
+    await withFixtures(async (fx) => {
+      const year = YEARS.costs;
+      const bleacher = await fx.addBleacher();
+      await fx.addRepair({
+        day: `${year}-03-10`,
+        bleacher,
+        status: "completed",
+        services: [SERVICE_USD, SERVICE_USD_2],
+      });
+      await fx.addRepair({
+        day: `${year}-04-11`,
+        bleacher,
+        status: "completed",
+        currency: "CAD",
+        services: [SERVICE_CAD],
+      });
+      // An open repair with line items: it moves the card Total Fleet Maintenance Spend, not the block.
+      await fx.addRepair({
+        day: `${year}-05-12`,
+        bleacher,
+        status: "in_repair",
+        services: [SERVICE_USD],
+      });
+
+      // The year holds only our repairs: the two completed ones, the CAD one converted whole.
+      const expected = {
+        labor: SERVICE_USD.labor + SERVICE_USD_2.labor + convertCents(SERVICE_CAD.labor, CAD_RATE),
+        parts: SERVICE_USD.parts + SERVICE_USD_2.parts + convertCents(SERVICE_CAD.parts, CAD_RATE),
+        tax: SERVICE_USD.tax + SERVICE_USD_2.tax + convertCents(SERVICE_CAD.tax, CAD_RATE),
+        freight:
+          SERVICE_USD.freight + SERVICE_USD_2.freight + convertCents(SERVICE_CAD.freight, CAD_RATE),
+      };
+      // The oracle reads the same seeds, by its own query.
+      expect(await expectedCompletedCostCents(fx.supabase, { year }, CAD_RATE)).toEqual(expected);
+
+      await openAnalytics(page);
+      await periodButton(page).click();
+      await expect(periodOption(page, String(year))).toBeVisible(POLL);
+      await periodOption(page, String(year)).click();
+
+      const cells = page.getByRole("table", { name: TABLE_NAMES[4] }).getByRole("cell");
+      await expect(cells).toHaveText(
+        [expected.labor, expected.parts, expected.tax, expected.freight].map(formatUsd),
+        POLL,
+      );
+      // The open repair is in the card but not in the block.
+      const everything =
+        serviceTotal(SERVICE_USD) +
+        serviceTotal(SERVICE_USD_2) +
+        convertCents(serviceTotal(SERVICE_CAD), CAD_RATE) +
+        serviceTotal(SERVICE_USD);
+      await expect(cardValue(page, "total")).toHaveText(formatUsd(everything), POLL);
+
+      // All time adds every year; the shared database holds other repairs, so it waits for the oracle.
+      await choosePeriod(page, "All time");
+      await expect
+        .poll(async () => {
+          const all = await expectedCompletedCostCents(fx.supabase, "all", CAD_RATE);
+          const shown = await cells.allTextContents();
+          return (
+            JSON.stringify(shown) ===
+            JSON.stringify([all.labor, all.parts, all.tax, all.freight].map(formatUsd))
+          );
+        }, POLL)
+        .toBe(true);
     });
   });
 

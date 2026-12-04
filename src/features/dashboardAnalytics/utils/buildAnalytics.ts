@@ -48,6 +48,8 @@ type CountedRepair = {
   totalUsd: number;
   laborUsd: number;
   partsUsd: number;
+  taxUsd: number;
+  freightUsd: number;
 };
 
 const serviceCents = (s: AnalyticsService) =>
@@ -69,6 +71,8 @@ function countRepair(
     totalUsd: convertCents(total, rate),
     laborUsd: convertCents(sum(services.map((s) => s.laborCents)), rate),
     partsUsd: convertCents(sum(services.map((s) => s.partsCents)), rate),
+    taxUsd: convertCents(sum(services.map((s) => s.taxCents)), rate),
+    freightUsd: convertCents(sum(services.map((s) => s.freightCents)), rate),
   };
 }
 
@@ -198,6 +202,7 @@ export function buildAnalytics(params: {
     models: buildModels({ bleachers, repairBleachers, counted }),
     categories: buildCategories({ categories, vendors, counted }),
     vendors: buildVendors({ vendors, counted }),
+    completedRepairCosts: buildCompletedRepairCosts(counted),
   };
 }
 
@@ -475,5 +480,24 @@ function buildVendors(params: {
       totalCents: allTotal,
       share: allTotal > 0 ? 1 : 0,
     },
+  };
+}
+
+// ---- The block Completed Repairs Cost Breakdown (spec 08, D49 to D55) ---------------------------
+
+/**
+ * The four amounts of the live line items of the Completed repairs of the period, in USD. A repair
+ * is converted whole, each of its four sums once (D37). A completed repair with no service adds 0:
+ * its stored total has no split into Labor, Parts, Tax and Freight. Any other status is not counted.
+ */
+function buildCompletedRepairCosts(
+  counted: CountedRepair[],
+): AnalyticsFigures["completedRepairCosts"] {
+  const completed = counted.filter((c) => c.repair.status === "completed");
+  return {
+    laborCents: sum(completed.map((c) => c.laborUsd)),
+    partsCents: sum(completed.map((c) => c.partsUsd)),
+    taxCents: sum(completed.map((c) => c.taxUsd)),
+    freightCents: sum(completed.map((c) => c.freightUsd)),
   };
 }

@@ -540,6 +540,14 @@ export type AnalyticsFigures = {
   models: { hasModelNumbers: boolean; rows: ModelRow[]; total: ModelTotal | null };
   categories: { rows: CategoryRow[]; total: CategoryTotal };
   vendors: { rows: VendorRow[]; total: VendorTotal };
+  // Added 2026-12-04 by spec 08 (D49 to D55): the four amounts of the line items of the
+  // Completed repairs of the period, in USD.
+  completedRepairCosts: {
+    laborCents: number;
+    partsCents: number;
+    taxCents: number;
+    freightCents: number;
+  };
 };
 
 // src/features/dashboardAnalytics/utils/buildAnalytics.ts

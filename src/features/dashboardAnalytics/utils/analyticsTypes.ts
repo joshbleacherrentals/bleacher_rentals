@@ -136,4 +136,13 @@ export type AnalyticsFigures = {
   models: { hasModelNumbers: boolean; rows: ModelRow[]; total: ModelTotal | null };
   categories: { rows: CategoryRow[]; total: CategoryTotal };
   vendors: { rows: VendorRow[]; total: VendorTotal };
+  // The four amounts of the live line items of the Completed repairs of the period, in USD (spec 08,
+  // D49 to D55). A completed repair with no line item adds nothing; a repair in any other status is
+  // not counted.
+  completedRepairCosts: {
+    laborCents: number;
+    partsCents: number;
+    taxCents: number;
+    freightCents: number;
+  };
 };
