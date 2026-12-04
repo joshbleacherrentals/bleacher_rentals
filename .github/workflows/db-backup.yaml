@@ -7,8 +7,8 @@ name: Nightly Backup
 #
 #   every night  <stamp>_database.tar.gz               roles, schema and data of production
 #                <stamp>_signed_events                 Google Sheet: one row per signed event
-#   Sundays      <stamp>_storage.tar.gz                every file in Supabase Storage
 #                <stamp>_bleacher_rentals_code.bundle  the whole git repository, all branches
+#   Sundays      <stamp>_storage.tar.gz                every file in Supabase Storage
 #
 # Security:
 #   * No `npm ci`: the scripts use Node built-ins only, so no third-party package ever runs while
@@ -21,7 +21,9 @@ name: Nightly Backup
 #     Drive for 30 days, so that is recoverable for a month.
 #
 # Scheduled runs only happen from the default branch (main). GitHub emails a failed scheduled run
-# to whoever last changed the cron line below.
+# to whoever last changed the cron line below. This repo is public, and GitHub turns off the
+# schedule of a public repo after 60 days without commits: the last step re-enables this workflow
+# every night, which resets that timer (no empty commits: a commit on main would deploy).
 
 on:
   schedule:
@@ -29,12 +31,13 @@ on:
   workflow_dispatch:
     inputs:
       weekly:
-        description: "Also back up Storage files and the code"
+        description: "Also back up Storage files"
         type: boolean
         default: true
 
 permissions:
   contents: read
+  actions: write # only for the keep-alive step at the end
 
 concurrency:
   group: nightly-backup
@@ -126,13 +129,14 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PROD_SERVICE_ROLE_KEY }}
         run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/dbBackup/downloadStorage.cli.ts storage
 
-      - name: Pack Storage files and code
+      - name: Pack Storage files
         if: env.WEEKLY == 'true'
         run: |
-          set -euo pipefail
           tar -czf "out/${STAMP}_storage.tar.gz" -C storage .
           rm -rf storage
-          git bundle create "out/${STAMP}_bleacher_rentals_code.bundle" --all
+
+      - name: Bundle the code
+        run: git bundle create "out/${STAMP}_bleacher_rentals_code.bundle" --all
 
       - name: Upload to Google Drive
         env:
@@ -146,6 +150,13 @@ jobs:
           GOOGLE_BACKUP_SA_KEY: ${{ secrets.GOOGLE_BACKUP_SA_KEY }}
           BACKUP_TODAY: ${{ env.BACKUP_FOLDER }}
         run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/dbBackup/pruneOldBackups.cli.ts
+
+      # Re-enabling the workflow resets GitHub's 60-day inactivity timer for this public repo, so
+      # the nightly schedule never gets turned off. See the note at the top.
+      - name: Keep the nightly schedule alive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/db-backup.yaml/enable"
 
       - name: Summary
         if: always()

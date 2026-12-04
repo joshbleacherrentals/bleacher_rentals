@@ -8,7 +8,9 @@ GitHub is not.
 
 Each day's files are in a folder named after the day, `YYYY-MM-DD` (Toronto time). The
 `br_driver` and `br_powersync` repos put their code backups (`<date>_br_driver_code.bundle`,
-`<date>_br_powersync_code.bundle`) in the same day folders, on every push to their `main`.
+`<date>_br_powersync_code.bundle`) in the same day folders, every night and on every push to
+their `main`. All three workflows re-enable themselves each night, because GitHub turns off the
+schedule of a public repo after 60 days without commits.
 
 Folders older than **30 days** are moved to the drive's trash by the nightly run, after that
 night's upload has worked. Drive keeps trash for 30 more days: to undo, open the Shared Drive's
@@ -19,7 +21,7 @@ night's upload has worked. Drive keeps trash for 30 more days: to undo, open the
 | `<date>_database.tar.gz`              | every night | `roles.sql`, `schema.sql`, `data.sql`, `cron_jobs.sql`, `migrations/`, this guide     |
 | `<date>_signed_events`                | every night | a Google Sheet, one row per signed event (query: `scripts/dbBackup/signedEvents.sql`) |
 | `<date>_storage.tar.gz`               | Sundays     | every file in Supabase Storage, as `<bucket>/<path>`                                  |
-| `<date>_bleacher_rentals_code.bundle` | Sundays     | the whole git repository, every branch and commit                                     |
+| `<date>_bleacher_rentals_code.bundle` | every night | the whole git repository, every branch and commit                                     |
 
 `data.sql` holds the `public`, `auth` and `storage` schemas (storage = the file list, not the
 files). Logins live in Clerk, not here: `Users.clerk_user_id` links each row back to its Clerk user.
