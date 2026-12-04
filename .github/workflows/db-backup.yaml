@@ -19,6 +19,9 @@ name: Nightly Backup
 # to whoever last changed the cron line below.
 
 on:
+  # TEMPORARY: test run from the branch before release. Remove before merging.
+  push:
+    branches: [nightly-backup]
   schedule:
     - cron: "17 7 * * *" # 07:17 UTC = 2:17 am Toronto (3:17 am in summer)
   workflow_dispatch:
@@ -59,7 +62,7 @@ jobs:
 
       - name: Decide what runs today
         env:
-          MANUAL_WEEKLY: ${{ github.event_name == 'workflow_dispatch' && inputs.weekly }}
+          MANUAL_WEEKLY: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.weekly) }}
         run: |
           echo "STAMP=$(date -u +%Y-%m-%d_%H%M)" >> "$GITHUB_ENV"
           if [ "$MANUAL_WEEKLY" = "true" ] || [ "$(date -u +%u)" = "7" ]; then
