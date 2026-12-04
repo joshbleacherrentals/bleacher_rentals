@@ -1,0 +1,134 @@
+name: Nightly Backup
+
+# Backups into the "DB Backups" Google Shared Drive. How to restore: docs/DB_BACKUP.md.
+#
+#   every night  <stamp>_database.tar.gz  roles, schema and data of production
+#   Sundays      <stamp>_storage.tar.gz   every file in Supabase Storage (contracts, photos…)
+#                <stamp>_code.bundle      the whole git repository, all branches
+#
+# Security:
+#   * No `npm ci`: the scripts use Node built-ins only, so no third-party package ever runs while
+#     the production DB password is loaded.
+#   * Each secret is given only to the step that uses it.
+#   * Not encrypted, by decision (Dec 2026): a forgotten key would make every backup unreadable.
+#     The files rely on who can open the Shared Drive, so keep its members to the owners.
+#   * The service account is a Contributor on the Shared Drive: it can add backups, not delete
+#     them. Old backups are removed by hand.
+#
+# Scheduled runs only happen from the default branch (main). GitHub emails a failed scheduled run
+# to whoever last changed the cron line below.
+
+on:
+  schedule:
+    - cron: "17 7 * * *" # 07:17 UTC = 2:17 am Toronto (3:17 am in summer)
+  workflow_dispatch:
+    inputs:
+      weekly:
+        description: "Also back up Storage files and the code"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-backup
+  cancel-in-progress: false
+
+env:
+  BACKUP_DRIVE_ID: 0AEKVo9106Ae4Uk9PVA
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # every commit, for the code bundle
+          persist-credentials: false
+
+      - uses: supabase/setup-cli@v2
+        with:
+          version: 2.120.0 # pinned like production.yaml
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22 # runs the .ts scripts directly (type stripping)
+
+      - name: Decide what runs today
+        env:
+          MANUAL_WEEKLY: ${{ github.event_name == 'workflow_dispatch' && inputs.weekly }}
+        run: |
+          echo "STAMP=$(date -u +%Y-%m-%d_%H%M)" >> "$GITHUB_ENV"
+          if [ "$MANUAL_WEEKLY" = "true" ] || [ "$(date -u +%u)" = "7" ]; then
+            echo "WEEKLY=true" >> "$GITHUB_ENV"
+          else
+            echo "WEEKLY=false" >> "$GITHUB_ENV"
+          fi
+          mkdir -p out
+
+      - name: Dump database (roles, schema, data)
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+          PROJECT_ID: ${{ secrets.PROD_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          supabase link --project-ref "$PROJECT_ID"
+          mkdir -p dump
+          supabase db dump --linked --role-only -f dump/roles.sql
+          supabase db dump --linked -f dump/schema.sql
+          supabase db dump --linked --data-only --use-copy -f dump/data.sql
+
+          # pg_cron jobs are not in any dump (cron.job is an extension table), so save them as
+          # statements that recreate them.
+          supabase db query --linked -o json \
+            "select format('select cron.schedule(%L, %L, %L);', jobname, schedule, command) as stmt
+             from cron.job order by jobname" \
+            | jq -r '.rows[].stmt' > dump/cron_jobs.sql
+
+          # A dump that "worked" but is empty is worse than a failed run: fail loudly instead.
+          grep -q 'CREATE TABLE IF NOT EXISTS "public"."Events"' dump/schema.sql
+          grep -q 'COPY "public"."Events"' dump/data.sql
+
+          # The restore guide and migrations travel with the dump, in case GitHub is gone too.
+          cp docs/DB_BACKUP.md dump/RESTORE.md
+          cp -r supabase/migrations dump/migrations
+          ls -lh dump
+
+      - name: Pack database dump
+        run: |
+          tar -czf "out/${STAMP}_database.tar.gz" -C dump .
+          rm -rf dump
+
+      - name: Copy Storage files
+        if: env.WEEKLY == 'true'
+        env:
+          SUPABASE_URL: https://${{ secrets.PROD_PROJECT_ID }}.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PROD_SERVICE_ROLE_KEY }}
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/dbBackup/downloadStorage.cli.ts storage
+
+      - name: Pack Storage files and code
+        if: env.WEEKLY == 'true'
+        run: |
+          set -euo pipefail
+          tar -czf "out/${STAMP}_storage.tar.gz" -C storage .
+          rm -rf storage
+          git bundle create "out/${STAMP}_code.bundle" --all
+
+      - name: Upload to Google Drive
+        env:
+          GOOGLE_BACKUP_SA_KEY: ${{ secrets.GOOGLE_BACKUP_SA_KEY }}
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/dbBackup/uploadToDrive.cli.ts out/*
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Backup ${STAMP:-}"
+            echo '```'
+            ls -lh out 2>/dev/null || echo "no files"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
