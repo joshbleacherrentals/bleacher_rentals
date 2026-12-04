@@ -33,9 +33,9 @@ describe("DamageCategoriesTab", () => {
   it("draws a table with Name and Status columns and one row per category, in the order given", () => {
     mockHook.mockReturnValue({
       categories: [
-        { id: "1", name: "Jacks", is_active: 1 },
-        { id: "2", name: "Tires", is_active: 1 },
-        { id: "3", name: "Wiring", is_active: 0 },
+        { id: "1", name: "Jacks", is_active: 1, is_used: 0 },
+        { id: "2", name: "Tires", is_active: 1, is_used: 0 },
+        { id: "3", name: "Wiring", is_active: 0, is_used: 0 },
       ],
       isLoading: false,
     });
@@ -49,8 +49,8 @@ describe("DamageCategoriesTab", () => {
   it("marks each category Active or Inactive, with the inactive one kept in the list", () => {
     mockHook.mockReturnValue({
       categories: [
-        { id: "1", name: "Tires", is_active: 1 },
-        { id: "2", name: "Wiring", is_active: 0 },
+        { id: "1", name: "Tires", is_active: 1, is_used: 0 },
+        { id: "2", name: "Wiring", is_active: 0, is_used: 0 },
       ],
       isLoading: false,
     });
@@ -62,8 +62,8 @@ describe("DamageCategoriesTab", () => {
   it("offers Deactivate on an active category and Reactivate on an inactive one — never Delete", () => {
     mockHook.mockReturnValue({
       categories: [
-        { id: "1", name: "Tires", is_active: 1 },
-        { id: "2", name: "Wiring", is_active: 0 },
+        { id: "1", name: "Tires", is_active: 1, is_used: 0 },
+        { id: "2", name: "Wiring", is_active: 0, is_used: 0 },
       ],
       isLoading: false,
     });
@@ -76,8 +76,8 @@ describe("DamageCategoriesTab", () => {
   it("gives every row an Edit button, the inactive ones included", () => {
     mockHook.mockReturnValue({
       categories: [
-        { id: "1", name: "Tires", is_active: 1 },
-        { id: "2", name: "Wiring", is_active: 0 },
+        { id: "1", name: "Tires", is_active: 1, is_used: 0 },
+        { id: "2", name: "Wiring", is_active: 0, is_used: 0 },
       ],
       isLoading: false,
     });
@@ -86,11 +86,50 @@ describe("DamageCategoriesTab", () => {
 
   it("treats an empty is_active flag as active", () => {
     mockHook.mockReturnValue({
-      categories: [{ id: "1", name: "Tires", is_active: null }],
+      categories: [{ id: "1", name: "Tires", is_active: null, is_used: 0 }],
       isLoading: false,
     });
     const html = render();
     expect(html).toContain(">Active<");
     expect(html).toContain(">Deactivate<");
+  });
+
+  describe("a category that damage reports or repairs refer to", () => {
+    const rows = [
+      { id: "1", name: "Jacks", is_active: 1, is_used: 1 },
+      { id: "2", name: "Tires", is_active: 1, is_used: 0 },
+      { id: "3", name: "Wiring", is_active: 0, is_used: 1 },
+    ];
+    const buttonOf = (html: string, name: string) => {
+      const match = html.match(new RegExp(`<button[^>]*aria-label="Edit ${name}"[^>]*>`));
+      expect(match, name).not.toBeNull();
+      return match![0];
+    };
+
+    it("has its Edit button disabled, with the reason as its tooltip", () => {
+      mockHook.mockReturnValue({ categories: rows, isLoading: false });
+      const html = render();
+      for (const name of ["Jacks", "Wiring"]) {
+        const button = buttonOf(html, name);
+        expect(button, name).toMatch(/ disabled=""/);
+        expect(button, name).toContain(
+          "Used by damage reports or repairs, so its name can&#x27;t be changed.",
+        );
+      }
+    });
+
+    it("leaves Edit enabled on a category nothing refers to", () => {
+      mockHook.mockReturnValue({ categories: rows, isLoading: false });
+      const button = buttonOf(render(), "Tires");
+      expect(button).not.toMatch(/ disabled=""/);
+      expect(button).toContain('title="Edit"');
+    });
+
+    it("still offers Deactivate and Reactivate on it: only the name is locked", () => {
+      mockHook.mockReturnValue({ categories: rows, isLoading: false });
+      const html = render();
+      expect(html.match(/>Deactivate</g)).toHaveLength(2);
+      expect(html.match(/>Reactivate</g)).toHaveLength(1);
+    });
   });
 });

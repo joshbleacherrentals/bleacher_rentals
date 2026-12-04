@@ -6,8 +6,42 @@ export type DamageCategoryRow = {
   is_active: number | null;
 };
 
+/**
+ * A row of the tab's list: the stored category and whether anything refers to it. `is_used` is 1 when
+ * at least one `DamageReportCategories.damage_category_uuid` or `MaintenanceLineItems.damage_category_uuid`
+ * equals the category's id, a deleted repair line included, and 0 otherwise.
+ */
+export type DamageCategoryListRow = {
+  id: string;
+  name: string | null;
+  is_active: number | null;
+  is_used: number;
+};
+
 export function isDamageCategoryActive(row: Pick<DamageCategoryRow, "is_active">): boolean {
   return row.is_active !== 0;
+}
+
+/** Whether a damage report or a repair line refers to the category. A missing value is not used. */
+export function isDamageCategoryInUse(row: { is_used?: number | null }): boolean {
+  return Boolean(row.is_used);
+}
+
+/**
+ * The name of a category that something refers to is locked, so the records that show it do not
+ * change under the people who wrote them. This is a rule of the page only: the database does not
+ * check it, so another client could still rename the row.
+ */
+export function canRenameDamageCategory(row: { is_used?: number | null }): boolean {
+  return !isDamageCategoryInUse(row);
+}
+
+export const RENAME_BLOCKED_HINT =
+  "Used by damage reports or repairs, so its name can't be changed. Deactivate it and add a new category instead.";
+
+export function renameBlockedMessage(name: string | null): string {
+  const subject = name?.trim() ? `"${name.trim()}"` : "This category";
+  return `${subject} is used by damage reports or repairs, so its name can't be changed. Deactivate it and add a new category instead.`;
 }
 
 function trimmedName(name: string | null): string {

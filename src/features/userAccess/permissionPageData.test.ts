@@ -1853,19 +1853,34 @@ describe("Damage Categories", () => {
     expect(labels.indexOf("Damage Categories")).toBe(labels.indexOf("Maintenance Settings") + 1);
   });
 
-  it("is full for an admin and a maintainer, and none for every other role", () => {
+  // The name of a category that a damage report or a repair line refers to is locked, so the two
+  // roles that manage categories are `custom`, not `full`.
+  it("is custom for an admin and a maintainer, and none for every other role", () => {
     const levels = Object.fromEntries(
       Object.entries(row?.roles ?? {}).map(([role, access]) => [role, access.level]),
     );
     expect(levels).toEqual({
-      admin: "full",
+      admin: "custom",
       account_manager: "none",
       accountant: "none",
       viewer: "none",
       developer: "none",
       driver: "none",
-      maintainer: "full",
+      maintainer: "custom",
     });
+  });
+
+  it("tells both roles that a name is locked once a damage report or a repair refers to it, and that only the page enforces it", () => {
+    for (const role of ["admin", "maintainer"] as const) {
+      const note = row?.roles[role].note ?? "";
+      expect(note, role).toMatch(/only while no damage report and no repair line refers to it/);
+      expect(note, role).toMatch(/its name is locked/);
+      expect(note, role).toMatch(/the database does not check it/);
+    }
+    expect(row?.description).toMatch(/name of a category that .* refers to cannot be changed/);
+    expect(ROLE_DESCRIPTIONS.maintainer).toMatch(
+      /a name is locked once a damage report or repair uses it/,
+    );
   });
 
   it("says a category is never deleted, only deactivated and reactivated", () => {

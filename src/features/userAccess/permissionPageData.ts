@@ -34,7 +34,7 @@ export const ROLE_DESCRIPTIONS: Record<WebRole, string> = {
   driver:
     "Access to the mobile driver app only. Cannot access the web dashboard at all, and has no permissions related to the web dashboard features.",
   maintainer:
-    "Looks after the condition of the fleet. Owns the Annual Inspections queue, and has full access to Damage Reports and Repairs. Can add and edit bleachers and the driver-app documents on the Assets page, and write notes in Dashboard cells, editing only the ones they wrote themselves. Can read the events and work trackers the Dashboard shows but cannot change them. Also has the Vendors page, where they add and edit vendors. Also has the Maintenance Settings page under Configuration, which they share with administrators: its Damage Categories tab, where they add, rename, deactivate and reactivate damage categories. Reads the Dashboard & Analytics page of maintenance figures. No quotes, payments, or team management.",
+    "Looks after the condition of the fleet. Owns the Annual Inspections queue, and has full access to Damage Reports and Repairs. Can add and edit bleachers and the driver-app documents on the Assets page, and write notes in Dashboard cells, editing only the ones they wrote themselves. Can read the events and work trackers the Dashboard shows but cannot change them. Also has the Vendors page, where they add and edit vendors. Also has the Maintenance Settings page under Configuration, which they share with administrators: its Damage Categories tab, where they add, rename, deactivate and reactivate damage categories (a name is locked once a damage report or repair uses it). Reads the Dashboard & Analytics page of maintenance figures. No quotes, payments, or team management.",
   accountant:
     "For the people who handle finances. Sees every week and every driver on the Work Trackers pages, with each work tracker open for reading only, marks a driver's week Ready for Payment, creates its QuickBooks bill, and records it as Paid or Unpaid. Also has the Accountant page, which lists what each booking still owes on its AR Deposits tab, and Quotes & Bookings, read-only: the list and any quote or booking, plus its Files. On a quote or booking they can change its status and the QuickBooks Invoice Flag, and they can record, edit and delete manual payments, change its payment schedule and the date of its first installment, and create or update a quote's QuickBooks invoice. Also has the internal chat: they join, read and post, but cannot add anyone to a chat or remove anyone from one. Also has Companies & Contacts, where they create, edit and delete companies, contacts and venues. Also has the Team page: they see every team member, edit a driver's payment info and vendor, and manage the vendor companies. Cannot create, edit, delete or release work trackers. Also has the Quote Types page under Configuration, where they choose the QuickBooks Product/Service of each quote type. Also has the Collections tab and the invoice page behind it, where they follow up overdue payments with tasks. Also has the Audit tab of the Accountant page, where they see each driver's totals for a date range and open a driver to read that driver's work trackers with their Paid or Not paid status. Also has the KPI tab of the Accountant page, where they see the average number of days it takes to collect a booking's Deposit and Final Payment for a date range. Also has the ROI tab of the Accountant page, where they see the revenue, costs, profit, ROI and margin of every bleacher for a date range. Also has the Vendors page, where they add, edit, delete and restore vendors. Everything else on the web dashboard is hidden from this role.",
 };
@@ -1171,11 +1171,11 @@ export const PERMISSIONS: PermissionEntry[] = [
   {
     label: "Damage Categories",
     description:
-      "The Damage Categories tab of the Maintenance Settings page: the list of categories that damage reports and repair lines are sorted into (Tires, Wiring, Jacks and so on), with each one's status. A category is added with a name that no other category has, whatever the case, and can be renamed. A category is never deleted: Deactivate switches it off, so it is no longer offered for new damage reports and repairs while the ones that already have it keep it, and Reactivate brings it back. This applies to the tab; the database refuses a write from any other role.",
+      "The Damage Categories tab of the Maintenance Settings page: the list of categories that damage reports and repair lines are sorted into (Tires, Wiring, Jacks and so on), with each one's status. A category is added with a name that no other category has, whatever the case, and can be renamed, but the name of a category that a damage report or a repair line refers to cannot be changed: its Edit button is disabled. That lock is a rule of the page; the database does not check it. A category is never deleted: Deactivate switches it off, so it is no longer offered for new damage reports and repairs while the ones that already have it keep it, and Reactivate brings it back, a used category included. This applies to the tab; the database refuses a write from any other role.",
     category: "Configuration",
     roles: {
-      admin: full(
-        "Adds a category, renames it, deactivates it and reactivates it, including a category that is already on damage reports and repairs.",
+      admin: custom(
+        "Adds a category, deactivates it and reactivates it, including one that is already on damage reports and repairs. Renames a category only while no damage report and no repair line refers to it; after that its name is locked and Edit is disabled. The lock is a rule of the page: the database does not check it.",
       ),
       account_manager: none(
         "The Maintenance Settings page is hidden from account managers. They still see the categories where they are used, on the Repairs page.",
@@ -1187,8 +1187,8 @@ export const PERMISSIONS: PermissionEntry[] = [
         "Viewers do not have access to the web configuration pages. They still see the categories where they are used, on the Repairs page.",
       ),
       driver: none("Drivers only have access to the Driver Mobile App."),
-      maintainer: full(
-        "Adds a category, renames it, deactivates it and reactivates it, the same as an administrator.",
+      maintainer: custom(
+        "Adds a category, deactivates it and reactivates it, the same as an administrator. Renames a category only while no damage report and no repair line refers to it; after that its name is locked and Edit is disabled. The lock is a rule of the page: the database does not check it.",
       ),
       accountant: none(
         "The Maintenance Settings page is hidden from accountants. Under Configuration they only have the Quote Types page.",

@@ -7,19 +7,25 @@ import { createSuccessToast } from "@/components/toasts/SuccessToast";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { setDamageCategoryActive } from "../db/damageCategoriesDb";
 import { useDamageCategories } from "../hooks/useDamageCategories";
-import { isDamageCategoryActive, type DamageCategoryRow } from "../utils/damageCategories";
+import {
+  canRenameDamageCategory,
+  isDamageCategoryActive,
+  RENAME_BLOCKED_HINT,
+  type DamageCategoryListRow,
+} from "../utils/damageCategories";
 import { DamageCategoryModal } from "./DamageCategoryModal";
 
 /**
  * The first tab of Maintenance Settings: the damage categories that damage reports and repair lines
  * are sorted into. An administrator and a maintainer add, rename, deactivate and reactivate them.
  * A category is never deleted: an inactive one is no longer offered for new reports and repairs,
- * and the ones that already have it keep it.
+ * and the ones that already have it keep it. The name of a category that a damage report or a
+ * repair line refers to cannot be changed (its Edit button is disabled); only the page enforces it.
  */
 export function DamageCategoriesTab() {
   const { categories, isLoading } = useDamageCategories();
   const [modalOpen, setModalOpen] = useState(false);
-  const [editing, setEditing] = useState<DamageCategoryRow | null>(null);
+  const [editing, setEditing] = useState<DamageCategoryListRow | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const openAdd = () => {
@@ -27,12 +33,12 @@ export function DamageCategoriesTab() {
     setModalOpen(true);
   };
 
-  const openEdit = (category: DamageCategoryRow) => {
+  const openEdit = (category: DamageCategoryListRow) => {
     setEditing(category);
     setModalOpen(true);
   };
 
-  const setActive = async (category: DamageCategoryRow, active: boolean) => {
+  const setActive = async (category: DamageCategoryListRow, active: boolean) => {
     setBusyId(category.id);
     try {
       await setDamageCategoryActive(category.id, active);
@@ -52,7 +58,8 @@ export function DamageCategoriesTab() {
       <div className="mb-4 flex items-center justify-between gap-4">
         <p className="text-sm text-gray-500">
           The categories a damage report or a repair line is sorted into. A category you deactivate
-          is no longer offered for new ones; the ones that already have it keep it.
+          is no longer offered for new ones; the ones that already have it keep it. The name of a
+          category that damage reports or repairs refer to cannot be changed.
         </p>
         <PrimaryButton type="button" onClick={openAdd} className="shrink-0">
           + Add Category
@@ -86,6 +93,7 @@ export function DamageCategoriesTab() {
             <tbody className="divide-y divide-gray-200">
               {categories.map((category) => {
                 const active = isDamageCategoryActive(category);
+                const canRename = canRenameDamageCategory(category);
                 return (
                   <tr
                     key={category.id}
@@ -105,15 +113,21 @@ export function DamageCategoriesTab() {
                     </td>
                     <td className="px-4 py-3 text-right">
                       <div className="flex items-center justify-end gap-3">
-                        <button
-                          type="button"
-                          onClick={() => openEdit(category)}
-                          aria-label={`Edit ${category.name}`}
-                          title="Edit"
-                          className="cursor-pointer text-gray-400 transition hover:text-darkBlue"
+                        <span
+                          className="inline-flex"
+                          title={canRename ? undefined : RENAME_BLOCKED_HINT}
                         >
-                          <Pencil className="h-4 w-4" />
-                        </button>
+                          <button
+                            type="button"
+                            onClick={() => openEdit(category)}
+                            disabled={!canRename}
+                            aria-label={`Edit ${category.name}`}
+                            title={canRename ? "Edit" : RENAME_BLOCKED_HINT}
+                            className="cursor-pointer text-gray-400 transition hover:text-darkBlue disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:text-gray-400"
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </button>
+                        </span>
                         <button
                           type="button"
                           onClick={() => setActive(category, !active)}

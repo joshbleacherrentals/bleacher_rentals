@@ -47,12 +47,33 @@ beforeEach(() => {
 });
 
 describe("buildDamageCategoriesQuery", () => {
-  it("reads every category, the inactive ones too", () => {
+  it("reads every category, the inactive ones too, with no filter", () => {
     const { sql, parameters } = buildDamageCategoriesQuery();
-    expect(sql).toBe(
-      'select "id" as "id", "name" as "name", "is_active" as "is_active" from "DamageCategories"',
+    expect(sql).toMatch(
+      /^select "c"\."id" as "id", "c"\."name" as "name", "c"\."is_active" as "is_active", /,
     );
+    expect(sql).toMatch(/ from "DamageCategories" as "c"$/);
+    expect(sql).not.toMatch(/\bwhere\b(?![^()]*\))/); // no WHERE outside the two subqueries
     expect(parameters).toEqual([]);
+  });
+
+  it("marks a category used when a damage report category OR a repair line refers to it", () => {
+    const { sql } = buildDamageCategoriesQuery();
+    const used = sql.slice(sql.indexOf("exists"), sql.indexOf('as "is_used"'));
+    expect(sql).toContain('as "is_used"');
+    expect(used.match(/exists \(/g)).toHaveLength(2);
+    expect(used).toContain(
+      'from "DamageReportCategories" as "r" where "r"."damage_category_uuid" = "c"."id"',
+    );
+    expect(used).toContain(
+      'from "MaintenanceLineItems" as "l" where "l"."damage_category_uuid" = "c"."id"',
+    );
+    expect(used).toMatch(/\) or exists \(/);
+  });
+
+  it("counts a deleted repair line too: it still refers to the category", () => {
+    const { sql } = buildDamageCategoriesQuery();
+    expect(sql).not.toContain('"deleted"');
   });
 });
 
@@ -99,8 +120,9 @@ describe("setDamageCategoryActive", () => {
 
 describe("saveDamageCategory", () => {
   const categories = [
-    { id: "1", name: "Tires", is_active: 1 },
-    { id: "2", name: "Wiring", is_active: 0 },
+    { id: "1", name: "Tires", is_active: 1, is_used: 0 },
+    { id: "2", name: "Wiring", is_active: 0, is_used: 0 },
+    { id: "3", name: "Jacks", is_active: 1, is_used: 1 },
   ];
 
   it("creates a new category with the trimmed name", async () => {
@@ -130,5 +152,51 @@ describe("saveDamageCategory", () => {
     });
     expect(takenOnEdit).toEqual({ ok: false, message: '"Tires" already exists.' });
     expect(executed).toHaveLength(0);
+  });
+
+  it("refuses to rename a category that is in use, and writes nothing", async () => {
+    const result = await saveDamageCategory({ name: "Springs", editingId: "3", categories });
+    expect(result).toEqual({
+      ok: false,
+      message:
+        '"Jacks" is used by damage reports or repairs, so its name can\'t be changed. Deactivate it and add a new category instead.',
+    });
+    expect(executed).toHaveLength(0);
+  });
+
+  it("refuses even when the name is left as it is, or only its case changes", async () => {
+    for (const name of ["Jacks", "jacks", "  Jacks "]) {
+      const result = await saveDamageCategory({ name, editingId: "3", categories });
+      expect(result.ok, name).toBe(false);
+    }
+    expect(executed).toHaveLength(0);
+  });
+
+  it("goes by the list it is given, so a category that became used while the window was open is refused", async () => {
+    const before = [{ id: "1", name: "Tires", is_active: 1, is_used: 0 }];
+    const after = [{ id: "1", name: "Tires", is_active: 1, is_used: 1 }];
+    expect(
+      (await saveDamageCategory({ name: "Tyres", editingId: "1", categories: before })).ok,
+    ).toBe(true);
+    executed.length = 0;
+    expect(
+      (await saveDamageCategory({ name: "Tyres", editingId: "1", categories: after })).ok,
+    ).toBe(false);
+    expect(executed).toHaveLength(0);
+  });
+
+  it("still adds a new category whatever the others are used by, and still switches a used one off", async () => {
+    const added = await saveDamageCategory({ name: "Springs", editingId: null, categories });
+    expect(added).toEqual({ ok: true });
+    await setDamageCategoryActive("3", false);
+    expect(executed.map((q) => q.sql)).toEqual([
+      expect.stringContaining('insert into "DamageCategories"'),
+      'update "DamageCategories" set "is_active" = ? where "id" = ?',
+    ]);
+  });
+
+  it("does not ask the database whether a category is used: the page decides, the schema is untouched", async () => {
+    await saveDamageCategory({ name: "Springs", editingId: "1", categories });
+    expect(executed.every((q) => /^(insert|update) /.test(q.sql))).toBe(true);
   });
 });

@@ -5,15 +5,15 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { createErrorToast } from "@/components/toasts/ErrorToast";
 import { createSuccessToast } from "@/components/toasts/SuccessToast";
 import { saveDamageCategory } from "../db/saveDamageCategory";
-import type { DamageCategoryRow } from "../utils/damageCategories";
+import type { DamageCategoryListRow } from "../utils/damageCategories";
 
 type Props = {
   open: boolean;
   onClose: () => void;
   /** The category being edited; null opens the window to add a new one. */
-  editing: DamageCategoryRow | null;
+  editing: DamageCategoryListRow | null;
   /** Every stored category, active or not: the name is compared with all of them. */
-  categories: readonly DamageCategoryRow[];
+  categories: readonly DamageCategoryListRow[];
 };
 
 /** The window to add a damage category or rename one. A category has only a name. */

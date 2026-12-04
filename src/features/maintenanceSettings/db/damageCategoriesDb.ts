@@ -1,3 +1,4 @@
+import { sql } from "kysely";
 import { db } from "@/components/providers/SystemProvider";
 import { typedExecute } from "@/lib/powersync/typedQuery";
 
@@ -6,11 +7,31 @@ import { typedExecute } from "@/lib/powersync/typedQuery";
 // policy at all — a category is switched off with `is_active`, so the rows already on damage reports
 // and repair lines keep pointing at it (docs/specs/maintenance-01-database-schema.md §3).
 
-/** Every category, the inactive ones too; the table puts them in order itself. */
+/**
+ * Every category, the inactive ones too; the table puts them in order itself. `is_used` is 1 when a
+ * damage report category or a repair line refers to the category, and 0 when nothing does: the page
+ * then locks its name. A deleted repair line still refers to it, so no `deleted` filter. Both
+ * tables are synced in full to an administrator and a maintainer, the only roles that open the page.
+ */
 export function buildDamageCategoriesQuery() {
   return db
-    .selectFrom("DamageCategories")
-    .select(["id as id", "name as name", "is_active as is_active"])
+    .selectFrom("DamageCategories as c")
+    .select((eb) => [
+      "c.id as id",
+      "c.name as name",
+      "c.is_active as is_active",
+      sql<number>`${eb.exists(
+        eb
+          .selectFrom("DamageReportCategories as r")
+          .select("r.id")
+          .whereRef("r.damage_category_uuid", "=", "c.id"),
+      )} or ${eb.exists(
+        eb
+          .selectFrom("MaintenanceLineItems as l")
+          .select("l.id")
+          .whereRef("l.damage_category_uuid", "=", "c.id"),
+      )}`.as("is_used"),
+    ])
     .compile();
 }
 

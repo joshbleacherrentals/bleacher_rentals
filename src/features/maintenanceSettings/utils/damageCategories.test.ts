@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  canRenameDamageCategory,
   checkCategoryName,
   isDamageCategoryActive,
+  isDamageCategoryInUse,
+  renameBlockedMessage,
+  RENAME_BLOCKED_HINT,
   sortDamageCategories,
   type DamageCategoryRow,
 } from "./damageCategories";
@@ -106,5 +110,28 @@ describe("checkCategoryName", () => {
       ok: true,
       name: "Springs",
     });
+  });
+});
+
+describe("isDamageCategoryInUse / canRenameDamageCategory", () => {
+  it("is in use when a damage report or a repair line refers to it (is_used 1)", () => {
+    expect(isDamageCategoryInUse({ is_used: 1 })).toBe(true);
+    expect(canRenameDamageCategory({ is_used: 1 })).toBe(false);
+  });
+
+  it("is not in use for 0, an empty value or a missing one, and then it can be renamed", () => {
+    for (const is_used of [0, null, undefined]) {
+      expect(isDamageCategoryInUse({ is_used }), String(is_used)).toBe(false);
+      expect(canRenameDamageCategory({ is_used }), String(is_used)).toBe(true);
+    }
+  });
+
+  it("explains the block in the tooltip and in the message, and points to a new category", () => {
+    expect(RENAME_BLOCKED_HINT).toBe(
+      "Used by damage reports or repairs, so its name can't be changed. Deactivate it and add a new category instead.",
+    );
+    expect(renameBlockedMessage("Tires")).toBe(
+      '"Tires" is used by damage reports or repairs, so its name can\'t be changed. Deactivate it and add a new category instead.',
+    );
   });
 });
