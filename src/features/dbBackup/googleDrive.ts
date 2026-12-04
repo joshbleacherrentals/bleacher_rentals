@@ -23,6 +23,7 @@ const DEFAULT_TOKEN_URI = "https://oauth2.googleapis.com/token";
 // Full Drive scope: drive.file cannot add a file to a folder the app did not create. The service
 // account can only reach what it was added to (the backup Shared Drive, as Contributor).
 const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive";
+const SHEET_MIME = "application/vnd.google-apps.spreadsheet";
 
 function base64url(input: string | Buffer): string {
   return Buffer.from(input)
@@ -73,16 +74,24 @@ export async function getAccessToken(
  * Resumable upload (works for files of any size) into a folder of a Shared Drive (or its root,
  * when parentId is the drive id). The file is streamed from disk, never held in memory. Throws
  * unless Drive reports the same byte count.
+ *
+ * asGoogleSheet: the file is a CSV and Drive converts it into a Google Sheet. A Sheet has no byte
+ * size, so the size check is skipped for it.
  */
 export async function uploadToSharedDrive(opts: {
   accessToken: string;
   parentId: string;
   filePath: string;
   name: string;
+  asGoogleSheet?: boolean;
   fetchFn?: FetchFn;
 }): Promise<UploadedFile> {
   const fetchFn = opts.fetchFn ?? fetch;
   const size = statSync(opts.filePath).size;
+  const contentType = opts.asGoogleSheet ? "text/csv" : "application/octet-stream";
+  const metadata = opts.asGoogleSheet
+    ? { name: opts.name, parents: [opts.parentId], mimeType: SHEET_MIME }
+    : { name: opts.name, parents: [opts.parentId] };
 
   const start = await fetchFn(
     "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true&fields=id,name,size",
@@ -91,10 +100,10 @@ export async function uploadToSharedDrive(opts: {
       headers: {
         Authorization: `Bearer ${opts.accessToken}`,
         "Content-Type": "application/json; charset=UTF-8",
-        "X-Upload-Content-Type": "application/octet-stream",
+        "X-Upload-Content-Type": contentType,
         "X-Upload-Content-Length": String(size),
       },
-      body: JSON.stringify({ name: opts.name, parents: [opts.parentId] }),
+      body: JSON.stringify(metadata),
     },
   );
   if (!start.ok)
@@ -104,7 +113,7 @@ export async function uploadToSharedDrive(opts: {
 
   const put = await fetchFn(sessionUrl, {
     method: "PUT",
-    headers: { "Content-Length": String(size), "Content-Type": "application/octet-stream" },
+    headers: { "Content-Length": String(size), "Content-Type": contentType },
     body: Readable.toWeb(createReadStream(opts.filePath)) as unknown as BodyInit,
     // Node's fetch needs this to stream a request body; the DOM RequestInit type lacks it.
     duplex: "half",
@@ -112,6 +121,7 @@ export async function uploadToSharedDrive(opts: {
   if (!put.ok) throw new Error(`Drive upload failed: ${put.status} ${await put.text()}`);
 
   const uploaded = (await put.json()) as { id: string; name: string; size?: string };
+  if (opts.asGoogleSheet) return { id: uploaded.id, name: uploaded.name, size };
   const uploadedSize = Number(uploaded.size);
   if (uploadedSize !== size) {
     throw new Error(`Drive stored ${uploaded.size} bytes of ${opts.name}, expected ${size}.`);

@@ -105,6 +105,26 @@ describe("uploadToSharedDrive", () => {
       }),
     ).rejects.toThrow("expected 15");
   });
+
+  it("asks Drive to turn a CSV into a Google Sheet, with no size check", async () => {
+    const fetchFn = driveFetch("");
+    const result = await uploadToSharedDrive({
+      accessToken: "tok",
+      parentId: "FOLDER",
+      filePath: file,
+      name: "signed_events",
+      asGoogleSheet: true,
+      fetchFn: fetchFn as unknown as typeof fetch,
+    });
+    expect(result.id).toBe("file1");
+    const [, startInit] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(startInit.body))).toEqual({
+      name: "signed_events",
+      parents: ["FOLDER"],
+      mimeType: "application/vnd.google-apps.spreadsheet",
+    });
+    expect((startInit.headers as Record<string, string>)["X-Upload-Content-Type"]).toBe("text/csv");
+  });
 });
 
 describe("pickExpiredDayFolders", () => {

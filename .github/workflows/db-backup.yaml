@@ -6,6 +6,7 @@ name: Nightly Backup
 # drive's trash at the end of each night's run.
 #
 #   every night  <stamp>_database.tar.gz               roles, schema and data of production
+#                <stamp>_signed_events                 Google Sheet: one row per signed event
 #   Sundays      <stamp>_storage.tar.gz                every file in Supabase Storage
 #                <stamp>_bleacher_rentals_code.bundle  the whole git repository, all branches
 #
@@ -98,6 +99,11 @@ jobs:
             | jq -r '(if type == "array" then . else .rows end)[].stmt' > dump/cron_jobs.sql
           # --linked returns a bare array, --local wraps it in {rows}; the jq above takes both.
           test -s dump/cron_jobs.sql
+
+          # Signed events, one row each, uploaded as a Google Sheet (a .csv in out/ becomes one).
+          supabase db query --linked -o json -f scripts/dbBackup/signedEvents.sql \
+            | node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/dbBackup/queryToCsv.cli.ts \
+                scripts/dbBackup/signedEvents.sql "out/${STAMP}_signed_events.csv"
 
           # A dump that "worked" but is empty is worse than a failed run: fail loudly instead.
           grep -q 'CREATE TABLE IF NOT EXISTS "public"."Events"' dump/schema.sql

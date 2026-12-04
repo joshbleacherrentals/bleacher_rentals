@@ -14,11 +14,12 @@ Folders older than **30 days** are moved to the drive's trash by the nightly run
 night's upload has worked. Drive keeps trash for 30 more days: to undo, open the Shared Drive's
 **Trash** and restore the folder. Folders not named `YYYY-MM-DD` are never touched.
 
-| File                                  | When        | Holds                                                                             |
-| ------------------------------------- | ----------- | --------------------------------------------------------------------------------- |
-| `<date>_database.tar.gz`              | every night | `roles.sql`, `schema.sql`, `data.sql`, `cron_jobs.sql`, `migrations/`, this guide |
-| `<date>_storage.tar.gz`               | Sundays     | every file in Supabase Storage, as `<bucket>/<path>`                              |
-| `<date>_bleacher_rentals_code.bundle` | Sundays     | the whole git repository, every branch and commit                                 |
+| File                                  | When        | Holds                                                                                 |
+| ------------------------------------- | ----------- | ------------------------------------------------------------------------------------- |
+| `<date>_database.tar.gz`              | every night | `roles.sql`, `schema.sql`, `data.sql`, `cron_jobs.sql`, `migrations/`, this guide     |
+| `<date>_signed_events`                | every night | a Google Sheet, one row per signed event (query: `scripts/dbBackup/signedEvents.sql`) |
+| `<date>_storage.tar.gz`               | Sundays     | every file in Supabase Storage, as `<bucket>/<path>`                                  |
+| `<date>_bleacher_rentals_code.bundle` | Sundays     | the whole git repository, every branch and commit                                     |
 
 `data.sql` holds the `public`, `auth` and `storage` schemas (storage = the file list, not the
 files). Logins live in Clerk, not here: `Users.clerk_user_id` links each row back to its Clerk user.
