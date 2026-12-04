@@ -407,6 +407,27 @@ BEGIN
   END LOOP;
   RAISE NOTICE 'TEST 10 (rights of the seven roles on every new table and on Vendors) ✓';
 
+  -- T11: severity is optional. A line may be stored with no severity (left out or an explicit
+  -- NULL), it keeps NULL, and it still counts in the invoice total. A line with a severity is
+  -- unchanged.
+  INSERT INTO public."MaintenanceEvents" (event_start, event_end, cost_cents)
+  VALUES (current_date, current_date, 0) RETURNING id INTO v_ev2;
+  INSERT INTO public."MaintenanceLineItems" (maintenance_event_uuid, bleacher_uuid, labor_cents)
+  VALUES (v_ev2, v_bleacher, 250) RETURNING id INTO v_li;
+  ASSERT (SELECT severity IS NULL FROM public."MaintenanceLineItems" WHERE id = v_li),
+         'T11a a line inserted without severity is stored with NULL';
+  INSERT INTO public."MaintenanceLineItems" (maintenance_event_uuid, bleacher_uuid, severity, labor_cents)
+  VALUES (v_ev2, v_bleacher, NULL, 100);
+  INSERT INTO public."MaintenanceLineItems" (maintenance_event_uuid, bleacher_uuid, severity, labor_cents)
+  VALUES (v_ev2, v_bleacher, 'routine', 50);
+  SELECT cost_cents INTO v_cost FROM public."MaintenanceEvents" WHERE id = v_ev2;
+  ASSERT v_cost = 400, format('T11b lines with and without severity all count: expected 400, got %s', v_cost);
+  UPDATE public."MaintenanceLineItems" SET severity = 'major' WHERE id = v_li;
+  UPDATE public."MaintenanceLineItems" SET severity = NULL WHERE id = v_li;
+  ASSERT (SELECT severity IS NULL FROM public."MaintenanceLineItems" WHERE id = v_li),
+         'T11c a severity can be cleared back to NULL';
+  RAISE NOTICE 'TEST 11 (severity is optional) ✓';
+
   RAISE NOTICE '--- all Maintenance schema tests passed ---';
 END;
 $$;

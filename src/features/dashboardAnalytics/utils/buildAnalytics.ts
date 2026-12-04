@@ -6,24 +6,17 @@ import type {
   AnalyticsService,
   CategoryRow,
   ModelRow,
-  OpenStatus,
   Period,
   VendorRow,
   ZoneRow,
 } from "./analyticsTypes";
 import { convertCents } from "./exchangeRates";
+import { allYearsBudgetUsdCents, yearBudgetUsdCents } from "./yearlyBudgets";
 
 // docs/specs/dashboard-analytics-04-data-numbers.md §2. Every figure of the page, from the rows of
 // the local database. Pure: no React, no database, no network. A CAD repair is converted with one
 // rate and whole (D37); a service alone is converted at the rate of its repair (R2).
 
-const OPEN_STATUSES: OpenStatus[] = [
-  "inbound",
-  "triaged",
-  "waiting_repair",
-  "in_repair",
-  "confirm_repair",
-];
 const TOP_MODELS = 5;
 const TOP_VENDORS = 6;
 
@@ -55,6 +48,8 @@ type CountedRepair = {
   totalUsd: number;
   laborUsd: number;
   partsUsd: number;
+  taxUsd: number;
+  freightUsd: number;
 };
 
 const serviceCents = (s: AnalyticsService) =>
@@ -76,6 +71,8 @@ function countRepair(
     totalUsd: convertCents(total, rate),
     laborUsd: convertCents(sum(services.map((s) => s.laborCents)), rate),
     partsUsd: convertCents(sum(services.map((s) => s.partsCents)), rate),
+    taxUsd: convertCents(sum(services.map((s) => s.taxCents)), rate),
+    freightUsd: convertCents(sum(services.map((s) => s.freightCents)), rate),
   };
 }
 
@@ -89,8 +86,17 @@ export function buildAnalytics(params: {
   rateFor: (day: string) => number | null;
 }): AnalyticsFigures {
   const { inputs, period, rateFor } = params;
-  const { repairs, services, repairBleachers, bleachers, zones, vendors, categories, budgets } =
-    inputs;
+  const {
+    repairs,
+    services,
+    repairBleachers,
+    bleachers,
+    damageReports,
+    zones,
+    vendors,
+    categories,
+    budgets,
+  } = inputs;
 
   // ---- The repairs of the period that have a rate (D6, D9, R4) --------------------------------
   const servicesByRepair = new Map<string, AnalyticsService[]>();
@@ -122,15 +128,14 @@ export function buildAnalytics(params: {
   const bleachersTotal = bleachers.length;
   const liveBleacherIds = new Set(bleachers.map((b) => b.id));
 
-  // ---- Bleachers Ready: about today, never the period (D16, D36) ------------------------------
-  const statusOf = new Map(repairs.map((r) => [r.id, r.status]));
-  const busy = new Set<string>();
-  for (const link of repairBleachers) {
-    const status = statusOf.get(link.repairId);
-    if (status === undefined || status === "completed") continue;
-    if (liveBleacherIds.has(link.bleacherId)) busy.add(link.bleacherId);
+  // ---- Bleachers Ready: about today, never the period (D16, spec 07) --------------------------
+  // A live bleacher is not ready while an open damage report on it is major (D47, D48). Repairs,
+  // their status and their rate play no part. A bleacher counts once, however many reports it has.
+  const blocked = new Set<string>();
+  for (const report of damageReports) {
+    if (report.isMajor && liveBleacherIds.has(report.bleacherId)) blocked.add(report.bleacherId);
   }
-  const readyCount = bleachersTotal - busy.size;
+  const readyCount = bleachersTotal - blocked.size;
 
   // ---- The spend of one bleacher, for the range under the average (§2.4) ----------------------
   const spendByBleacher = new Map<string, number>();
@@ -142,21 +147,24 @@ export function buildAnalytics(params: {
   }
   const bleacherSpends = bleachers.map((b) => spendByBleacher.get(b.id) ?? 0);
 
-  // ---- Active Open Work Orders (D15, D17) -----------------------------------------------------
-  const byStatus = Object.fromEntries(OPEN_STATUSES.map((s) => [s, 0])) as Record<
-    OpenStatus,
-    number
-  >;
-  for (const c of counted) {
-    if (c.repair.status !== "completed") byStatus[c.repair.status] += 1;
+  // ---- Active Open Work Orders: about today, never the period (spec 06, D43 to D46) -----------
+  // The reports are already open (not deleted, not resolved, photos uploaded); one on a bleacher
+  // that is not live is left out of both numbers, and a bleacher counts once.
+  const reportedBleachers = new Set<string>();
+  let openReports = 0;
+  for (const report of damageReports) {
+    if (!liveBleacherIds.has(report.bleacherId)) continue;
+    openReports += 1;
+    reportedBleachers.add(report.bleacherId);
   }
 
   // ---- Annual Budget Utilization (D18, D40) ---------------------------------------------------
-  const usdBudgets = budgets.filter((b) => b.currency === "USD" && b.amountCents > 0);
+  // A year's budget is its USD row and its CAD row joined at 1.37 CAD to the USD (a lone row of
+  // either currency stands alone); All time is the sum of the yearly figures (yearlyBudgets.ts).
   const budgetCents =
     period.kind === "all"
-      ? sum(usdBudgets.map((b) => b.amountCents))
-      : (usdBudgets.find((b) => b.year === period.year)?.amountCents ?? 0);
+      ? allYearsBudgetUsdCents(budgets)
+      : yearBudgetUsdCents(budgets, period.year);
   const budgetIsSet = budgetCents > 0;
 
   const avgPerBleacherCents = average(totalSpendCents, bleachersTotal);
@@ -173,7 +181,7 @@ export function buildAnalytics(params: {
         bleacherSpends.length === 0
           ? { min: 0, max: 0 }
           : { min: Math.min(...bleacherSpends), max: Math.max(...bleacherSpends) },
-      openWorkOrders: { total: sum(Object.values(byStatus)), byStatus },
+      openWorkOrders: { bleachers: reportedBleachers.size, reports: openReports },
       budget: budgetIsSet
         ? {
             setCents: budgetCents,
@@ -194,6 +202,7 @@ export function buildAnalytics(params: {
     models: buildModels({ bleachers, repairBleachers, counted }),
     categories: buildCategories({ categories, vendors, counted }),
     vendors: buildVendors({ vendors, counted }),
+    completedRepairCosts: buildCompletedRepairCosts(counted),
   };
 }
 
@@ -471,5 +480,24 @@ function buildVendors(params: {
       totalCents: allTotal,
       share: allTotal > 0 ? 1 : 0,
     },
+  };
+}
+
+// ---- The block Completed Repairs Cost Breakdown (spec 08, D49 to D55) ---------------------------
+
+/**
+ * The four amounts of the live line items of the Completed repairs of the period, in USD. A repair
+ * is converted whole, each of its four sums once (D37). A completed repair with no service adds 0:
+ * its stored total has no split into Labor, Parts, Tax and Freight. Any other status is not counted.
+ */
+function buildCompletedRepairCosts(
+  counted: CountedRepair[],
+): AnalyticsFigures["completedRepairCosts"] {
+  const completed = counted.filter((c) => c.repair.status === "completed");
+  return {
+    laborCents: sum(completed.map((c) => c.laborUsd)),
+    partsCents: sum(completed.map((c) => c.partsUsd)),
+    taxCents: sum(completed.map((c) => c.taxUsd)),
+    freightCents: sum(completed.map((c) => c.freightUsd)),
   };
 }

@@ -32,7 +32,7 @@ export type RepairService = {
   bleacherNumber: number | null;
   damageCategoryUuid: string | null;
   categoryName: string | null;
-  severity: RepairSeverity;
+  severity: RepairSeverity | null; // optional: null when it was not given
   description: string | null;
   laborCents: number;
   partsCents: number;
@@ -243,8 +243,8 @@ export function buildRepairRows(raw: RawRepairData, timezone: string): RepairLis
         bleacherNumber: s.bleacherNumber,
         damageCategoryUuid: s.categoryUuid,
         categoryName: s.categoryName,
-        // Not null in the database.
-        severity: s.severity as RepairSeverity,
+        // Optional in the database (NULL when it was not given).
+        severity: (s.severity as RepairSeverity | null) ?? null,
         description: s.description,
         laborCents: labor,
         partsCents: parts,

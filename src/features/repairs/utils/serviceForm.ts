@@ -17,7 +17,7 @@ import type { RepairListRow, RepairService, RepairSeverity } from "./repairRows"
 export type ServiceFormValues = {
   bleacherUuid: string | null;
   categoryUuid: string | null; // null = No category
-  severity: RepairSeverity | null; // null until chosen
+  severity: RepairSeverity | null; // null = No severity (optional)
   description: string; // as typed
   laborText: string; // as typed, commas allowed; "" while empty
   partsText: string;
@@ -144,20 +144,18 @@ export function isServiceFormDirty(
   return changedServiceFields(initial, current).length > 0;
 }
 
-export type ServiceFormErrors = { bleacherUuid?: string; severity?: string };
+export type ServiceFormErrors = { bleacherUuid?: string };
 
 export const SERVICE_FORM_MESSAGES = {
   bleacherRequired: "Bleacher is required.",
-  severityRequired: "Severity is required.",
   saveFailed: "Failed to save the service.",
   deleteFailed: "Failed to delete the service.",
 } as const;
 
-/** The checks of D151: a bleacher and a severity. */
+/** The check of D151, as amended: a bleacher. Severity is optional (the database allows NULL). */
 export function validateServiceForm(values: ServiceFormValues): ServiceFormErrors {
   const errors: ServiceFormErrors = {};
   if (!values.bleacherUuid) errors.bleacherUuid = SERVICE_FORM_MESSAGES.bleacherRequired;
-  if (!values.severity) errors.severity = SERVICE_FORM_MESSAGES.severityRequired;
   return errors;
 }
 
@@ -168,10 +166,6 @@ export function clearedServiceFormErrors(
 ): ServiceFormErrors {
   if (field === "bleacherUuid" && errors.bleacherUuid !== undefined) {
     const { bleacherUuid: _cleared, ...rest } = errors;
-    return rest;
-  }
-  if (field === "severity" && errors.severity !== undefined) {
-    const { severity: _cleared, ...rest } = errors;
     return rest;
   }
   return errors;
@@ -326,7 +320,7 @@ export function draftServiceRows(draft: ServicesDraft, lookups: ServiceLookups):
             : stored && stored.damageCategoryUuid === values.categoryUuid
               ? stored.categoryName
               : lookups.categoryName(values.categoryUuid),
-        severity: values.severity ?? "minor",
+        severity: values.severity,
         description: normalizeDescription(values.description),
         laborCents: cents.laborCents,
         partsCents: cents.partsCents,

@@ -536,7 +536,11 @@ the spreadsheet, and the page itself is refactored, not added.
   09a, where the New repair window drew the fields only.
 - **D150 (Add repair without services):** allowed, as in 09a. The repair is saved with its fields;
   it has no bleachers, no zone and no place on the Dashboard until a service is added to it later.
-- **D151 (required fields):** Bleacher and Severity only, the minimum of the database. Category
+- **D151 (required fields):** Bleacher only. **Amended 2026-12-04 (the user's request): Severity is
+  optional.** It was required with the Bleacher, the minimum of the database; the migration
+  `20261204120000_maintenance_line_items_severity_optional.sql` drops its NOT NULL, a service without
+  one is stored with NULL, the table and the service window draw a dash, and its list gets an entry
+  "No severity" at the top (it empties the field, as "No category" does for Category). Category
   may be empty (a dash in the table, an entry "No category" at the top of its list). A service
   without a category is not found by a damage report for Reported (spec 03 D26) and the Category
   filter does not see it. An empty amount is saved as 0.
@@ -616,7 +620,7 @@ corrected, and no behaviour hangs on it.
   inputs are `CentsInput` (text, up to two decimals, commas, no minus) with the sign of the
   repair's currency in front (`$` or `C$`; in a draft, the currency the window shows).
 - **Severity** is the enum `minor`, `major`, `routine`, shown as Minor, Major, Routine (the pills
-  of the table).
+  of the table), or empty (NULL, a dash), since the 2026-12-04 amendment of D151.
 - **Description** (the rule of Notes in 09a): a text of spaces only is saved as empty (NULL); any
   other text is saved as typed.
 - **Amounts:** an empty amount is 0; "1,260.00", "1260" and "1260.00" are the same amount and a
@@ -666,8 +670,8 @@ corrected, and no behaviour hangs on it.
   retried without end and the queue waits. So a local transaction is atomic on the device and not
   on the server.
 - **The database** (migration `20261117120000_maintenance_schema.sql`). `MaintenanceLineItems`:
-  `maintenance_event_uuid` and `bleacher_uuid` and `severity` are required, `damage_category_uuid`
-  and `description` may be empty, four amounts of `integer` cents default to 0 and must be at
+  `maintenance_event_uuid` and `bleacher_uuid` are required, `damage_category_uuid`, `severity`
+  (since the 2026-12-04 amendment of D151) and `description` may be empty, four amounts of `integer` cents default to 0 and must be at
   least 0, `deleted` defaults to false. There is no unique index, so two lines of one bleacher and
   category are allowed. Policies: read for admin, account manager, viewer and maintainer; insert,
   update and delete for admin, account manager and maintainer. The trigger
@@ -717,7 +721,8 @@ corrected, and no behaviour hangs on it.
 - **Category:** `SearchableSelect` with an entry "No category" at the top and
   `categorySelectOptions` (the active categories plus the service's own while unchanged). Choosing
   "No category" empties it.
-- **Severity:** `Dropdown` with Minor, Major, Routine. Required.
+- **Severity:** `Dropdown` with "No severity" first, then Minor, Major, Routine. Optional: "No
+  severity" empties it. The placeholder is "No severity" in Edit and "Select severity" in Add.
 - **Description:** a textarea, three rows.
 - **Labor, Parts, Tax, Freight:** `CentsInput` with the currency sign in front. The Total under
   them is the live sum of the four.
@@ -771,7 +776,7 @@ corrected, and no behaviour hangs on it.
   `damage_category_uuid`, `severity`, `description`, `labor_cents`, `parts_cents`, `tax_cents`,
   `freight_cents` (D155). Never written: `maintenance_event_uuid`, `created_at`, `deleted`.
 - **Delete:** one update, `deleted` = 1.
-- **Validation:** `validateServiceForm` checks Bleacher and Severity only (D151). Nothing is
+- **Validation:** `validateServiceForm` checks Bleacher only (D151, amended 2026-12-04). Nothing is
   checked against the other services (D152) and amounts are not limited (D154).
 - A write error of any of the three shows a red toast (`saveFailed` or `deleteFailed` and the
   error text) and is thrown again, so the window can stay as it is.
@@ -847,7 +852,7 @@ import type { RepairListRow, RepairService, RepairSeverity } from "./repairRows"
 export type ServiceFormValues = {
   bleacherUuid: string | null;
   categoryUuid: string | null; // null = No category
-  severity: RepairSeverity | null; // null until chosen
+  severity: RepairSeverity | null; // null = No severity (optional, D151 amended 2026-12-04)
   description: string; // as typed
   laborText: string; // as typed, commas allowed; "" while empty
   partsText: string;
@@ -888,16 +893,15 @@ export function changedServiceFields(
 ): ServiceFormField[];
 export function isServiceFormDirty(initial: ServiceFormValues, current: ServiceFormValues): boolean;
 
-export type ServiceFormErrors = { bleacherUuid?: string; severity?: string };
+export type ServiceFormErrors = { bleacherUuid?: string };
 
 export const SERVICE_FORM_MESSAGES: {
   bleacherRequired: "Bleacher is required.";
-  severityRequired: "Severity is required.";
   saveFailed: "Failed to save the service.";
   deleteFailed: "Failed to delete the service.";
 };
 
-/** The checks of D151: a bleacher and a severity. */
+/** The check of D151, as amended 2026-12-04: a bleacher. Severity is optional. */
 export function validateServiceForm(values: ServiceFormValues): ServiceFormErrors;
 /** The errors without the one a change of `field` makes stale; the same object when none. */
 export function clearedServiceFormErrors(
@@ -1278,10 +1282,10 @@ All run in the node environment; tests are written first and seen failing (red) 
     field alone gives itself; `"1,260"` against `"1260.00"` and `""` against `"0.00"` are not
     changes; spaces-only description against empty is not a change; fields come in the order of
     the type.
-  - `validateServiceForm`: no bleacher gives the bleacher error, no severity the severity error,
-    both gives both, a category and amounts alone give none; a valid form gives `{}`.
-    `clearedServiceFormErrors`: a change of a field clears its own error only; the same object
-    when nothing is cleared.
+  - `validateServiceForm`: no bleacher gives the bleacher error; no severity gives none (it is
+    optional), nor do a category and amounts alone; a valid form gives `{}`.
+    `clearedServiceFormErrors`: a change of the bleacher clears its error; the same object when
+    nothing is cleared.
   - `bleacherSelectOptions`: the list as it is; the service's own bleacher added when missing
     (`#52`, and `#?` without a number); no duplicate when it is in the list; no current bleacher
     adds nothing. `categorySelectOptions`: only active categories; the current one added when
@@ -1328,7 +1332,7 @@ All run in the node environment; tests are written first and seen failing (red) 
   the repair's statements first and the services after; `buildUpdateRepairStatements` appends the
   services statements after the status statements.
 - **`components/ServiceForm.test.tsx`** (`renderToStaticMarkup`): the labels and the values; an
-  error text sits under Bleacher and Severity only; the Total is the live sum; the currency sign
+  error text sits under Bleacher only; the Severity list starts with "No severity"; the Total is the live sum; the currency sign
   is `$` or `C$`; the Reported line is drawn only in Edit with a day; the inputs are disabled
   while `disabled`; "No category" is the first entry of its list.
 - **`components/ServiceWindow.test.tsx`** (changed): `ServiceWindowFooter` draws Delete and Edit
@@ -1481,8 +1485,8 @@ All run in the node environment; tests are written first and seen failing (red) 
     which the page opens, §0). `RepairsPage` builds it with the others in `editingFor`.
   - `created_at` of the services of a draft counts the index among the added ones, so the first added
     service has exactly the moment of Save and the next ones one millisecond more each.
-  - `buildCreateServiceStatement` throws when the bleacher or the severity is missing (the writers check
-    them first, so a statement without them is a bug). `serviceWrite.ts` has its own small
+  - `buildCreateServiceStatement` throws when the bleacher is missing (the writers check it first, so a
+    statement without it is a bug); a missing severity is written as NULL. `serviceWrite.ts` has its own small
     `showErrorToast` and `writeBatch`: `repairWrite.ts` imports `serviceWrite.ts`, so sharing the ones of
     `repairWrite.ts` would be a circular import.
   - In Edit mode of the repair window, the table and the service windows show the draft's currency, and
@@ -1490,7 +1494,7 @@ All run in the node environment; tests are written first and seen failing (red) 
     Category select reads "No category" in Edit and "Select a category" in Add while none is chosen.
   - Test ids: `add-service`, `service-window-footer`, `service-delete`, `service-edit`,
     `service-cancel`, `service-save`, `service-discard-dialog`, `service-delete-dialog`,
-    `service-error-bleacher`, `service-error-severity`, `service-form-total`, `new-service-window`.
+    `service-error-bleacher`, `service-form-total`, `new-service-window`.
 - **Not done.** Nothing is committed. The headers of specs 04 to 09a still say "uncommitted" and the plan
   still lists spec 09 as one spec (fix in a docs commit if told). `seed.sql`, `supabase/.temp/cli-latest`
   and `scripts/seed_add_on_conflict.py` stay out of every commit.

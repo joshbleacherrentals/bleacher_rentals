@@ -47,7 +47,7 @@ export async function chooseSeverity(page: Page, scope: Locator, label = "Minor"
     .click();
 }
 
-/** Fills the New service window with a bleacher and a severity (the only required fields) and adds it. */
+/** Fills the New service window with a bleacher and a severity (only the bleacher is required) and adds it. */
 export async function addService(page: Page, number: number) {
   const win = newServiceWindow(page);
   await expect(win).toBeVisible();
