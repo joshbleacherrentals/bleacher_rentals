@@ -48,6 +48,50 @@ describe("the Maintenance Settings page", () => {
   });
 });
 
+// The Parts Inventory page: an administrator and a maintainer only, and the path rule compares a
+// whole segment, so a longer address that merely starts with it stays closed.
+describe("the Parts Inventory page", () => {
+  const page = "/parts-inventory";
+
+  it("is open to an administrator and a maintainer, also by a nested address", () => {
+    for (const role of ["admin", "maintainer"] as const) {
+      expect(canAccessPath([role], page), role).toBe(true);
+      expect(canAccessPath([role], `${page}/anything`), role).toBe(true);
+      expect(mergeRoleConfigs([role]).allowedPaths, role).toContain(page);
+    }
+  });
+
+  it("is closed to every other role", () => {
+    for (const role of [
+      "account_manager",
+      "viewer",
+      "accountant",
+      "developer",
+      "driver",
+    ] as const) {
+      expect(canAccessPath([role], page), role).toBe(false);
+      expect(mergeRoleConfigs([role]).allowedPaths, role).not.toContain(page);
+    }
+  });
+
+  it("opens for someone who is an administrator or a maintainer on top of another role, and stays closed otherwise", () => {
+    expect(canAccessPath(["account_manager", "maintainer"], page)).toBe(true);
+    expect(canAccessPath(["viewer", "admin"], page)).toBe(true);
+    expect(canAccessPath(["accountant", "viewer"], page)).toBe(false);
+    expect(canAccessPath(["developer", "account_manager"], page)).toBe(false);
+  });
+
+  it("does not open a longer address that merely starts with it", () => {
+    expect(canAccessPath(["admin"], "/parts-inventoryx")).toBe(false);
+    expect(canAccessPath(["maintainer"], "/parts-inventory-x")).toBe(false);
+  });
+
+  it("keeps the landing page of the two roles that open it", () => {
+    expect(mergeRoleConfigs(["admin"]).defaultRedirect).toBe("/dashboard");
+    expect(mergeRoleConfigs(["maintainer"]).defaultRedirect).toBe("/dashboard");
+  });
+});
+
 describe("mergeRoleConfigs — the maintainer role", () => {
   it("lets a maintainer open the annual inspections queue", () => {
     const config = mergeRoleConfigs(["maintainer"]);
@@ -491,6 +535,7 @@ describe("canAccessPath — the segment rule (docs/specs/dashboard-analytics-02-
     "/messages/internal",
     "/messages/internal/abc",
     "/old-dashboard",
+    "/parts-inventory",
     "/permissions",
     "/pricing-matrix",
     "/pricing-matrix/new",

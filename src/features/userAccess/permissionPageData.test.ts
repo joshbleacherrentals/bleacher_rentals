@@ -1716,6 +1716,70 @@ describe("Vendors", () => {
   });
 });
 
+// The Parts Inventory page: opened by an administrator and a maintainer, nobody else. It is empty
+// for now; the matrix row says who may open it so that what is added to it later starts from the
+// right audience.
+describe("Parts Inventory", () => {
+  const row = PERMISSIONS.find((p) => p.label === "Parts Inventory");
+
+  it("is a Day to Day Operations row that answers for every role, right after Vendors", () => {
+    expect(row).toBeDefined();
+    expect(row?.category).toBe("Day to Day Operations");
+    expect(Object.keys(row?.roles ?? {}).sort()).toEqual(Object.keys(ROLE_LABELS).sort());
+    const labels = PERMISSIONS.map((p) => p.label);
+    expect(labels.indexOf("Parts Inventory")).toBe(labels.indexOf("Vendors") + 1);
+  });
+
+  it("is full for an admin and a maintainer, and none for every other role", () => {
+    const levels = Object.fromEntries(
+      Object.entries(row?.roles ?? {}).map(([role, access]) => [role, access.level]),
+    );
+    expect(levels).toEqual({
+      admin: "full",
+      account_manager: "none",
+      accountant: "none",
+      viewer: "none",
+      developer: "none",
+      driver: "none",
+      maintainer: "full",
+    });
+  });
+
+  it("says in its description where the page sits, who opens it and that it is empty for now", () => {
+    expect(row?.description).toMatch(/Parts Inventory page/);
+    expect(row?.description).toMatch(/right after Vendors/);
+    expect(row?.description).toMatch(/administrators and maintainers/);
+    expect(row?.description).toMatch(/empty for now/);
+  });
+
+  it("tells an admin and a maintainer that they open the page, and the others that it is hidden", () => {
+    for (const role of ["admin", "maintainer"] as const) {
+      expect(row?.roles[role].note, role).toMatch(/Opens the Parts Inventory page/);
+    }
+    for (const role of ["account_manager", "viewer", "accountant", "developer"] as const) {
+      expect(row?.roles[role].note, role).toMatch(/Parts Inventory page/);
+    }
+  });
+
+  it("is named in the maintainer's role description and in the note that lists what a maintainer has", () => {
+    expect(ROLE_DESCRIPTIONS.maintainer).toContain("Parts Inventory page");
+    const zoneManager = PERMISSIONS.find((p) => p.label === "Zone Manager");
+    expect(zoneManager?.roles.maintainer.note).toContain("Parts Inventory page");
+  });
+
+  it("does not appear in the role description of any role that cannot open it", () => {
+    for (const role of [
+      "account_manager",
+      "viewer",
+      "accountant",
+      "developer",
+      "driver",
+    ] as const) {
+      expect(ROLE_DESCRIPTIONS[role], role).not.toContain("Parts Inventory");
+    }
+  });
+});
+
 // docs/specs/accountant-roi-01-access.md §2.3 (D21 of docs/specs/accountant-roi-plan.md): the
 // database lets an accountant read every repair and its services, because the ROI tab of the
 // Accountant page works out the cost of each bleacher from them. There is still no Repairs page and
