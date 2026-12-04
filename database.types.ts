@@ -1879,6 +1879,52 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"PartCategories": {
+                  Row: {
+                    "created_at": string,"id": string,"is_active": boolean,"name": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"is_active"?: boolean,"name": string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"is_active"?: boolean,"name"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"PartsInventory": {
+                  Row: {
+                    "created_at": string,"currency": Database["public"]['Enums']["currency"],"deleted": boolean,"driver_uuid": string | null,"id": string,"notes": string | null,"part_category_uuid": string,"part_description": string | null,"quantity": number,"unit_cost_cents": number | null,"zone_uuid": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"currency"?: Database["public"]['Enums']["currency"],"deleted"?: boolean,"driver_uuid"?: string | null,"id"?: string,"notes"?: string | null,"part_category_uuid": string,"part_description"?: string | null,"quantity": number,"unit_cost_cents"?: number | null,"zone_uuid": string
+                  }
+                  Update: {
+                    "created_at"?: string,"currency"?: Database["public"]['Enums']["currency"],"deleted"?: boolean,"driver_uuid"?: string | null,"id"?: string,"notes"?: string | null,"part_category_uuid"?: string,"part_description"?: string | null,"quantity"?: number,"unit_cost_cents"?: number | null,"zone_uuid"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "PartsInventory_driver_uuid_fkey"
+      columns: ["driver_uuid"]
+isOneToOne: false
+      referencedRelation: "Drivers"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "PartsInventory_part_category_uuid_fkey"
+      columns: ["part_category_uuid"]
+isOneToOne: false
+      referencedRelation: "PartCategories"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "PartsInventory_zone_uuid_fkey"
+      columns: ["zone_uuid"]
+isOneToOne: false
+      referencedRelation: "Zones"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"PaymentHistory": {
                   Row: {
                     "amount_cents": number,"created_at": string,"currency": string,"delete_reason": string | null,"deleted_at": string | null,"deleted_by_user_uuid": string | null,"entry_source": string,"event_uuid": string,"id": string,"installment_id": string | null,"intended_installment_id": string | null,"notes": string | null,"paid_at": string | null,"payer_email": string | null,"payer_name": string,"payment_method_type": string | null,"recorded_by_user_uuid": string | null,"reference": string | null,"status": string,"stripe_checkout_session_id": string | null,"stripe_connection_uuid": string | null,"stripe_payment_intent_id": string | null,"stripe_receipt_url": string | null

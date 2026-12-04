@@ -129,3 +129,39 @@ describe("BUSINESS_RULES", () => {
     expect(new Set(topics).size).toBe(topics.length);
   });
 });
+
+// docs/specs/parts-inventory-tables.md §9: the two tables of the Parts Inventory page.
+describe("the parts inventory tables", () => {
+  it("explains PartsInventory: a row, current stock only, and that there is no total column", () => {
+    const doc = DATA_DICTIONARY.PartsInventory;
+    expect(doc.purpose).toContain("On-hand spare parts");
+    expect(doc.purpose).toContain("Current stock only, no history");
+    expect(doc.purpose).toContain("There is no total column");
+    expect(doc.purpose).toContain("total cost = quantity * unit_cost_cents");
+    expect(doc.purpose).toContain("sum it per currency");
+  });
+
+  it("explains the non-obvious columns of PartsInventory", () => {
+    const columns = DATA_DICTIONARY.PartsInventory.columns ?? {};
+    expect(columns.unit_cost_cents).toContain("null = unknown, which is not zero");
+    expect(columns.currency).toContain("never add the two");
+    expect(columns.driver_uuid).toContain("null = nobody in particular");
+    expect(columns.deleted).toContain("Exclude deleted = true");
+  });
+
+  it("explains PartCategories as switched off, never deleted, and not the damage categories", () => {
+    const doc = DATA_DICTIONARY.PartCategories;
+    expect(doc.purpose).toContain("Categories of spare parts");
+    expect(doc.purpose).toContain("DamageCategories");
+    expect(doc.columns?.name).toContain("Unique ignoring case");
+    expect(doc.columns?.name).toContain("is_active = false switches a category off");
+  });
+
+  it("names PartsInventory in the rule on soft deletes, and its currency in the currency rule", () => {
+    const softDeletes = BUSINESS_RULES.find((r) => r.topic === "Soft deletes");
+    expect(softDeletes?.rule).toContain("deleted = false on");
+    expect(softDeletes?.rule).toContain("PartsInventory");
+    const currency = BUSINESS_RULES.find((r) => r.topic.startsWith("Currency"));
+    expect(currency?.rule).toContain("Parts have PartsInventory.currency.");
+  });
+});
