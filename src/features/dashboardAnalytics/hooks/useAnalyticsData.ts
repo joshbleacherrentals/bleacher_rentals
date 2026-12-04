@@ -6,6 +6,7 @@ import {
   buildAnalyticsBleachersQuery,
   buildAnalyticsBudgetsQuery,
   buildAnalyticsCategoriesQuery,
+  buildAnalyticsDamageReportsQuery,
   buildAnalyticsRepairBleachersQuery,
   buildAnalyticsRepairsQuery,
   buildAnalyticsServicesQuery,
@@ -14,6 +15,7 @@ import {
   type RawAnalyticsBleacher,
   type RawAnalyticsBudget,
   type RawAnalyticsCategory,
+  type RawAnalyticsDamageReport,
   type RawAnalyticsRepair,
   type RawAnalyticsRepairBleacher,
   type RawAnalyticsService,
@@ -28,9 +30,9 @@ import type {
 } from "../utils/analyticsTypes";
 
 /**
- * What the page reads: the eight local tables turned into the inputs of `buildAnalytics`. A null
+ * What the page reads: the nine local tables turned into the inputs of `buildAnalytics`. A null
  * amount is 0, a null flag is false and a null text is empty. Reactive: a change of any of the
- * eight tables re-runs it. `isLoading` is true until all eight queries have answered; until then
+ * nine tables re-runs it. `isLoading` is true until all nine queries have answered; until then
  * the lists that have not answered are empty.
  * docs/specs/dashboard-analytics-04-data-numbers.md §2.1.
  */
@@ -43,6 +45,7 @@ export function useAnalyticsData(): { inputs: AnalyticsInputs; isLoading: boolea
   const vendorsQuery = useMemo(() => buildAnalyticsVendorsQuery(), []);
   const categoriesQuery = useMemo(() => buildAnalyticsCategoriesQuery(), []);
   const budgetsQuery = useMemo(() => buildAnalyticsBudgetsQuery(), []);
+  const damageReportsQuery = useMemo(() => buildAnalyticsDamageReportsQuery(), []);
 
   const repairs = useTypedQuery(repairsQuery, expect<RawAnalyticsRepair>());
   const services = useTypedQuery(servicesQuery, expect<RawAnalyticsService>());
@@ -52,6 +55,7 @@ export function useAnalyticsData(): { inputs: AnalyticsInputs; isLoading: boolea
   const vendors = useTypedQuery(vendorsQuery, expect<RawAnalyticsVendor>());
   const categories = useTypedQuery(categoriesQuery, expect<RawAnalyticsCategory>());
   const budgets = useTypedQuery(budgetsQuery, expect<RawAnalyticsBudget>());
+  const damageReports = useTypedQuery(damageReportsQuery, expect<RawAnalyticsDamageReport>());
 
   const isLoading =
     repairs.isLoading ||
@@ -61,7 +65,8 @@ export function useAnalyticsData(): { inputs: AnalyticsInputs; isLoading: boolea
     zones.isLoading ||
     vendors.isLoading ||
     categories.isLoading ||
-    budgets.isLoading;
+    budgets.isLoading ||
+    damageReports.isLoading;
 
   const inputs = useMemo(
     () =>
@@ -70,6 +75,7 @@ export function useAnalyticsData(): { inputs: AnalyticsInputs; isLoading: boolea
         services: services.data ?? [],
         repairBleachers: repairBleachers.data ?? [],
         bleachers: bleachers.data ?? [],
+        damageReports: damageReports.data ?? [],
         zones: zones.data ?? [],
         vendors: vendors.data ?? [],
         categories: categories.data ?? [],
@@ -80,6 +86,7 @@ export function useAnalyticsData(): { inputs: AnalyticsInputs; isLoading: boolea
       services.data,
       repairBleachers.data,
       bleachers.data,
+      damageReports.data,
       zones.data,
       vendors.data,
       categories.data,
@@ -99,12 +106,13 @@ const STATUSES: RepairStatus[] = [
   "completed",
 ];
 
-/** The rows of the eight queries as the inputs of §3, with the safe values for every null. */
+/** The rows of the nine queries as the inputs of §3, with the safe values for every null. */
 export function buildAnalyticsInputs(raw: {
   repairs: RawAnalyticsRepair[];
   services: RawAnalyticsService[];
   repairBleachers: RawAnalyticsRepairBleacher[];
   bleachers: RawAnalyticsBleacher[];
+  damageReports: RawAnalyticsDamageReport[];
   zones: RawAnalyticsZone[];
   vendors: RawAnalyticsVendor[];
   categories: RawAnalyticsCategory[];
@@ -143,6 +151,12 @@ export function buildAnalyticsInputs(raw: {
     repairBleachers.push({ repairId: link.repairId, bleacherId: link.bleacherUuid });
   }
 
+  const damageReports: AnalyticsInputs["damageReports"] = [];
+  for (const report of raw.damageReports) {
+    if (report.bleacherUuid === null) continue;
+    damageReports.push({ id: report.id, bleacherId: report.bleacherUuid });
+  }
+
   const budgets: AnalyticsInputs["budgets"] = [];
   for (const b of raw.budgets) {
     if (b.year === null) continue;
@@ -158,6 +172,7 @@ export function buildAnalyticsInputs(raw: {
       zoneId: b.zoneUuid,
       modelNumber: b.modelNumber,
     })),
+    damageReports,
     zones: raw.zones.map((z) => ({ id: z.id, name: z.name ?? "" })),
     vendors: raw.vendors.map((v) => ({ id: v.id, name: v.name ?? "" })),
     categories: raw.categories.map((c) => ({

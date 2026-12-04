@@ -224,17 +224,38 @@ describe("the five cards", () => {
     expect(card(render(), "avg")).toEqual({ value: "$42.53", note: "Range: $0 – $2,325" });
   });
 
-  it("Active Open Work Orders: the count and all five statuses", () => {
-    expect(card(render(), "open")).toEqual({
-      value: "3",
-      note: "Inbound 1 | Triaged 1 | Waiting repair 1 | In repair 0 | Confirm repair 0",
-    });
+  it("Active Open Work Orders: the bleachers with an open damage report and the reports (D43, D44)", () => {
+    // Six reports on live bleachers (b1 twice, b5, b6 three times) are on three bleachers; the
+    // seventh report is on a bleacher that is not live (D45).
+    expect(card(render(), "open")).toEqual({ value: "3", note: "6 open reports" });
+  });
+
+  it("Active Open Work Orders: does not print the five repair statuses any more", () => {
+    const markup = render();
+    for (const word of ["Inbound", "Triaged", "Waiting repair", "In repair", "Confirm repair"]) {
+      expect(testIdText(markup, "card-open-note"), word).not.toContain(word);
+    }
+  });
+
+  it("Active Open Work Orders: does not move with the period (D43)", () => {
+    for (const choice of [YEAR_2026, YEAR_2025, ALL]) {
+      expect(card(render({ choice }), "open"), JSON.stringify(choice)).toEqual({
+        value: "3",
+        note: "6 open reports",
+      });
+    }
+  });
+
+  it("Active Open Work Orders: one report is singular", () => {
+    const inputs = fleetInputs({ damageReports: [{ id: "d1", bleacherId: "b1" }] });
+    expect(card(render({ inputs }), "open")).toEqual({ value: "1", note: "1 open report" });
   });
 
   it("Active Open Work Orders: says there are none when there are none", () => {
-    expect(card(render({ choice: YEAR_2025 }), "open")).toEqual({
+    const inputs = fleetInputs({ damageReports: [] });
+    expect(card(render({ inputs, choice: YEAR_2025 }), "open")).toEqual({
       value: "0",
-      note: "No open repairs",
+      note: "No open damage reports",
     });
   });
 
@@ -641,7 +662,13 @@ describe("the missing-rate line (D9)", () => {
 describe("the empty year (board EmptyYear)", () => {
   const empty = () =>
     render({
-      inputs: fleetInputs({ repairs: [], services: [], repairBleachers: [], budgets: [] }),
+      inputs: fleetInputs({
+        repairs: [],
+        services: [],
+        repairBleachers: [],
+        damageReports: [],
+        budgets: [],
+      }),
     });
 
   it("shows zeros on the cards, and Bleachers Ready from today's bleachers", () => {
@@ -652,7 +679,7 @@ describe("the empty year (board EmptyYear)", () => {
     });
     expect(card(markup, "ready")).toEqual({ value: "100.0%", note: "144 of 144 ready to go" });
     expect(card(markup, "avg")).toEqual({ value: "$0.00", note: "Range: $0 – $0" });
-    expect(card(markup, "open")).toEqual({ value: "0", note: "No open repairs" });
+    expect(card(markup, "open")).toEqual({ value: "0", note: "No open damage reports" });
   });
 
   it("still lists every zone and every category with zeros", () => {

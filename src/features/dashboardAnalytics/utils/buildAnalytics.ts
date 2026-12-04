@@ -6,7 +6,6 @@ import type {
   AnalyticsService,
   CategoryRow,
   ModelRow,
-  OpenStatus,
   Period,
   VendorRow,
   ZoneRow,
@@ -18,13 +17,6 @@ import { allYearsBudgetUsdCents, yearBudgetUsdCents } from "./yearlyBudgets";
 // the local database. Pure: no React, no database, no network. A CAD repair is converted with one
 // rate and whole (D37); a service alone is converted at the rate of its repair (R2).
 
-const OPEN_STATUSES: OpenStatus[] = [
-  "inbound",
-  "triaged",
-  "waiting_repair",
-  "in_repair",
-  "confirm_repair",
-];
 const TOP_MODELS = 5;
 const TOP_VENDORS = 6;
 
@@ -90,8 +82,17 @@ export function buildAnalytics(params: {
   rateFor: (day: string) => number | null;
 }): AnalyticsFigures {
   const { inputs, period, rateFor } = params;
-  const { repairs, services, repairBleachers, bleachers, zones, vendors, categories, budgets } =
-    inputs;
+  const {
+    repairs,
+    services,
+    repairBleachers,
+    bleachers,
+    damageReports,
+    zones,
+    vendors,
+    categories,
+    budgets,
+  } = inputs;
 
   // ---- The repairs of the period that have a rate (D6, D9, R4) --------------------------------
   const servicesByRepair = new Map<string, AnalyticsService[]>();
@@ -143,13 +144,15 @@ export function buildAnalytics(params: {
   }
   const bleacherSpends = bleachers.map((b) => spendByBleacher.get(b.id) ?? 0);
 
-  // ---- Active Open Work Orders (D15, D17) -----------------------------------------------------
-  const byStatus = Object.fromEntries(OPEN_STATUSES.map((s) => [s, 0])) as Record<
-    OpenStatus,
-    number
-  >;
-  for (const c of counted) {
-    if (c.repair.status !== "completed") byStatus[c.repair.status] += 1;
+  // ---- Active Open Work Orders: about today, never the period (spec 06, D43 to D46) -----------
+  // The reports are already open (not deleted, not resolved, photos uploaded); one on a bleacher
+  // that is not live is left out of both numbers, and a bleacher counts once.
+  const reportedBleachers = new Set<string>();
+  let openReports = 0;
+  for (const report of damageReports) {
+    if (!liveBleacherIds.has(report.bleacherId)) continue;
+    openReports += 1;
+    reportedBleachers.add(report.bleacherId);
   }
 
   // ---- Annual Budget Utilization (D18, D40) ---------------------------------------------------
@@ -175,7 +178,7 @@ export function buildAnalytics(params: {
         bleacherSpends.length === 0
           ? { min: 0, max: 0 }
           : { min: Math.min(...bleacherSpends), max: Math.max(...bleacherSpends) },
-      openWorkOrders: { total: sum(Object.values(byStatus)), byStatus },
+      openWorkOrders: { bleachers: reportedBleachers.size, reports: openReports },
       budget: budgetIsSet
         ? {
             setCents: budgetCents,

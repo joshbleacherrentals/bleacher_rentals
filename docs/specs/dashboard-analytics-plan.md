@@ -90,6 +90,8 @@ The cards:
 - **D17:** Active Open Work Orders counts the live repairs that are not finished and whose Repair
   from is in the chosen year (All time: all of them). Its caption counts the five statuses of D15;
   the sheet's line has four, and Inbound is the new one (a consequence of D15).
+  **Replaced 2026-12-04 by spec 06** (`dashboard-analytics-06-open-damage-reports-card.md`, D43 to
+  D46): the card counts live bleachers with an open damage report, not repairs.
 - **D18:** Annual Budget Utilization is read-only. It reads `MaintenanceBudgets`, USD rows only,
   and shows the spend as a percent of the budget, a line "Spent ... | Remaining ...", and red when
   the spend is over the budget. There is no pace line. A year with no row says "Budget not set".
@@ -159,7 +161,7 @@ USD at the rate of its Repair from day. **Bleachers:** D13.
   - **Bleachers Ready** (the sheet's Operational Readiness Rate, named so in spec 01): D16.
   - **Avg Maint Spend / Bleacher:** D14. Its caption is the least and the greatest spend of one
     bleacher in the period, as the sheet's "Range".
-  - **Active Open Work Orders:** D17.
+  - **Active Open Work Orders:** D17, replaced by D43 to D46 (spec 06).
   - **Annual Budget Utilization:** D18.
 - **Operating Zone Cost & Fleet Maintenance Cost:** D19. Columns: Assigned Units, Total Work
   Orders (the repairs of the zone), Total Maintenance Cost, Average Cost / Unit, % of Total Spend.

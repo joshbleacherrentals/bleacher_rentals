@@ -2,6 +2,7 @@ import type {
   AnalyticsBleacher,
   AnalyticsBudget,
   AnalyticsCategory,
+  AnalyticsDamageReport,
   AnalyticsFigures,
   AnalyticsInputs,
   AnalyticsRepair,
@@ -49,6 +50,12 @@ export function bleacher(over: Partial<AnalyticsBleacher> & { id: string }): Ana
   return { zoneId: null, modelNumber: null, ...over };
 }
 
+/** An open damage report (D46) on bleacher "b1", unless the case says otherwise. */
+export const damageReport = (id: string, bleacherId: string = "b1"): AnalyticsDamageReport => ({
+  id,
+  bleacherId,
+});
+
 export const zone = (id: string, name: string = id): AnalyticsZone => ({ id, name });
 export const vendor = (id: string, name: string = id): AnalyticsVendor => ({ id, name });
 export const category = (
@@ -69,6 +76,7 @@ export function inputsOf(over: Partial<AnalyticsInputs> = {}): AnalyticsInputs {
     services: [],
     repairBleachers: [],
     bleachers: [],
+    damageReports: [],
     zones: [],
     vendors: [],
     categories: [],

@@ -1600,7 +1600,7 @@ describe("the Dashboard & Analytics row (dashboard-analytics specs 02 and 05)", 
 
   it("describes the page, in US dollars, as read-only", () => {
     expect(row?.description).toBe(
-      "The Dashboard & Analytics page, in the Quality Assurance menu. It adds up what the fleet's repairs cost, in US dollars (a repair paid in Canadian dollars is converted at the exchange rate of the day it starts), for a year or for all time: the total spend, the share of bleachers that are not in an open repair, the average spend per bleacher, the open repairs by status and how much of the yearly budget is used; the cost by operating zone, by bleacher model and by damage category, with a chart; and the six vendors with the most labor and parts spend. Everything on the page is read only.",
+      "The Dashboard & Analytics page, in the Quality Assurance menu. It adds up what the fleet's repairs cost, in US dollars (a repair paid in Canadian dollars is converted at the exchange rate of the day it starts), for a year or for all time: the total spend, the share of bleachers that are not in an open repair, the average spend per bleacher, the bleachers that have an open damage report and how much of the yearly budget is used; the cost by operating zone, by bleacher model and by damage category, with a chart; and the six vendors with the most labor and parts spend. Everything on the page is read only.",
     );
   });
 
@@ -1611,7 +1611,7 @@ describe("the Dashboard & Analytics row (dashboard-analytics specs 02 and 05)", 
       "converted at the exchange rate",
       "total spend",
       "average spend per bleacher",
-      "open repairs by status",
+      "bleachers that have an open damage report",
       "yearly budget",
       "operating zone",
       "bleacher model",

@@ -97,6 +97,8 @@ The cards:
 - **D17:** Active Open Work Orders counts the live repairs that are not finished and whose Repair
   from is in the chosen year (All time: all of them). Its caption counts the five statuses of D15;
   the sheet's line has four, and Inbound is the new one (a consequence of D15).
+  **Replaced 2026-12-04 by spec 06** (`dashboard-analytics-06-open-damage-reports-card.md`, D43 to
+  D46): the card counts live bleachers with an open damage report, not repairs.
 - **D18:** Annual Budget Utilization is read-only. It reads `MaintenanceBudgets`, USD rows only,
   and shows the spend as a percent of the budget, a line "Spent ... | Remaining ...", and red when
   the spend is over the budget. There is no pace line. A year with no row says "Budget not set".
@@ -255,7 +257,9 @@ Money is written `$1,234.56` (a minus before the dollar sign: `-$4,946.00`); "wh
   "Range: {min} – {max}" in whole dollars, with an en dash.
 - **Active Open Work Orders:** the value is `openWorkOrders.total`. The line is "No open
   repairs" when it is 0; otherwise "Inbound {n} | Triaged {n} | Waiting repair {n} | In repair
-  {n} | Confirm repair {n}", all five always, zeros included.
+  {n} | Confirm repair {n}", all five always, zeros included. **Replaced 2026-12-04 by spec 06**
+  (D43 to D46): the value is `openWorkOrders.bleachers` and the line is "{n} open reports", "1
+  open report" or "No open damage reports".
 - **Annual Budget Utilization (D18, D40):**
   - **Budget set:** the value is `usedRatio` as a percent; under it a bar filled to `usedRatio`
     (never wider than the bar); then "Spent: {spent} | Remaining: {remaining}" in whole dollars;

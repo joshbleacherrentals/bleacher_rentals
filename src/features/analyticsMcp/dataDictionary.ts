@@ -183,8 +183,9 @@ export const BUSINESS_RULES: BusinessRule[] = [
   },
   {
     topic: "Repair spend (Dashboard & Analytics)",
-    rule: "The Dashboard & Analytics page reports repair money in USD. It counts non-deleted MaintenanceEvents and their non-deleted MaintenanceLineItems; a repair belongs to the year of its event_start. A CAD repair is converted at the CAD→USD rate (Frankfurter) of its event_start day, or the latest earlier day with a rate; a repair with no rate yet is left out. Open repairs = status not completed. 'Budget used' = the year's total spend ÷ the year's budget in USD. A year's budget is its USD MaintenanceBudgets row plus its CAD row divided by 1.37 (a fixed rate, 1 USD = 1.37 CAD, not the Frankfurter rate); a year with only one of the two uses only that one (a CAD one divided by 1.37); a row of 0 counts as not set; none set = no comparison. For all time it is the sum of the yearly budgets.",
-    source: "src/features/dashboardAnalytics/utils/buildAnalytics.ts",
+    rule: "The Dashboard & Analytics page reports repair money in USD. It counts non-deleted MaintenanceEvents and their non-deleted MaintenanceLineItems; a repair belongs to the year of its event_start. A CAD repair is converted at the CAD→USD rate (Frankfurter) of its event_start day, or the latest earlier day with a rate; a repair with no rate yet is left out. Open repairs = status not completed (the Bleachers Ready card uses it: a bleacher is not ready while it is in a live open repair). The Active Open Work Orders card is not about repairs: it is the number of different live bleachers with at least one open damage report (DamageReports deleted = false, resolved_at empty, photos_uploaded true), as of today whatever the year, and its caption is the number of those reports. 'Budget used' = the year's total spend ÷ the year's budget in USD. A year's budget is its USD MaintenanceBudgets row plus its CAD row divided by 1.37 (a fixed rate, 1 USD = 1.37 CAD, not the Frankfurter rate); a year with only one of the two uses only that one (a CAD one divided by 1.37); a row of 0 counts as not set; none set = no comparison. For all time it is the sum of the yearly budgets.",
+    source:
+      "src/features/dashboardAnalytics/utils/buildAnalytics.ts, src/features/dashboardAnalytics/db/analyticsQueries.ts",
   },
   {
     topic: "Annual inspections",
@@ -566,6 +567,8 @@ export const DATA_DICTIONARY: DataDictionary = {
       is_safe_to_haul: "Legacy; false counts as major.",
       resolved_at: "Closed by a manager.",
       fixed_by_driver: "A driver says they fixed it (not a resolution).",
+      photos_uploaded:
+        "False while the photos are still uploading; the Damage Reports page and the Dashboard & Analytics card hide those reports.",
       maintenance_event_uuid: "The repair that addresses it.",
     },
   },

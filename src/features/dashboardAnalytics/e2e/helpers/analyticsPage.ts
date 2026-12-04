@@ -90,6 +90,12 @@ export function centsOf(text: string | null): number {
   return Math.round(Number(cleaned) * 100);
 }
 
+/** The caption of Active Open Work Orders for this many open reports (spec 06, D44). */
+export const openReportsNote = (reports: number) =>
+  reports === 0
+    ? "No open damage reports"
+    : `${reports} open ${reports === 1 ? "report" : "reports"}`;
+
 /** The text of "{n} of {total} ready to go" as numbers. */
 export function readyOf(text: string | null): { ready: number; total: number } | null {
   const match = (text ?? "").match(/^(\d+) of (\d+) ready to go$/);

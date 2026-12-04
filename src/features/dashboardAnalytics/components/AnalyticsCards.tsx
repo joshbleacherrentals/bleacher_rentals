@@ -1,19 +1,12 @@
 import type { ReactNode } from "react";
 import { CARD_CLASS, LABEL_CLASS } from "./AnalyticsBlock";
 import { formatPercent, formatUsd, formatUsdWhole } from "../utils/analyticsFormat";
-import type { AnalyticsFigures, OpenStatus } from "../utils/analyticsTypes";
+import type { AnalyticsFigures } from "../utils/analyticsTypes";
 
-// docs/specs/dashboard-analytics-05-page.md §2.4 (D14 to D18, D27, D40) and the board Main.dc.html.
+// docs/specs/dashboard-analytics-05-page.md §2.4 (D14 to D18, D27, D40) and the board Main.dc.html;
+// the card Active Open Work Orders is that of spec 06 (D43 to D46).
 // Five cards share one row and wrap when the screen is narrow. A card is an uppercase 12 px label,
 // a 28 px value and a 13 px grey caption.
-
-const OPEN_STATUS_LABELS: [OpenStatus, string][] = [
-  ["inbound", "Inbound"],
-  ["triaged", "Triaged"],
-  ["waiting_repair", "Waiting repair"],
-  ["in_repair", "In repair"],
-  ["confirm_repair", "Confirm repair"],
-];
 
 const RED_TEXT = "text-[#b91c1c]";
 const VALUE_CLASS = "text-[28px] leading-9 font-semibold tabular-nums";
@@ -147,13 +140,11 @@ export function AnalyticsCards({ figures }: { figures: AnalyticsFigures }) {
       <SimpleCard
         id="open"
         label="Active Open Work Orders"
-        value={String(open.total)}
+        value={String(open.bleachers)}
         note={
-          open.total === 0
-            ? "No open repairs"
-            : OPEN_STATUS_LABELS.map(([status, label]) => `${label} ${open.byStatus[status]}`).join(
-                " | ",
-              )
+          open.reports === 0
+            ? "No open damage reports"
+            : `${open.reports} open ${open.reports === 1 ? "report" : "reports"}`
         }
       />
       <BudgetCard figures={figures} />

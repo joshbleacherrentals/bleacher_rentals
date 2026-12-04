@@ -10,10 +10,12 @@ import { convertCents } from "../../utils/exchangeRates";
  * of the page worked out from the database by an independent query, because the e2e database already
  * holds repairs and other specs seed theirs at the same time, so a spec cannot assume a total. A
  * spec waits until the card equals the oracle, and checks its own seeds against the oracle.
- * docs/specs/dashboard-analytics-05-page.md §6 (S6 to S13).
+ * docs/specs/dashboard-analytics-05-page.md §6 (S6 to S13) and
+ * docs/specs/dashboard-analytics-06-open-damage-reports-card.md §7 (S14 to S16).
  *
- * It writes `MaintenanceEvents`, `MaintenanceLineItems`, `BleacherMaintEvents`, `Bleachers` and
- * `MaintenanceBudgets`, which reach a user's device only where the sync rules of
+ * It writes `MaintenanceEvents`, `MaintenanceLineItems`, `BleacherMaintEvents`, `Bleachers`,
+ * `MaintenanceBudgets`, `DamageReports` and `DamageReportPhotos`, which reach a user's device only
+ * where the sync rules of
  * docs/specs/repairs-02-sync-rules.md and docs/specs/dashboard-analytics-04-data-numbers.md §2.9 are
  * deployed.
  */
@@ -174,6 +176,44 @@ export async function expectedReady(
   return { ready: live.size - busy.size, total: live.size, busy };
 }
 
+/**
+ * Active Open Work Orders from the database (spec 06): the open reports (not deleted, not resolved,
+ * photos uploaded) that are on a live bleacher, how many different bleachers they are on, and how
+ * many open reports each bleacher has.
+ */
+export async function expectedOpenReports(supabase: SupabaseClient): Promise<{
+  bleachers: number;
+  reports: number;
+  perBleacher: Map<string, number>;
+}> {
+  const live = await fetchAll<{ id: string }>(
+    (from, to) =>
+      supabase.from("Bleachers").select("id").eq("deleted", false).order("id").range(from, to),
+    "oracle live bleachers",
+  );
+  const open = await fetchAll<{ id: string; bleacher_uuid: string | null }>(
+    (from, to) =>
+      supabase
+        .from("DamageReports")
+        .select("id, bleacher_uuid")
+        .eq("deleted", false)
+        .is("resolved_at", null)
+        .eq("photos_uploaded", true)
+        .order("id")
+        .range(from, to),
+    "oracle open reports",
+  );
+  const liveIds = new Set(live.map((b) => b.id));
+  const perBleacher = new Map<string, number>();
+  let reports = 0;
+  for (const report of open) {
+    if (report.bleacher_uuid === null || !liveIds.has(report.bleacher_uuid)) continue;
+    reports += 1;
+    perBleacher.set(report.bleacher_uuid, (perBleacher.get(report.bleacher_uuid) ?? 0) + 1);
+  }
+  return { bleachers: perBleacher.size, reports, perBleacher };
+}
+
 // ---- The seeds -----------------------------------------------------------------------------------
 
 export type AnalyticsFixtures = Awaited<ReturnType<typeof createAnalyticsFixtures>>;
@@ -187,6 +227,7 @@ export async function createAnalyticsFixtures() {
 
   const bleacherIds: string[] = [];
   const eventIds: string[] = [];
+  const reportIds: string[] = [];
   /** A budget row this fixture made, or the row it replaced and must put back. */
   const budgets: { id: string; year: number; restore: number | null }[] = [];
 
@@ -266,6 +307,53 @@ export async function createAnalyticsFixtures() {
     return { id, cents };
   }
 
+  /**
+   * A damage report on `bleacher`, with one photo. The photo is `uploaded` unless the case says
+   * `pending`: the database sets `photos_uploaded` from the photo, so the report is open for the
+   * page when its photo is uploaded and is still being uploaded when it is pending (D46).
+   */
+  async function addReport(
+    bleacher: BleacherRef,
+    options: { photo?: "uploaded" | "pending" } = {},
+  ): Promise<string> {
+    const res = await supabase
+      .from("DamageReports")
+      .insert({
+        bleacher_uuid: bleacher.uuid,
+        seat_damage: "minor",
+        haul_damage: "none",
+        is_safe_to_sit: false,
+        is_safe_to_haul: true,
+        note: `e2e analytics ${suffix}`,
+      })
+      .select("id")
+      .single();
+    const id = check(res.data, res.error, "report").id as string;
+    reportIds.push(id);
+    const photo = await supabase.from("DamageReportPhotos").insert({
+      damage_report_uuid: id,
+      photo_path: `e2e/${suffix}/analytics-${id}.jpg`,
+      upload_status: options.photo ?? "uploaded",
+    });
+    if (photo.error) throw new Error(`fixture report photo failed: ${photo.error.message}`);
+    return id;
+  }
+
+  /** Resolves a report, as a manager does with Mark as Resolved. */
+  async function resolveReport(reportId: string) {
+    const res = await supabase
+      .from("DamageReports")
+      .update({ resolved_at: new Date().toISOString() })
+      .eq("id", reportId);
+    if (res.error) throw new Error(`fixture resolve failed: ${res.error.message}`);
+  }
+
+  /** Deletes a report (soft, as the app does). */
+  async function deleteReport(reportId: string) {
+    const res = await supabase.from("DamageReports").update({ deleted: true }).eq("id", reportId);
+    if (res.error) throw new Error(`fixture report delete failed: ${res.error.message}`);
+  }
+
   async function setStatus(repairId: string, status: RepairStatus) {
     const res = await supabase
       .from("MaintenanceEvents")
@@ -314,9 +402,14 @@ export async function createAnalyticsFixtures() {
     supabase,
     addBleacher,
     addRepair,
+    addReport,
+    resolveReport,
+    deleteReport,
     setStatus,
     setBudget,
     cleanup: async () => {
+      await supabase.from("DamageReportPhotos").delete().in("damage_report_uuid", reportIds);
+      await supabase.from("DamageReports").delete().in("id", reportIds);
       await supabase.from("MaintenanceLineItems").delete().in("maintenance_event_uuid", eventIds);
       await supabase.from("BleacherMaintEvents").delete().in("maintenance_event_uuid", eventIds);
       await supabase.from("MaintenanceEvents").delete().in("id", eventIds);

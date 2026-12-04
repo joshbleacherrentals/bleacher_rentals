@@ -1,7 +1,7 @@
 import { db } from "@/components/providers/SystemProvider";
 
 /**
- * The eight local queries behind Dashboard & Analytics. Each returns a compiled Kysely query with
+ * The nine local queries behind Dashboard & Analytics. Each returns a compiled Kysely query with
  * its own row type; `useAnalyticsData` ties every one to its type with `expect<T>()`, so a change
  * to the local schema breaks the build here. The rules that turn the rows into figures are in
  * `../utils/buildAnalytics.ts`. docs/specs/dashboard-analytics-04-data-numbers.md §2.1.
@@ -132,5 +132,22 @@ export function buildAnalyticsBudgetsQuery() {
   return db
     .selectFrom("MaintenanceBudgets as mb")
     .select(["mb.year as year", "mb.currency as currency", "mb.amount_cents as amountCents"])
+    .compile();
+}
+
+export type RawAnalyticsDamageReport = { id: string; bleacherUuid: string | null };
+
+/**
+ * The open damage reports (spec 06, D46): not deleted, not resolved, and with the photos uploaded,
+ * as the Damage Reports page shows them. A report that a repair holds, or that a driver marked
+ * fixed, is still open. The live-bleacher check is made in `buildAnalytics` (D45).
+ */
+export function buildAnalyticsDamageReportsQuery() {
+  return db
+    .selectFrom("DamageReports as dr")
+    .select(["dr.id as id", "dr.bleacher_uuid as bleacherUuid"])
+    .where("dr.deleted", "=", 0)
+    .where("dr.resolved_at", "is", null)
+    .where("dr.photos_uploaded", "=", 1)
     .compile();
 }

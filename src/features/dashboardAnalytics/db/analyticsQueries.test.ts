@@ -54,6 +54,7 @@ const {
   buildAnalyticsVendorsQuery,
   buildAnalyticsCategoriesQuery,
   buildAnalyticsBudgetsQuery,
+  buildAnalyticsDamageReportsQuery,
 } = await import("./analyticsQueries");
 
 beforeEach(() => {
@@ -79,6 +80,10 @@ beforeEach(() => {
     create table "Zones" (id text primary key, display_name text, description text);
     create table "Vendors" (id text primary key, display_name text, created_at text);
     create table "DamageCategories" (id text primary key, name text, is_active integer);
+    create table "DamageReports" (
+      id text primary key, bleacher_uuid text, resolved_at text, deleted integer,
+      photos_uploaded integer, maintenance_event_uuid text, fixed_by_driver integer
+    );
     create table "MaintenanceBudgets" (
       id text primary key, created_at text, year integer, currency text, amount_cents integer
     );
@@ -250,6 +255,61 @@ describe("buildAnalyticsBleachersQuery", () => {
   });
 });
 
+describe("buildAnalyticsDamageReportsQuery", () => {
+  const insert = (
+    id: string,
+    bleacher: string | null,
+    over: { resolved_at?: string | null; deleted?: number; photos_uploaded?: number } = {},
+    extra: { maintenance_event_uuid?: string | null; fixed_by_driver?: number } = {},
+  ) =>
+    sqlite
+      .prepare(
+        `insert into "DamageReports"
+           (id, bleacher_uuid, resolved_at, deleted, photos_uploaded, maintenance_event_uuid,
+            fixed_by_driver)
+         values (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        id,
+        bleacher,
+        over.resolved_at ?? null,
+        over.deleted ?? 0,
+        over.photos_uploaded ?? 1,
+        extra.maintenance_event_uuid ?? null,
+        extra.fixed_by_driver ?? 0,
+      );
+
+  it("returns the open reports only, with the columns of its row type (D46)", () => {
+    insert("open", "b1");
+    insert("resolved", "b1", { resolved_at: "2026-12-01T10:00:00Z" });
+    insert("deleted", "b2", { deleted: 1 });
+    insert("uploading", "b3", { photos_uploaded: 0 });
+    expect(run(buildAnalyticsDamageReportsQuery())).toEqual([{ id: "open", bleacherUuid: "b1" }]);
+  });
+
+  it("keeps a report that a repair holds and a report a driver marked fixed: both are still open", () => {
+    insert("held", "b1", {}, { maintenance_event_uuid: "r1" });
+    insert("claimed", "b2", {}, { fixed_by_driver: 1 });
+    expect(run(buildAnalyticsDamageReportsQuery())).toEqual([
+      { id: "held", bleacherUuid: "b1" },
+      { id: "claimed", bleacherUuid: "b2" },
+    ]);
+  });
+
+  it("still returns a report with no bleacher (the hook drops it)", () => {
+    insert("orphan", null);
+    expect(run(buildAnalyticsDamageReportsQuery())).toEqual([{ id: "orphan", bleacherUuid: null }]);
+  });
+
+  it("compiles to the table DamageReports with the three filters of D46", () => {
+    const { sql } = buildAnalyticsDamageReportsQuery();
+    expect(sql).toContain('from "DamageReports"');
+    expect(sql).toMatch(/"deleted" = \?|"deleted" = 0/);
+    expect(sql).toContain('"resolved_at" is null');
+    expect(sql).toMatch(/"photos_uploaded" = \?|"photos_uploaded" = 1/);
+  });
+});
+
 describe("the lists", () => {
   it("returns every zone with its name", () => {
     sqlite.prepare(`insert into "Zones" (id, display_name) values ('z1', 'Zone 2')`).run();
@@ -301,6 +361,7 @@ describe("the app's bound db", () => {
       buildAnalyticsVendorsQuery();
       buildAnalyticsCategoriesQuery();
       buildAnalyticsBudgetsQuery();
+      buildAnalyticsDamageReportsQuery();
     }).not.toThrow();
   });
 
@@ -313,12 +374,13 @@ describe("the app's bound db", () => {
     expect(source).not.toMatch(/\bfn\./);
   });
 
-  it("filters on deleted = 0 in the four queries that read live rows", () => {
+  it("filters on deleted = 0 in the five queries that read live rows", () => {
     const sqls = [
       buildAnalyticsRepairsQuery(),
       buildAnalyticsServicesQuery(),
       buildAnalyticsRepairBleachersQuery(),
       buildAnalyticsBleachersQuery(),
+      buildAnalyticsDamageReportsQuery(),
     ].map((q) => q.sql);
     for (const sql of sqls) expect(sql).toMatch(/"deleted" = \?|"deleted" = 0/);
     // The services query checks the service and its repair.

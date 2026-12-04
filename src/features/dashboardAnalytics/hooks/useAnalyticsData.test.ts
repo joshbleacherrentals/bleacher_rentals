@@ -58,6 +58,7 @@ const TABLES = [
   "Vendors",
   "DamageCategories",
   "MaintenanceBudgets",
+  "DamageReports",
 ] as const;
 
 function answered(table: (typeof TABLES)[number], data: any[]) {
@@ -81,19 +82,19 @@ beforeEach(() => {
 });
 
 describe("useAnalyticsData", () => {
-  it("reads the eight tables", () => {
+  it("reads the nine tables", () => {
     read();
     expect([...new Set(asked)].sort()).toEqual([...TABLES].sort());
-    expect(asked).toHaveLength(8);
+    expect(asked).toHaveLength(9);
   });
 
-  it("is loading until all eight queries have answered", () => {
+  it("is loading until all nine queries have answered", () => {
     expect(read().isLoading).toBe(true);
-    for (const table of TABLES.slice(0, 7)) {
+    for (const table of TABLES.slice(0, 8)) {
       answered(table, []);
       expect(read().isLoading).toBe(true);
     }
-    answered(TABLES[7], []);
+    answered(TABLES[8], []);
     expect(read().isLoading).toBe(false);
   });
 
@@ -104,6 +105,7 @@ describe("useAnalyticsData", () => {
       services: [],
       repairBleachers: [],
       bleachers: [],
+      damageReports: [],
       zones: [],
       vendors: [],
       categories: [],
@@ -141,6 +143,7 @@ describe("useAnalyticsData", () => {
     answered("Vendors", [{ id: "v1", name: "Kaypark" }]);
     answered("DamageCategories", [{ id: "c1", name: "Welding", isActive: 1 }]);
     answered("MaintenanceBudgets", [{ year: 2026, currency: "USD", amountCents: 1000000 }]);
+    answered("DamageReports", [{ id: "d1", bleacherUuid: "b1" }]);
 
     const { inputs, isLoading } = read();
     expect(isLoading).toBe(false);
@@ -170,6 +173,7 @@ describe("useAnalyticsData", () => {
       ],
       repairBleachers: [{ repairId: "r1", bleacherId: "b1" }],
       bleachers: [{ id: "b1", zoneId: "z1", modelNumber: "TSP15-450" }],
+      damageReports: [{ id: "d1", bleacherId: "b1" }],
       zones: [{ id: "z1", name: "Zone 2" }],
       vendors: [{ id: "v1", name: "Kaypark" }],
       categories: [{ id: "c1", name: "Welding", isActive: true }],
@@ -207,6 +211,7 @@ describe("useAnalyticsData", () => {
     answered("Vendors", [{ id: "v1", name: null }]);
     answered("DamageCategories", [{ id: "c1", name: null, isActive: null }]);
     answered("MaintenanceBudgets", [{ year: null, currency: null, amountCents: null }]);
+    answered("DamageReports", []);
 
     const { inputs } = read();
     expect(inputs.repairs[0]).toEqual({
@@ -231,7 +236,7 @@ describe("useAnalyticsData", () => {
     expect(inputs.vendors[0].name).toBe("");
   });
 
-  it("drops a service with no repair, a junction row with a missing end and a budget with no year", () => {
+  it("drops a service with no repair, a junction row with a missing end, a budget with no year and a report with no bleacher", () => {
     answered("MaintenanceEvents", []);
     answered("MaintenanceLineItems", [
       {
@@ -254,9 +259,14 @@ describe("useAnalyticsData", () => {
     answered("Vendors", []);
     answered("DamageCategories", []);
     answered("MaintenanceBudgets", [{ year: null, currency: "USD", amountCents: 5 }]);
+    answered("DamageReports", [
+      { id: "d1", bleacherUuid: null },
+      { id: "d2", bleacherUuid: "b2" },
+    ]);
     const { inputs } = read();
     expect(inputs.services).toEqual([]);
     expect(inputs.repairBleachers).toEqual([]);
     expect(inputs.budgets).toEqual([]);
+    expect(inputs.damageReports).toEqual([{ id: "d2", bleacherId: "b2" }]);
   });
 });

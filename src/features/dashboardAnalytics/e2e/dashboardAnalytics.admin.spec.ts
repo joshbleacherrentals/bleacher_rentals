@@ -1,4 +1,5 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { formatPercent, formatUsd, formatUsdWhole } from "../utils/analyticsFormat";
 import { convertCents } from "../utils/exchangeRates";
 import {
@@ -12,6 +13,7 @@ import {
   failRates,
   mockRates,
   openAnalytics,
+  openReportsNote,
   periodButton,
   periodOption,
   readyOf,
@@ -21,6 +23,7 @@ import {
   SERVICE_USD,
   SERVICE_USD_2,
   YEARS,
+  expectedOpenReports,
   expectedReady,
   expectedSpendCents,
   serviceTotal,
@@ -33,7 +36,8 @@ import {
  * the card equals the figure worked out from the database (the oracles of the fixtures), and the
  * scenarios that need an exact total seed into a year no real repair is in. The Frankfurter calls
  * are answered by `page.route`; no spec reaches the real API. Written, not run (project rule).
- * Spec: docs/specs/dashboard-analytics-05-page.md §6 (S6 to S10, S12).
+ * Spec: docs/specs/dashboard-analytics-05-page.md §6 (S6 to S10, S12) and
+ * docs/specs/dashboard-analytics-06-open-damage-reports-card.md §7 (S14 to S16).
  */
 
 const POLL = { timeout: 60_000 };
@@ -294,6 +298,86 @@ test.describe("Dashboard & Analytics (administrator)", () => {
       await expect(page.getByTestId("budget-over-badge")).toHaveText("Over budget");
       await expect(page.getByTestId("budget-value")).toHaveCSS("color", "rgb(185, 28, 28)");
       await expect(page.getByTestId("budget-line-1")).toContainText("Remaining: -$");
+    });
+  });
+
+  /**
+   * Waits until the card Active Open Work Orders equals the database, then returns what the
+   * database says. The e2e database is shared and other specs seed reports at the same time, so a
+   * total is never assumed: the seeds are checked per bleacher.
+   */
+  const settleOpenCard = async (page: Page, supabase: SupabaseClient) => {
+    let seen: Awaited<ReturnType<typeof expectedOpenReports>> | null = null;
+    await expect
+      .poll(async () => {
+        seen = await expectedOpenReports(supabase);
+        return (
+          (await cardValue(page, "open").textContent()) === String(seen.bleachers) &&
+          (await cardNote(page, "open").textContent()) === openReportsNote(seen.reports)
+        );
+      }, POLL)
+      .toBe(true);
+    if (seen === null) throw new Error("the open card never settled");
+    return seen as Awaited<ReturnType<typeof expectedOpenReports>>;
+  };
+
+  test("S14: two open reports on one bleacher count that bleacher once, the caption counts both, and the period does not move the card", async ({
+    page,
+  }) => {
+    await withFixtures(async (fx) => {
+      const bleacher = await fx.addBleacher();
+      await openAnalytics(page);
+      const free = await settleOpenCard(page, fx.supabase);
+      expect(free.perBleacher.has(bleacher.uuid)).toBe(false);
+
+      await fx.addReport(bleacher);
+      await fx.addReport(bleacher);
+      const held = await settleOpenCard(page, fx.supabase);
+      expect(held.perBleacher.get(bleacher.uuid)).toBe(2);
+
+      // The card is about today: choosing another period does not move it.
+      const value = await cardValue(page, "open").textContent();
+      const note = await cardNote(page, "open").textContent();
+      await choosePeriod(page, "All time");
+      await expect(cardValue(page, "open")).toHaveText(value ?? "");
+      await expect(cardNote(page, "open")).toHaveText(note ?? "");
+      await choosePeriod(page, String(YEARS.list));
+      await expect(cardValue(page, "open")).toHaveText(value ?? "");
+      await expect(cardNote(page, "open")).toHaveText(note ?? "");
+    });
+  });
+
+  test("S15: a resolved report, a deleted report and a report with its photo still uploading change neither number", async ({
+    page,
+  }) => {
+    await withFixtures(async (fx) => {
+      const bleacher = await fx.addBleacher();
+      const resolved = await fx.addReport(bleacher);
+      await fx.resolveReport(resolved);
+      const deleted = await fx.addReport(bleacher);
+      await fx.deleteReport(deleted);
+      await fx.addReport(bleacher, { photo: "pending" });
+
+      await openAnalytics(page);
+      const seen = await settleOpenCard(page, fx.supabase);
+      // The database holds three reports of this bleacher and none of them is open for the page.
+      expect(seen.perBleacher.has(bleacher.uuid)).toBe(false);
+    });
+  });
+
+  test("S16: when the open reports are resolved the card goes back", async ({ page }) => {
+    await withFixtures(async (fx) => {
+      const bleacher = await fx.addBleacher();
+      const first = await fx.addReport(bleacher);
+      const second = await fx.addReport(bleacher);
+      await openAnalytics(page);
+      const held = await settleOpenCard(page, fx.supabase);
+      expect(held.perBleacher.get(bleacher.uuid)).toBe(2);
+
+      await fx.resolveReport(first);
+      await fx.resolveReport(second);
+      const back = await settleOpenCard(page, fx.supabase);
+      expect(back.perBleacher.has(bleacher.uuid)).toBe(false);
     });
   });
 });

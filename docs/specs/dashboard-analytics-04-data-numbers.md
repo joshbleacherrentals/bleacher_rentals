@@ -96,6 +96,8 @@ The cards:
 - **D17:** Active Open Work Orders counts the live repairs that are not finished and whose Repair
   from is in the chosen year (All time: all of them). Its caption counts the five statuses of D15;
   the sheet's line has four, and Inbound is the new one (a consequence of D15).
+  **Replaced 2026-12-04 by spec 06** (`dashboard-analytics-06-open-damage-reports-card.md`, D43 to
+  D46): the card counts live bleachers with an open damage report, not repairs.
 - **D18:** Annual Budget Utilization is read-only. It reads `MaintenanceBudgets`, USD rows only,
   and shows the spend as a percent of the budget, a line "Spent ... | Remaining ...", and red when
   the spend is over the budget. There is no pace line. A year with no row says "Budget not set".
@@ -295,7 +297,9 @@ export function oldestCadDay(repairs: AnalyticsRepair[]): string | null;
   the totals and tables but not here.
 - **Active Open Work Orders** (`openWorkOrders`): the repairs in the period that have a rate and
   whose status is not `completed` (D15). `byStatus` counts them for `inbound`, `triaged`,
-  `waiting_repair`, `in_repair` and `confirm_repair`; `total` is their sum (D17).
+  `waiting_repair`, `in_repair` and `confirm_repair`; `total` is their sum (D17). **Replaced
+  2026-12-04 by spec 06** (D43 to D46): `openWorkOrders` is `{ bleachers, reports }`, the live
+  bleachers with an open damage report and those reports, about today and not about the period.
 - **Annual Budget Utilization** (`budget`):
   - **A year:** the row of `MaintenanceBudgets` with that year and the currency USD. Its amount
     is the budget when it is above 0; otherwise the budget is not set (D40).

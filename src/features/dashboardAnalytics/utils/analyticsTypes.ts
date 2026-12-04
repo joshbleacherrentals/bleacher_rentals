@@ -1,6 +1,7 @@
 // docs/specs/dashboard-analytics-04-data-numbers.md §3. The locked contracts: the inputs of the page
-// (what the eight local queries give) and the figures that `buildAnalytics` returns. A change to a
-// type here needs a new "Approved" on the spec.
+// (what the nine local queries give) and the figures that `buildAnalytics` returns. A change to a
+// type here needs a new "Approved" on the spec. Spec 06 (open damage reports) added the ninth input
+// and changed the card Active Open Work Orders.
 
 export type RepairStatus =
   | "inbound"
@@ -9,7 +10,6 @@ export type RepairStatus =
   | "in_repair"
   | "confirm_repair"
   | "completed";
-export type OpenStatus = Exclude<RepairStatus, "completed">;
 
 export type Period = { kind: "year"; year: number } | { kind: "all" };
 
@@ -34,6 +34,8 @@ export type AnalyticsService = {
 };
 export type AnalyticsRepairBleacher = { repairId: string; bleacherId: string };
 export type AnalyticsBleacher = { id: string; zoneId: string | null; modelNumber: string | null };
+/** An open damage report (not deleted, not resolved, photos uploaded) on a bleacher (spec 06). */
+export type AnalyticsDamageReport = { id: string; bleacherId: string };
 export type AnalyticsZone = { id: string; name: string };
 export type AnalyticsVendor = { id: string; name: string };
 export type AnalyticsCategory = { id: string; name: string; isActive: boolean };
@@ -44,6 +46,7 @@ export type AnalyticsInputs = {
   services: AnalyticsService[];
   repairBleachers: AnalyticsRepairBleacher[];
   bleachers: AnalyticsBleacher[];
+  damageReports: AnalyticsDamageReport[];
   zones: AnalyticsZone[];
   vendors: AnalyticsVendor[];
   categories: AnalyticsCategory[];
@@ -116,7 +119,8 @@ export type AnalyticsFigures = {
     ready: { ready: number; total: number; ratio: number };
     avgPerBleacherCents: number;
     rangeCents: { min: number; max: number };
-    openWorkOrders: { total: number; byStatus: Record<OpenStatus, number> };
+    // The different live bleachers with an open damage report, and those reports (spec 06, D43-D46).
+    openWorkOrders: { bleachers: number; reports: number };
     budget: {
       setCents: number | null;
       spentCents: number;
