@@ -125,7 +125,11 @@ export function ServiceRow({
         "",
         service.categoryName ? <CategoryChip name={service.categoryName} /> : <Dash />,
       )}
-      {cell("severity", "", <SeverityPill severity={service.severity} />)}
+      {cell(
+        "severity",
+        "",
+        service.severity ? <SeverityPill severity={service.severity} /> : <Dash />,
+      )}
       {cell(
         "reported",
         "whitespace-nowrap tabular-nums",

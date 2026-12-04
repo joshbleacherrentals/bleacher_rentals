@@ -177,14 +177,15 @@ export const BUSINESS_RULES: BusinessRule[] = [
   },
   {
     topic: "Repairs",
-    rule: "MaintenanceEvents = one repair = one vendor invoice. status: inbound → triaged → waiting_repair → in_repair → confirm_repair → completed (completed_at stamped). cost_cents = the invoice total = sum of non-deleted MaintenanceLineItems labor + parts + tax + freight (kept by a trigger), in MaintenanceEvents.currency. zone_uuid = the zone the bleacher was in at event_start. MaintenanceBudgets = one budget per year and currency; Dashboard & Analytics compares the USD budget (see Repair spend).",
+    rule: "MaintenanceEvents = one repair = one vendor invoice. status: inbound → triaged → waiting_repair → in_repair → confirm_repair → completed (completed_at stamped). cost_cents = the invoice total = sum of non-deleted MaintenanceLineItems labor + parts + tax + freight (kept by a trigger), in MaintenanceEvents.currency. zone_uuid = the zone the bleacher was in at event_start. MaintenanceBudgets = one budget per year and currency (USD or CAD); Dashboard & Analytics compares the year's budget in USD (see Repair spend).",
     source:
       "src/features/repairs/utils/repairStatus.ts, supabase/migrations/20261123120000_maintenance_schema.sql",
   },
   {
     topic: "Repair spend (Dashboard & Analytics)",
-    rule: "The Dashboard & Analytics page reports repair money in USD. It counts non-deleted MaintenanceEvents and their non-deleted MaintenanceLineItems; a repair belongs to the year of its event_start. A CAD repair is converted at the CAD→USD rate (Frankfurter) of its event_start day, or the latest earlier day with a rate; a repair with no rate yet is left out. Open repairs = status not completed. 'Budget used' = the year's total spend ÷ the USD MaintenanceBudgets row for that year (CAD budgets are ignored; none set = no comparison).",
-    source: "src/features/dashboardAnalytics/utils/buildAnalytics.ts",
+    rule: "The Dashboard & Analytics page reports repair money in USD. It counts non-deleted MaintenanceEvents and their non-deleted MaintenanceLineItems; a repair belongs to the year of its event_start. A CAD repair is converted at the CAD→USD rate (Frankfurter) of its event_start day, or the latest earlier day with a rate; a repair with no rate yet is left out. The Bleachers Ready card is not about repairs: it is the share of live bleachers that have no open major damage report (DamageReports deleted = false, resolved_at empty, photos_uploaded true, severity major by the Damage report severity rule: a seat or haul side is major, or its column says none and its is_safe_to_* flag is not true; a minor column stays minor), as of today whatever the year; a bleacher in an open repair is ready unless it has such a report. The Active Open Work Orders card is not about repairs either: it is the number of different live bleachers with at least one open damage report (DamageReports deleted = false, resolved_at empty, photos_uploaded true), as of today whatever the year, and its caption is the number of those reports. 'Budget used' = the year's total spend ÷ the year's budget in USD. A year's budget is its USD MaintenanceBudgets row plus its CAD row divided by 1.37 (a fixed rate, 1 USD = 1.37 CAD, not the Frankfurter rate); a year with only one of the two uses only that one (a CAD one divided by 1.37); a row of 0 counts as not set; none set = no comparison. For all time it is the sum of the yearly budgets. The Completed Repairs Cost Breakdown block adds up labor_cents, parts_cents, tax_cents and freight_cents of the non-deleted MaintenanceLineItems of non-deleted MaintenanceEvents whose status is completed, in the year of event_start (every year for all time), in USD (a CAD repair is converted whole at its event_start rate and left out when it has no rate yet); a completed repair with no line items adds nothing, and repairs in any other status are not counted, so its four numbers differ from the total spend, which counts every status.",
+    source:
+      "src/features/dashboardAnalytics/utils/buildAnalytics.ts, src/features/dashboardAnalytics/db/analyticsQueries.ts",
   },
   {
     topic: "Annual inspections",
@@ -239,7 +240,8 @@ export const DATA_DICTIONARY: DataDictionary = {
       finance_contact_uuid: "Billing contact.",
       lead_submission: "Raw website-form JSON; not null = inbound web lead.",
       lost_reason: "Why it was lost (required when lost; null on older lost events).",
-      is_qbo: "Set by hand once staff entered the event in QuickBooks.",
+      is_qbo:
+        "Set by hand once staff entered the event in QuickBooks. A one-time backfill (migration 20261203120000) also set it to true on live booked events that had already ended and had a price of 0 or null, so true does not always mean staff ticked it.",
       qbo_invoice_id: "Invoice created by the QuickBooks integration.",
       qbo_invoice_mismatch:
         "The QuickBooks invoice differs from the quote (reasons in qbo_invoice_mismatch_reasons, JSON).",
@@ -565,6 +567,8 @@ export const DATA_DICTIONARY: DataDictionary = {
       is_safe_to_haul: "Legacy; false counts as major.",
       resolved_at: "Closed by a manager.",
       fixed_by_driver: "A driver says they fixed it (not a resolution).",
+      photos_uploaded:
+        "False while the photos are still uploading; the Damage Reports page and the Dashboard & Analytics card hide those reports.",
       maintenance_event_uuid: "The repair that addresses it.",
     },
   },
@@ -574,6 +578,11 @@ export const DATA_DICTIONARY: DataDictionary = {
   DamageReportCategories: { purpose: "Categories of a damage report (many per report)." },
   DamageCategories: {
     purpose: "Damage categories (Tires, Wiring, Jacks, …); is_active instead of delete.",
+    columns: {
+      name: "Unique. Cannot be renamed once a damage report or a repair line refers to the category (the database refuses it).",
+      is_active:
+        "false = switched off on the Maintenance Settings page: no longer offered for new damage reports and repair lines. Reports and lines that already have the category keep it, so count inactive categories in totals and reports about the past.",
+    },
   },
   DamageReportPhotos: { purpose: "Photos of a damage report (files, not data)." },
   MaintenanceEvents: {
@@ -587,8 +596,19 @@ export const DATA_DICTIONARY: DataDictionary = {
   MaintenanceLineItems: {
     purpose:
       "Repair lines: one bleacher and damage category each, with labor, parts, tax and freight cents.",
+    columns: {
+      severity:
+        "minor | major | routine, or NULL when whoever entered the repair gave none (optional since 2026-12-04). NULL means 'not stated', not 'minor'; do not count it as minor. Older lines made by the repair backfill carry 'minor' because the column was required then.",
+    },
   },
-  MaintenanceBudgets: { purpose: "Maintenance budget per year and currency." },
+  MaintenanceBudgets: {
+    purpose: "Maintenance budget per year and currency.",
+    columns: {
+      currency:
+        "USD or CAD, at most one budget per year and currency. Dashboard & Analytics joins a year's two budgets at 1 USD = 1.37 CAD (see Repair spend).",
+      amount_cents: "The yearly budget in cents of its own currency. 0 counts as not set.",
+    },
+  },
   MaintenancePhotos: { purpose: "Photos of a repair (files, not data)." },
   Vendors: {
     purpose:

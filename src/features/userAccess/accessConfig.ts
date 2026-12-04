@@ -56,6 +56,7 @@ const ROLE_CONFIG: Record<WebRole, RoleConfig> = {
       "/dev-tools",
       "/sales-offices",
       "/storage-locations",
+      "/maintenance-settings",
       "/terms-and-conditions",
       "/pricing-matrix",
       "/quote",
@@ -156,6 +157,8 @@ const ROLE_CONFIG: Record<WebRole, RoleConfig> = {
     // segment (pathMatches), so /dashboard does not open it.
     // /vendors: the Vendors page, where they list, add and edit the repair and driver vendors
     // (docs/specs/vendors-page.md D4, D5).
+    // /maintenance-settings: the Maintenance Settings page under Configuration, for the options
+    // that only an administrator and a maintainer set. Nobody else has it.
     allowedPaths: [
       "/dashboard",
       "/annual-inspections",
@@ -163,6 +166,7 @@ const ROLE_CONFIG: Record<WebRole, RoleConfig> = {
       "/repairs",
       "/dashboard-analytics",
       "/vendors",
+      "/maintenance-settings",
       "/permissions",
       "/blocked-emails",
       "/changelog",

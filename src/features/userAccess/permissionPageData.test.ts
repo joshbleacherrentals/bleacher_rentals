@@ -1600,7 +1600,7 @@ describe("the Dashboard & Analytics row (dashboard-analytics specs 02 and 05)", 
 
   it("describes the page, in US dollars, as read-only", () => {
     expect(row?.description).toBe(
-      "The Dashboard & Analytics page, in the Quality Assurance menu. It adds up what the fleet's repairs cost, in US dollars (a repair paid in Canadian dollars is converted at the exchange rate of the day it starts), for a year or for all time: the total spend, the share of bleachers that are not in an open repair, the average spend per bleacher, the open repairs by status and how much of the yearly budget is used; the cost by operating zone, by bleacher model and by damage category, with a chart; and the six vendors with the most labor and parts spend. Everything on the page is read only.",
+      "The Dashboard & Analytics page, in the Quality Assurance menu. It adds up what the fleet's repairs cost, in US dollars (a repair paid in Canadian dollars is converted at the exchange rate of the day it starts), for a year or for all time: the total spend, the share of bleachers with no open major damage report, the average spend per bleacher, the bleachers that have an open damage report and how much of the yearly budget is used; the cost by operating zone, by bleacher model and by damage category, with a chart; the six vendors with the most labor and parts spend; and the labor, parts, tax and freight of the completed repairs. Everything on the page is read only.",
     );
   });
 
@@ -1610,8 +1610,9 @@ describe("the Dashboard & Analytics row (dashboard-analytics specs 02 and 05)", 
       "in US dollars",
       "converted at the exchange rate",
       "total spend",
+      "the share of bleachers with no open major damage report",
       "average spend per bleacher",
-      "open repairs by status",
+      "bleachers that have an open damage report",
       "yearly budget",
       "operating zone",
       "bleacher model",
@@ -1619,6 +1620,7 @@ describe("the Dashboard & Analytics row (dashboard-analytics specs 02 and 05)", 
       "with a chart",
       "six vendors",
       "labor and parts",
+      "labor, parts, tax and freight of the completed repairs",
       "read only",
     ]) {
       expect(description, part).toContain(part);
@@ -1793,5 +1795,164 @@ describe("Payment Schedule", () => {
 
   it("the accountant's role description says it changes the payment schedule", () => {
     expect(ROLE_DESCRIPTIONS.accountant).toMatch(/change its payment schedule/);
+  });
+});
+
+// The Maintenance Settings page under Configuration: opened by an administrator and a maintainer,
+// nobody else. It is empty for now; the matrix row says who may open it so that the options added
+// to it later start from the right audience.
+describe("Maintenance Settings", () => {
+  const row = PERMISSIONS.find((p) => p.label === "Maintenance Settings");
+
+  it("is a Configuration row that answers for every role, right after Zone Manager", () => {
+    expect(row).toBeDefined();
+    expect(row?.category).toBe("Configuration");
+    expect(Object.keys(row?.roles ?? {}).sort()).toEqual(Object.keys(ROLE_LABELS).sort());
+    const labels = PERMISSIONS.map((p) => p.label);
+    expect(labels.indexOf("Maintenance Settings")).toBe(labels.indexOf("Zone Manager") + 1);
+  });
+
+  it("is full for an admin and a maintainer, and none for every other role", () => {
+    const levels = Object.fromEntries(
+      Object.entries(row?.roles ?? {}).map(([role, access]) => [role, access.level]),
+    );
+    expect(levels).toEqual({
+      admin: "full",
+      account_manager: "none",
+      accountant: "none",
+      viewer: "none",
+      developer: "none",
+      driver: "none",
+      maintainer: "full",
+    });
+  });
+
+  it("tells an admin and a maintainer that they open the page and every tab on it", () => {
+    for (const role of ["admin", "maintainer"] as const) {
+      expect(row?.roles[role].note, role).toMatch(/every tab on it/i);
+    }
+  });
+
+  it("is in the maintainer's role description, with its Damage Categories tab, and in the note that lists what a maintainer has", () => {
+    expect(ROLE_DESCRIPTIONS.maintainer).toContain("Maintenance Settings");
+    expect(ROLE_DESCRIPTIONS.maintainer).toContain("Damage Categories tab");
+    expect(ROLE_DESCRIPTIONS.maintainer).toContain("Budget tab");
+    const zoneManager = PERMISSIONS.find((p) => p.label === "Zone Manager");
+    expect(zoneManager?.roles.maintainer.note).toContain("Maintenance Settings");
+  });
+});
+
+// The Damage Categories tab of the Maintenance Settings page: an administrator and a maintainer add,
+// rename, deactivate and reactivate categories; nobody else opens the page. The database already
+// lets only those two roles write the table, and has no delete policy.
+describe("Damage Categories", () => {
+  const row = PERMISSIONS.find((p) => p.label === "Damage Categories");
+
+  it("is a Configuration row that answers for every role, right after Maintenance Settings", () => {
+    expect(row).toBeDefined();
+    expect(row?.category).toBe("Configuration");
+    expect(Object.keys(row?.roles ?? {}).sort()).toEqual(Object.keys(ROLE_LABELS).sort());
+    const labels = PERMISSIONS.map((p) => p.label);
+    expect(labels.indexOf("Damage Categories")).toBe(labels.indexOf("Maintenance Settings") + 1);
+  });
+
+  // The name of a category that a damage report or a repair line refers to is locked, so the two
+  // roles that manage categories are `custom`, not `full`.
+  it("is custom for an admin and a maintainer, and none for every other role", () => {
+    const levels = Object.fromEntries(
+      Object.entries(row?.roles ?? {}).map(([role, access]) => [role, access.level]),
+    );
+    expect(levels).toEqual({
+      admin: "custom",
+      account_manager: "none",
+      accountant: "none",
+      viewer: "none",
+      developer: "none",
+      driver: "none",
+      maintainer: "custom",
+    });
+  });
+
+  it("tells both roles that a name is locked once a damage report or a repair refers to it, by the page and by the database", () => {
+    for (const role of ["admin", "maintainer"] as const) {
+      const note = row?.roles[role].note ?? "";
+      expect(note, role).toMatch(/only while no damage report and no repair line refers to it/);
+      expect(note, role).toMatch(/its name is locked/);
+      expect(note, role).toMatch(/the database refuses the rename too/);
+      expect(note, role).not.toMatch(/database does not check/);
+    }
+    expect(row?.description).toMatch(/name of a category that .* refers to cannot be changed/);
+    expect(row?.description).toMatch(/the database refuses the rename of a used category as well/);
+    expect(row?.description).not.toMatch(/database does not check/);
+    expect(ROLE_DESCRIPTIONS.maintainer).toMatch(
+      /a name is locked once a damage report or repair uses it/,
+    );
+  });
+
+  it("says a category is never deleted, only deactivated and reactivated", () => {
+    expect(row?.description).toMatch(/never deleted/);
+    expect(row?.description).toMatch(/Deactivate/);
+    expect(row?.description).toMatch(/Reactivate/);
+  });
+
+  it("tells an account manager and a viewer where they still see the categories", () => {
+    expect(row?.roles.account_manager.note).toMatch(/Repairs page/);
+    expect(row?.roles.viewer.note).toMatch(/Repairs page/);
+  });
+});
+
+// The Budget tab of the Maintenance Settings page: an administrator and a maintainer add and edit the
+// yearly maintenance budget; nobody deletes one. The database already lets only those two roles write
+// MaintenanceBudgets (and has no delete policy); the Dashboard & Analytics page reads the budgets.
+describe("Maintenance Budget", () => {
+  const row = PERMISSIONS.find((p) => p.label === "Maintenance Budget");
+
+  it("is a Configuration row that answers for every role, right after Damage Categories", () => {
+    expect(row).toBeDefined();
+    expect(row?.category).toBe("Configuration");
+    expect(Object.keys(row?.roles ?? {}).sort()).toEqual(Object.keys(ROLE_LABELS).sort());
+    const labels = PERMISSIONS.map((p) => p.label);
+    expect(labels.indexOf("Maintenance Budget")).toBe(labels.indexOf("Damage Categories") + 1);
+  });
+
+  it("is custom for an admin and a maintainer (no delete), and none for every other role", () => {
+    const levels = Object.fromEntries(
+      Object.entries(row?.roles ?? {}).map(([role, access]) => [role, access.level]),
+    );
+    expect(levels).toEqual({
+      admin: "custom",
+      account_manager: "none",
+      accountant: "none",
+      viewer: "none",
+      developer: "none",
+      driver: "none",
+      maintainer: "custom",
+    });
+  });
+
+  it("says what a budget is, the one-per-year-and-currency rule, that it is edited at any time and never deleted", () => {
+    const description = row?.description ?? "";
+    expect(description).toMatch(/one budget per year and currency/);
+    expect(description).toMatch(/edited at any time/);
+    expect(description).toMatch(/cannot be deleted/);
+  });
+
+  it("says how Dashboard & Analytics joins two budgets of a year, at 1.37", () => {
+    const description = row?.description ?? "";
+    expect(description).toMatch(/1 USD = 1\.37 CAD/);
+    expect(description).toMatch(/only one/);
+  });
+
+  it("tells an admin and a maintainer they add and edit, and that nobody deletes", () => {
+    for (const role of ["admin", "maintainer"] as const) {
+      const note = row?.roles[role].note ?? "";
+      expect(note, role).toMatch(/Adds a budget/);
+      expect(note, role).toMatch(/edits any budget at any time/);
+      expect(note, role).toMatch(/Cannot delete a budget/);
+    }
+  });
+
+  it("tells a viewer where they still read the budget", () => {
+    expect(row?.roles.viewer.note).toMatch(/Dashboard & Analytics/);
   });
 });

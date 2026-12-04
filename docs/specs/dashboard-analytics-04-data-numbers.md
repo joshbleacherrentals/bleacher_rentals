@@ -93,9 +93,14 @@ The cards:
 - **D16:** the card Bleachers Ready (the sheet's Operational Readiness Rate, named so in spec 01)
   is always about today, whatever the year: a bleacher is not ready when it belongs to a live
   repair that is not finished; the card shows the ready bleachers out of all bleachers.
+  **Replaced 2026-12-04 by spec 07** (`dashboard-analytics-07-bleachers-ready-major-reports.md`,
+  D47 and D48): a bleacher is not ready when it has an open major damage report; repairs no longer
+  decide it. The card is still about today.
 - **D17:** Active Open Work Orders counts the live repairs that are not finished and whose Repair
   from is in the chosen year (All time: all of them). Its caption counts the five statuses of D15;
   the sheet's line has four, and Inbound is the new one (a consequence of D15).
+  **Replaced 2026-12-04 by spec 06** (`dashboard-analytics-06-open-damage-reports-card.md`, D43 to
+  D46): the card counts live bleachers with an open damage report, not repairs.
 - **D18:** Annual Budget Utilization is read-only. It reads `MaintenanceBudgets`, USD rows only,
   and shows the spend as a percent of the budget, a line "Spent ... | Remaining ...", and red when
   the spend is over the budget. There is no pace line. A year with no row says "Budget not set".
@@ -286,6 +291,9 @@ export function oldestCadDay(repairs: AnalyticsRepair[]): string | null;
     status is not `completed`, of any year, with or without a rate. A bleacher in several
     repairs counts once. A bleacher not live is never counted.
   - `ready` is `total` minus the number of busy bleachers; `ratio` is `ready / total`.
+  - **Replaced 2026-12-04 by spec 07** (D47, D48): a bleacher is not ready when an open damage
+    report on it is major (`AnalyticsDamageReport.isMajor`); repairs, their status and their rate
+    play no part.
 - **Avg Maint Spend / Bleacher** (`avgPerBleacherCents`): `totalSpendCents` divided by the number
   of live bleachers (D14), rounded as the averages are.
 - **Its caption, the range** (`rangeCents`): the spend of one bleacher is the sum of the USD
@@ -295,7 +303,9 @@ export function oldestCadDay(repairs: AnalyticsRepair[]): string | null;
   the totals and tables but not here.
 - **Active Open Work Orders** (`openWorkOrders`): the repairs in the period that have a rate and
   whose status is not `completed` (D15). `byStatus` counts them for `inbound`, `triaged`,
-  `waiting_repair`, `in_repair` and `confirm_repair`; `total` is their sum (D17).
+  `waiting_repair`, `in_repair` and `confirm_repair`; `total` is their sum (D17). **Replaced
+  2026-12-04 by spec 06** (D43 to D46): `openWorkOrders` is `{ bleachers, reports }`, the live
+  bleachers with an open damage report and those reports, about today and not about the period.
 - **Annual Budget Utilization** (`budget`):
   - **A year:** the row of `MaintenanceBudgets` with that year and the currency USD. Its amount
     is the budget when it is above 0; otherwise the budget is not set (D40).
@@ -530,6 +540,14 @@ export type AnalyticsFigures = {
   models: { hasModelNumbers: boolean; rows: ModelRow[]; total: ModelTotal | null };
   categories: { rows: CategoryRow[]; total: CategoryTotal };
   vendors: { rows: VendorRow[]; total: VendorTotal };
+  // Added 2026-12-04 by spec 08 (D49 to D55): the four amounts of the line items of the
+  // Completed repairs of the period, in USD.
+  completedRepairCosts: {
+    laborCents: number;
+    partsCents: number;
+    taxCents: number;
+    freightCents: number;
+  };
 };
 
 // src/features/dashboardAnalytics/utils/buildAnalytics.ts
@@ -559,7 +577,8 @@ Changing a type or a signature needs a new "Approved". File names are free.
   0 of 0 with ratio 0.
 - **A CAD repair with no rate:** left out of every figure and counted in `cad.withoutRate` (R4).
   It still blocks its bleachers in Bleachers Ready (readiness has nothing to do with money), and
-  it still counts in the list of years.
+  it still counts in the list of years. (Spec 07: it no longer blocks any bleacher in Bleachers
+  Ready.)
 - **A repair with services on bleachers that are not in its list, or the reverse:** the list
   decides which bleachers a repair holds (D36); the services decide the money of a bleacher. They
   differ only for a moment after a deletion.

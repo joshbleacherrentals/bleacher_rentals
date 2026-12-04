@@ -7,6 +7,7 @@ import { AnalyticsNotes } from "./AnalyticsNotes";
 import { AnalyticsSkeleton } from "./AnalyticsSkeleton";
 import { CategoriesTable } from "./CategoriesTable";
 import { CategorySpendChart } from "./CategorySpendChart";
+import { CompletedCostsTable } from "./CompletedCostsTable";
 import { ModelsTable } from "./ModelsTable";
 import { PeriodDropdown } from "./PeriodDropdown";
 import { VendorsTable } from "./VendorsTable";
@@ -18,8 +19,8 @@ import { buildAnalytics } from "../utils/buildAnalytics";
 import { periodFromValue, periodLabel, periodOptions } from "../utils/periodOptions";
 
 // docs/specs/dashboard-analytics-05-page.md §2.1. The body of the page: the header with the period
-// dropdown, and then either the loading state or the notes, the five cards, the four tables and the
-// chart. It takes what the page has read (the inputs, the rates and the chosen period) as props, so
+// dropdown, and then either the loading state or the notes, the five cards, the four tables, the
+// chart and, last, the block of spec 08. It takes what the page has read (the inputs, the rates and the chosen period) as props, so
 // each period and state can be drawn on its own in a test. It holds no state of its own.
 
 type AnalyticsPageContentProps = {
@@ -88,6 +89,7 @@ export function AnalyticsPageContent({
           <CategoriesTable categories={figures.categories} />
           <CategorySpendChart rows={figures.categories.rows} period={period} />
           <VendorsTable vendors={figures.vendors} period={period} />
+          <CompletedCostsTable costs={figures.completedRepairCosts} />
         </>
       )}
     </div>

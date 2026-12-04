@@ -79,7 +79,8 @@ type TableProps = {
   /** The Tailwind class that sets the column widths, the same for every row. */
   grid: string;
   rows: string[][];
-  total: string[];
+  /** The last row, drawn as the total; when it is left out no total row is drawn (spec 08, D53). */
+  total?: string[];
 };
 
 const ROW_CLASS = "grid items-center gap-x-4 px-5 py-2.5 text-sm leading-5 text-[#111827]";
@@ -87,7 +88,7 @@ const NUMBER_CLASS = "text-right tabular-nums";
 
 /**
  * A table of plain text. The column headers are not buttons: the tables cannot be sorted (D41), and
- * the rows keep the order the figures give them. The last row is the total row.
+ * the rows keep the order the figures give them. The last row is the total row, when there is one.
  */
 export function AnalyticsTable({ label, columns, grid, rows, total }: TableProps) {
   const alignClass = (column: TableColumn) => (column.align === "right" ? NUMBER_CLASS : "");
@@ -120,20 +121,22 @@ export function AnalyticsTable({ label, columns, grid, rows, total }: TableProps
             ))}
           </div>
         ))}
-        <div
-          role="row"
-          className={`${ROW_CLASS} ${grid} border-t border-[#e5e7eb] bg-[#f9fafb] font-semibold`}
-        >
-          {total.map((cell, cellIndex) => (
-            <div
-              key={cellIndex}
-              role="cell"
-              className={`min-w-0 break-words ${alignClass(columns[cellIndex])}`}
-            >
-              {cell}
-            </div>
-          ))}
-        </div>
+        {total && (
+          <div
+            role="row"
+            className={`${ROW_CLASS} ${grid} border-t border-[#e5e7eb] bg-[#f9fafb] font-semibold`}
+          >
+            {total.map((cell, cellIndex) => (
+              <div
+                key={cellIndex}
+                role="cell"
+                className={`min-w-0 break-words ${alignClass(columns[cellIndex])}`}
+              >
+                {cell}
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

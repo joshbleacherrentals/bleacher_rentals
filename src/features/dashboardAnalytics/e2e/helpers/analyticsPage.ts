@@ -90,18 +90,25 @@ export function centsOf(text: string | null): number {
   return Math.round(Number(cleaned) * 100);
 }
 
+/** The caption of Active Open Work Orders for this many open reports (spec 06, D44). */
+export const openReportsNote = (reports: number) =>
+  reports === 0
+    ? "No open damage reports"
+    : `${reports} open ${reports === 1 ? "report" : "reports"}`;
+
 /** The text of "{n} of {total} ready to go" as numbers. */
 export function readyOf(text: string | null): { ready: number; total: number } | null {
   const match = (text ?? "").match(/^(\d+) of (\d+) ready to go$/);
   return match ? { ready: Number(match[1]), total: Number(match[2]) } : null;
 }
 
-/** The four tables of the page, by the names the page gives them. */
+/** The five tables of the page, by the names the page gives them (the last is spec 08). */
 export const TABLE_NAMES = [
   "Maintenance cost by operating zone",
   "Top high-cost models",
   "Expense by damage category",
   "Labor and parts cost by service vendor",
+  "Labor, parts, tax and freight of completed repairs",
 ];
 
 /** The chart of spend by category. */
@@ -109,7 +116,7 @@ export const chartOf = (page: Page): Locator =>
   page.getByRole("img", { name: "Maintenance Spend by Category" });
 
 /**
- * Everything the three roles that open the page see: the title, the five cards, the four tables
+ * Everything the three roles that open the page see: the title, the five cards, the five tables
  * (the models table is a table only when a model has a repair, so it is looked for by its block) and
  * the chart block, with the period dropdown as the only control.
  */
@@ -118,11 +125,12 @@ export async function expectWholePage(page: Page) {
   for (const id of ["total", "ready", "avg", "open", "budget"]) {
     await expect(page.getByTestId(`card-${id}`)).toBeVisible({ timeout: 60_000 });
   }
-  for (const id of ["zones", "models", "categories", "chart", "vendors"]) {
+  for (const id of ["zones", "models", "categories", "chart", "vendors", "completed-costs"]) {
     await expect(page.getByTestId(`${id}-block`)).toBeVisible();
   }
   await expect(page.getByRole("table", { name: TABLE_NAMES[0] })).toBeVisible();
   await expect(page.getByRole("table", { name: TABLE_NAMES[2] })).toBeVisible();
+  await expect(page.getByRole("table", { name: TABLE_NAMES[4] })).toBeVisible();
 
   const body = analyticsPage(page);
   await expect(body.getByRole("button")).toHaveCount(1);

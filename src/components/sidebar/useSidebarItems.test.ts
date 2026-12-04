@@ -80,8 +80,8 @@ describe("useSidebarItems", () => {
     }
   });
 
-  it("no one else gets the configuration section", () => {
-    for (const role of ["account_manager", "viewer", "maintainer"] as const) {
+  it("no one else gets the configuration section (a maintainer does, but only for Maintenance Settings)", () => {
+    for (const role of ["account_manager", "viewer"] as const) {
       expect(useSidebarItems([role]).map((i) => i.key)).not.toContain("configuration");
     }
   });
@@ -401,14 +401,8 @@ describe("useSidebarItems", () => {
     );
   });
 
-  it("account manager, viewer, maintainer, developer and driver have no Configuration section", () => {
-    for (const role of [
-      "account_manager",
-      "viewer",
-      "maintainer",
-      "developer",
-      "driver",
-    ] as const) {
+  it("account manager, viewer, developer and driver have no Configuration section", () => {
+    for (const role of ["account_manager", "viewer", "developer", "driver"] as const) {
       expect(configurationChildren([role]), role).toBeUndefined();
     }
   });
@@ -422,15 +416,56 @@ describe("useSidebarItems", () => {
     }
   });
 
-  it("only Quote Types is offered to the accountant: every other Configuration button is admin-only", () => {
+  it("only Quote Types is offered to the accountant, and only Maintenance Settings to the maintainer: every other Configuration button is admin-only", () => {
     const item = useSidebarItems(["admin"]).find((i) => i.key === "configuration");
     const children = (item as Extract<typeof item, { type: "section" }>).children;
+    const expected: Record<string, string[]> = {
+      "quote-types": ["admin", "accountant"],
+      "maintenance-settings": ["admin", "maintainer"],
+    };
     for (const child of children) {
       const roles = "roles" in child ? child.roles : undefined;
-      expect(roles, child.key).toEqual(
-        child.key === "quote-types" ? ["admin", "accountant"] : ["admin"],
-      );
+      expect(roles, child.key).toEqual(expected[child.key] ?? ["admin"]);
     }
+  });
+
+  // ═══ Configuration: Maintenance Settings (admin and maintainer) ═══
+
+  it("admin's Configuration section ends with Maintenance Settings, after Storage Locations", () => {
+    const children = configurationChildren(["admin"])!;
+    expect(children[children.length - 1]).toEqual({
+      key: "maintenance-settings",
+      label: "Maintenance Settings",
+      href: "/maintenance-settings",
+    });
+    const keys = children.map((c) => c.key);
+    expect(keys.indexOf("maintenance-settings")).toBe(keys.indexOf("storage-locations") + 1);
+  });
+
+  it("a maintainer's Configuration section holds Maintenance Settings and nothing else", () => {
+    expect(configurationChildren(["maintainer"])).toEqual([
+      { key: "maintenance-settings", label: "Maintenance Settings", href: "/maintenance-settings" },
+    ]);
+  });
+
+  it("a maintainer sees Configuration after Blocked Emails and before Documentation", () => {
+    const keys = useSidebarItems(["maintainer"]).map((i) => i.key);
+    expect(keys.indexOf("configuration")).toBeGreaterThan(keys.indexOf("blocked-emails"));
+    expect(keys.indexOf("configuration")).toBe(keys.indexOf("documentation") - 1);
+  });
+
+  it("an accountant, an account manager and a viewer are not offered Maintenance Settings", () => {
+    for (const role of ["accountant", "account_manager", "viewer", "developer"] as const) {
+      const hrefs = (configurationChildren([role]) ?? []).map((c) => c.href);
+      expect(hrefs, role).not.toContain("/maintenance-settings");
+    }
+  });
+
+  it("an accountant who is also a maintainer sees Quote Types and Maintenance Settings", () => {
+    expect(configurationChildren(["accountant", "maintainer"])!.map((c) => c.key)).toEqual([
+      "quote-types",
+      "maintenance-settings",
+    ]);
   });
 
   // docs/specs/accountant-quotes-11-accountant-internal-chat.md §4 and D4: the accountant gets the
