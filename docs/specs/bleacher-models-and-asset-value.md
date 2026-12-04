@@ -132,8 +132,11 @@ the migration file.
   value written, 3 rows skipped and 24 bleachers left empty. The unusual texts become models of
   their own, as the sheet writes them: `7 row, 120 seats`, `TSP15-450 (old version)`,
   `BR10-285 Canopy` and `SPEEDY 45`.
-- **Other databases** run the same step: a local or staging bleacher whose number is in the sheet
-  gets the same model and value.
+- **Other databases** run the same step when the migration is applied to a database that already
+  has bleachers: staging, and a local database brought up to date with `npx supabase migration up`.
+  `npx supabase db reset` applies the migrations to an empty database and loads `seed.sql`
+  afterwards, so a reset local database gets no models and no values from it; they are added by
+  hand, or by running the import part of the migration on its own.
 
 ### 3.6 What reads the model
 
@@ -395,6 +398,11 @@ The import stores the first asset values, so the new mobile rule must be live be
 runs anywhere phones read. `/deploy` keeps that order; a manual deploy must too. A local database
 needs `npx supabase db reset`, then `npm run gtl` as in §4.
 
+A local PowerSync service reads `sync_rules.yaml` when it starts. After the rules change, run
+`docker restart br_powersync-powersync-1` and wait about half a minute while it processes the new
+version. Until then the new table is not synced: a model added on the page is written and uploaded,
+and then vanishes from the page, because the running rules do not carry it.
+
 ## 13. Not in this spec
 
 - **Renaming, switching off or deleting a model**, and a page to manage models. A typo in a name is
@@ -473,3 +481,18 @@ needs `npx supabase db reset`, then `npm run gtl` as in §4.
 - **Found, not mine:** `maintenance_schema.test.sql` T2 fails on the local database because the
   category Jacks is switched off there (T2 wants all nine active). It fails the same without this
   work.
+
+**Found after the first run on a local database (2026-12-04).**
+
+- **The models vanished from the page.** The user had run the migration and added two models with
+  the + button: both were in Postgres, one linked to a bleacher, but the select showed only "None"
+  and the table showed no model. Cause: the local PowerSync service had started before
+  `sync_rules.yaml` was edited, and its active rules (checked in Mongo, `powersync_demo.sync_rules`)
+  did not mention `BleacherModels`, so the rows were dropped from the local copy once uploaded.
+  `docker restart br_powersync-powersync-1` made version 3 of the rules active (about 25 s), and the
+  four web buckets (admin, viewer, maintainer, account manager) now carry both models. The first
+  report of this spec did not say that a local restart is needed; section 12 now does.
+- **The import did not run locally.** The migration was applied by a reset, which runs the
+  migrations on an empty database and loads `seed.sql` afterwards, so the import found no bleachers
+  (0 models from it; the 2 are the user's). Section 3.5 now says so. Production has bleachers when
+  the migration runs, so it is not affected.
