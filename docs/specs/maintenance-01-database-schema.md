@@ -127,7 +127,8 @@ The existing enum `public.currency` (`USD`, `CAD`) is reused.
 - `maintenance_event_uuid` uuid, not null, foreign key to `MaintenanceEvents`.
 - `bleacher_uuid` uuid, not null, foreign key to `Bleachers`.
 - `damage_category_uuid` uuid, nullable, foreign key to `DamageCategories`.
-- `severity` `maintenance_severity`, not null.
+- `severity` `maintenance_severity`, nullable (optional since migration
+  `20261204120000_maintenance_line_items_severity_optional.sql`; it was not null before).
 - `description` text, nullable.
 - `labor_cents`, `parts_cents`, `tax_cents`, `freight_cents` integer, not null, default 0,
   each checked to be at least 0.

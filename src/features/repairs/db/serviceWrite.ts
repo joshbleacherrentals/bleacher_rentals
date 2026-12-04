@@ -44,15 +44,16 @@ export type CreateServiceInput = {
 };
 
 /**
- * The insert of §2.5. Never writes `cost_cents` (D159). A service needs a bleacher and a severity:
- * the writers check that before they get here, so a statement without them is a bug and throws.
+ * The insert of §2.5. Never writes `cost_cents` (D159). A service needs a bleacher: the writers check
+ * that before they get here, so a statement without one is a bug and throws. Severity is optional
+ * and is written as NULL when it was not given.
  */
 export function buildCreateServiceStatement(
   input: Pick<CreateServiceInput, "id" | "repairId" | "values" | "now">,
 ): CompiledQuery {
   const { id, repairId, values, now } = input;
-  if (!values.bleacherUuid || !values.severity) {
-    throw new Error("A service needs a bleacher and a severity.");
+  if (!values.bleacherUuid) {
+    throw new Error("A service needs a bleacher.");
   }
   const cents = serviceFormCents(values);
   return db

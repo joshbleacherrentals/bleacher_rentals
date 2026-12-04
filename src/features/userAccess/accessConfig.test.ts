@@ -16,6 +16,38 @@ describe("the Blocked Emails page", () => {
   });
 });
 
+describe("the Maintenance Settings page", () => {
+  const page = "/maintenance-settings";
+
+  it("is open to an administrator and a maintainer, also by a nested address", () => {
+    for (const role of ["admin", "maintainer"] as const) {
+      expect(canAccessPath([role], page), role).toBe(true);
+      expect(canAccessPath([role], `${page}/anything`), role).toBe(true);
+    }
+  });
+
+  it("is closed to every other role", () => {
+    for (const role of [
+      "account_manager",
+      "viewer",
+      "accountant",
+      "developer",
+      "driver",
+    ] as const) {
+      expect(canAccessPath([role], page), role).toBe(false);
+    }
+  });
+
+  it("opens for someone who is a maintainer on top of another role, and stays closed otherwise", () => {
+    expect(canAccessPath(["account_manager", "maintainer"], page)).toBe(true);
+    expect(canAccessPath(["accountant", "viewer"], page)).toBe(false);
+  });
+
+  it("does not open for a path that only starts with the same letters", () => {
+    expect(canAccessPath(["admin"], "/maintenance-settingsx")).toBe(false);
+  });
+});
+
 describe("mergeRoleConfigs — the maintainer role", () => {
   it("lets a maintainer open the annual inspections queue", () => {
     const config = mergeRoleConfigs(["maintainer"]);
@@ -454,6 +486,7 @@ describe("canAccessPath — the segment rule (docs/specs/dashboard-analytics-02-
     "/inspections",
     "/inspections/abc",
     "/leaderboard",
+    "/maintenance-settings",
     "/messages/external",
     "/messages/internal",
     "/messages/internal/abc",

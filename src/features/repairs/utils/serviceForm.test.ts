@@ -185,18 +185,18 @@ describe("changedServiceFields and isServiceFormDirty (D155)", () => {
   });
 });
 
-describe("validateServiceForm and clearedServiceFormErrors (D151)", () => {
-  it("asks for a bleacher and a severity, nothing else", () => {
+describe("validateServiceForm and clearedServiceFormErrors (D151, amended: Severity is optional)", () => {
+  it("asks for a bleacher, nothing else", () => {
     expect(validateServiceForm(emptyServiceForm())).toEqual({
       bleacherUuid: SERVICE_FORM_MESSAGES.bleacherRequired,
-      severity: SERVICE_FORM_MESSAGES.severityRequired,
     });
     expect(validateServiceForm(values({ bleacherUuid: null }))).toEqual({
       bleacherUuid: SERVICE_FORM_MESSAGES.bleacherRequired,
     });
-    expect(validateServiceForm(values({ severity: null }))).toEqual({
-      severity: SERVICE_FORM_MESSAGES.severityRequired,
-    });
+  });
+
+  it("a service with no severity is valid", () => {
+    expect(validateServiceForm(values({ severity: null }))).toEqual({});
   });
 
   it("a category and amounts alone are not required; a valid form gives {}", () => {
@@ -204,17 +204,10 @@ describe("validateServiceForm and clearedServiceFormErrors (D151)", () => {
     expect(validateServiceForm(values())).toEqual({});
   });
 
-  it("a change of a field clears its own error only; the same object when nothing is cleared", () => {
-    const errors = {
-      bleacherUuid: SERVICE_FORM_MESSAGES.bleacherRequired,
-      severity: SERVICE_FORM_MESSAGES.severityRequired,
-    };
-    expect(clearedServiceFormErrors(errors, "bleacherUuid")).toEqual({
-      severity: SERVICE_FORM_MESSAGES.severityRequired,
-    });
-    expect(clearedServiceFormErrors(errors, "severity")).toEqual({
-      bleacherUuid: SERVICE_FORM_MESSAGES.bleacherRequired,
-    });
+  it("a change of the bleacher clears its error; the same object when nothing is cleared", () => {
+    const errors = { bleacherUuid: SERVICE_FORM_MESSAGES.bleacherRequired };
+    expect(clearedServiceFormErrors(errors, "bleacherUuid")).toEqual({});
+    expect(clearedServiceFormErrors(errors, "severity")).toBe(errors);
     expect(clearedServiceFormErrors(errors, "laborText")).toBe(errors);
   });
 });
@@ -420,6 +413,11 @@ describe("what the window shows of a draft (D163)", () => {
     expect(rows[0].reported).toHaveLength(1);
     expect(rows[0].bleacherNumber).toBe(26);
     expect(rows[0].categoryName).toBe("Welding");
+  });
+
+  it("a draft service with no severity keeps it null: the table draws a dash, not Minor", () => {
+    const rows = draftServiceRows(addDraftService([], "n1", values({ severity: null })), lookups);
+    expect(rows[0].severity).toBeNull();
   });
 
   it("an empty description is null and an empty category has no name", () => {

@@ -88,9 +88,14 @@ The cards:
 - **D16:** the card Bleachers Ready (the sheet's Operational Readiness Rate, named so in spec 01)
   is always about today, whatever the year: a bleacher is not ready when it belongs to a live
   repair that is not finished; the card shows the ready bleachers out of all bleachers.
+  **Replaced 2026-12-04 by spec 07** (`dashboard-analytics-07-bleachers-ready-major-reports.md`,
+  D47 and D48): a bleacher is not ready when it has an open major damage report; repairs no longer
+  decide it. The card is still about today.
 - **D17:** Active Open Work Orders counts the live repairs that are not finished and whose Repair
   from is in the chosen year (All time: all of them). Its caption counts the five statuses of D15;
   the sheet's line has four, and Inbound is the new one (a consequence of D15).
+  **Replaced 2026-12-04 by spec 06** (`dashboard-analytics-06-open-damage-reports-card.md`, D43 to
+  D46): the card counts live bleachers with an open damage report, not repairs.
 - **D18:** Annual Budget Utilization is read-only. It reads `MaintenanceBudgets`, USD rows only,
   and shows the spend as a percent of the budget, a line "Spent ... | Remaining ...", and red when
   the spend is over the budget. There is no pace line. A year with no row says "Budget not set".
@@ -194,7 +199,8 @@ are the 2026 rows times 3 and times 5.
   - **Bleachers Ready:** 97.9%, "141 of 144 ready to go".
   - **Avg Maint Spend / Bleacher:** $270.46, "Range: $0 – $3,120".
   - **Active Open Work Orders:** 7, "Inbound 2 | Triaged 1 | Waiting repair 1 | In repair 2 | Confirm
-    repair 1".
+    repair 1". Replaced by spec 06: the number of bleachers with an open damage report, and under
+    it "N open reports".
   - **Annual Budget Utilization:** 19.5% with a bar, "Spent: $38,946 | Remaining: $161,054" and
     "Budget 2026: $200,000".
 - **Zones (D19):** a table with a row for each of Zone 1 to Zone 8 and Unassigned, and a Total /

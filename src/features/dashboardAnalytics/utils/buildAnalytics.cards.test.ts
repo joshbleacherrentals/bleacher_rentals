@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { ALL_TIME, bleacher, budget, figuresOf, repair, service, yearOf } from "./analyticsFixture";
+import {
+  ALL_TIME,
+  bleacher,
+  budget,
+  damageReport,
+  figuresOf,
+  repair,
+  service,
+  yearOf,
+} from "./analyticsFixture";
 
 // docs/specs/dashboard-analytics-04-data-numbers.md §2.4 and §5: the five cards and the CAD counters.
 
@@ -125,7 +134,6 @@ describe("CAD counters (R4, D9, D10)", () => {
       ],
     });
     expect(cards.totalSpendCents).toBe(1000);
-    expect(cards.openWorkOrders.total).toBe(1);
     expect(zones.total.workOrders).toBe(1);
     expect(cad).toEqual({ converted: 0, withoutRate: 1 });
   });
@@ -164,82 +172,122 @@ describe("CAD counters (R4, D9, D10)", () => {
   });
 });
 
-describe("Bleachers Ready (D16, D36)", () => {
+describe("Bleachers Ready (D16 for today, spec 07 D47 and D48)", () => {
   const five = ["b1", "b2", "b3", "b4", "b5"].map((id) => bleacher({ id }));
+  const major = (id: string, bleacherId: string) => damageReport(id, bleacherId, true);
+  const minor = (id: string, bleacherId: string) => damageReport(id, bleacherId, false);
 
-  it("is about today: it ignores the year and counts a bleacher in two open repairs once", () => {
-    const inputs = {
-      bleachers: five,
-      repairs: [
-        repair({ id: "r1", eventStart: "2020-01-01", status: "inbound" }),
-        repair({ id: "r2", eventStart: "2026-05-01", status: "in_repair" }),
-      ],
-      repairBleachers: [
-        { repairId: "r1", bleacherId: "b1" },
-        { repairId: "r1", bleacherId: "b2" },
-        { repairId: "r2", bleacherId: "b2" },
-      ],
-    };
-    for (const period of [ALL_TIME, yearOf(2026), yearOf(2020), yearOf(1999)]) {
-      const { ready } = figuresOf(inputs, period).cards;
-      expect(ready).toEqual({ ready: 3, total: 5, ratio: 3 / 5 });
-    }
+  it("is the request's example: 100 bleachers, 53 open reports, major on only 3 bleachers", () => {
+    const bleachers = Array.from({ length: 100 }, (_, i) => bleacher({ id: `b${i}` }));
+    // 53 reports in all: 3 major (one on each of b0, b1, b2) and 50 minor on b0 to b49.
+    const damageReports = [
+      major("m0", "b0"),
+      major("m1", "b1"),
+      major("m2", "b2"),
+      ...Array.from({ length: 50 }, (_, i) => minor(`n${i}`, `b${i}`)),
+    ];
+    expect(damageReports).toHaveLength(53);
+    const { ready } = figuresOf({ bleachers, damageReports }).cards;
+    expect(ready).toEqual({ ready: 97, total: 100, ratio: 0.97 });
   });
 
-  it("ignores a completed repair", () => {
+  it("counts a bleacher with several major reports once", () => {
     const { ready } = figuresOf({
       bleachers: five,
-      repairs: [repair({ id: "r1", status: "completed" })],
-      repairBleachers: [{ repairId: "r1", bleacherId: "b1" }],
+      damageReports: [major("d1", "b1"), major("d2", "b1"), major("d3", "b1"), major("d4", "b2")],
+    }).cards;
+    expect(ready).toEqual({ ready: 3, total: 5, ratio: 3 / 5 });
+  });
+
+  it("is not blocked by a bleacher with a minor report alone, or a minor and no major", () => {
+    const { ready } = figuresOf({
+      bleachers: five,
+      damageReports: [minor("d1", "b1"), minor("d2", "b1"), minor("d3", "b2")],
     }).cards;
     expect(ready).toEqual({ ready: 5, total: 5, ratio: 1 });
   });
 
-  it("is blocked by every status except completed", () => {
+  it("is blocked by a bleacher that has a major and a minor report, once", () => {
+    const { ready } = figuresOf({
+      bleachers: five,
+      damageReports: [minor("d1", "b1"), major("d2", "b1")],
+    }).cards;
+    expect(ready).toEqual({ ready: 4, total: 5, ratio: 4 / 5 });
+  });
+
+  it("is blocked by a major report on a bleacher that is in no repair at all", () => {
+    const { ready } = figuresOf({
+      bleachers: five,
+      repairs: [],
+      repairBleachers: [],
+      damageReports: [major("d1", "b5")],
+    }).cards;
+    expect(ready).toEqual({ ready: 4, total: 5, ratio: 4 / 5 });
+  });
+
+  it("never counts a major report on a bleacher that is not live", () => {
+    const { ready } = figuresOf({
+      bleachers: five,
+      damageReports: [major("d1", "deleted-bleacher")],
+    }).cards;
+    expect(ready).toEqual({ ready: 5, total: 5, ratio: 1 });
+  });
+
+  it("is all ready with no report", () => {
+    expect(figuresOf({ bleachers: five }).cards.ready).toEqual({ ready: 5, total: 5, ratio: 1 });
+  });
+
+  it("is 0 of 0 with ratio 0 when there is no bleacher", () => {
+    expect(figuresOf({}).cards.ready).toEqual({ ready: 0, total: 0, ratio: 0 });
+    expect(figuresOf({ damageReports: [major("d1", "b1")] }).cards.ready).toEqual({
+      ready: 0,
+      total: 0,
+      ratio: 0,
+    });
+  });
+
+  it("is about today: it ignores the year, All time and the rates", () => {
+    const inputs = {
+      bleachers: five,
+      damageReports: [major("d1", "b1"), major("d2", "b2"), minor("d3", "b3")],
+      repairs: [
+        repair({ id: "r1", eventStart: "2020-01-01" }),
+        repair({ id: "r2", eventStart: "2026-05-01", currency: "CAD" }),
+      ],
+    };
+    const expected = { ready: 3, total: 5, ratio: 3 / 5 };
+    for (const period of [ALL_TIME, yearOf(2026), yearOf(2020), yearOf(1999)]) {
+      expect(figuresOf(inputs, period).cards.ready).toEqual(expected);
+      expect(figuresOf(inputs, period, () => 0.7).cards.ready).toEqual(expected);
+    }
+  });
+
+  it("is not changed by repairs: any status, a CAD repair with no rate, a repair holding a bleacher", () => {
     const statuses = [
       "inbound",
       "triaged",
       "waiting_repair",
       "in_repair",
       "confirm_repair",
+      "completed",
     ] as const;
-    const { ready } = figuresOf({
-      bleachers: five,
-      repairs: statuses.map((status, i) => repair({ id: `r${i}`, status })),
-      repairBleachers: statuses.map((_, i) => ({ repairId: `r${i}`, bleacherId: `b${i + 1}` })),
-    }).cards;
-    expect(ready).toEqual({ ready: 0, total: 5, ratio: 0 });
-  });
-
-  it("never counts a bleacher that is not live", () => {
-    const { ready } = figuresOf({
-      bleachers: five,
-      repairs: [repair({ id: "r1" })],
-      repairBleachers: [{ repairId: "r1", bleacherId: "deleted-bleacher" }],
-    }).cards;
-    expect(ready).toEqual({ ready: 5, total: 5, ratio: 1 });
-  });
-
-  it("is blocked by a CAD repair that has no rate (readiness has nothing to do with money)", () => {
-    const { ready } = figuresOf({
-      bleachers: five,
-      repairs: [repair({ id: "r1", currency: "CAD" })],
-      repairBleachers: [{ repairId: "r1", bleacherId: "b5" }],
-    }).cards;
-    expect(ready).toEqual({ ready: 4, total: 5, ratio: 4 / 5 });
-  });
-
-  it("is not blocked by a repair with no list of bleachers (R3)", () => {
-    const { ready } = figuresOf({
-      bleachers: five,
-      repairs: [repair({ id: "r1" })],
-      services: [service({ id: "s1", repairId: "r1", bleacherId: "b1", laborCents: 100 })],
-    }).cards;
-    expect(ready.ready).toBe(5);
-  });
-
-  it("is 0 of 0 with ratio 0 when there is no bleacher", () => {
-    expect(figuresOf({}).cards.ready).toEqual({ ready: 0, total: 0, ratio: 0 });
+    const repairs = [
+      ...statuses.map((status, i) => repair({ id: `r${i}`, status })),
+      repair({ id: "rc", currency: "CAD" }),
+    ];
+    const repairBleachers = [
+      ...statuses.map((_, i) => ({ repairId: `r${i}`, bleacherId: `b${(i % 5) + 1}` })),
+      { repairId: "rc", bleacherId: "b5" },
+    ];
+    const damageReports = [major("d1", "b2")];
+    expect(
+      figuresOf({ bleachers: five, damageReports, repairs, repairBleachers }).cards.ready,
+    ).toEqual(figuresOf({ bleachers: five, damageReports }).cards.ready);
+    expect(figuresOf({ bleachers: five, repairs, repairBleachers }).cards.ready).toEqual({
+      ready: 5,
+      total: 5,
+      ratio: 1,
+    });
   });
 
   it("gives bleachersTotal as the number of live bleachers", () => {
@@ -318,47 +366,82 @@ describe("Avg Maint Spend / Bleacher and its range (D14)", () => {
   });
 });
 
-describe("Active Open Work Orders (D15, D17)", () => {
-  const repairs = [
-    repair({ id: "a", status: "inbound" }),
-    repair({ id: "b", status: "inbound" }),
-    repair({ id: "c", status: "triaged" }),
-    repair({ id: "d", status: "waiting_repair" }),
-    repair({ id: "e", status: "in_repair" }),
-    repair({ id: "f", status: "confirm_repair" }),
-    repair({ id: "g", status: "completed" }),
-  ];
+describe("Active Open Work Orders (D43 to D46)", () => {
+  const live = [bleacher({ id: "b1" }), bleacher({ id: "b2" }), bleacher({ id: "b3" })];
 
-  it("counts the five unfinished statuses and leaves Completed out", () => {
-    const { openWorkOrders } = figuresOf({ repairs }).cards;
-    expect(openWorkOrders).toEqual({
-      total: 6,
-      byStatus: { inbound: 2, triaged: 1, waiting_repair: 1, in_repair: 1, confirm_repair: 1 },
+  it("counts the different live bleachers that have an open report, and the reports", () => {
+    const { openWorkOrders } = figuresOf({
+      bleachers: live,
+      damageReports: [damageReport("d1", "b1"), damageReport("d2", "b1"), damageReport("d3", "b2")],
+    }).cards;
+    expect(openWorkOrders).toEqual({ bleachers: 2, reports: 3 });
+  });
+
+  it("counts a bleacher once however many reports it has (53 reports on 37 bleachers)", () => {
+    // 16 bleachers with two reports and 21 with one: 32 + 21 = 53 reports on 16 + 21 = 37 bleachers.
+    const bleachers = Array.from({ length: 40 }, (_, i) => bleacher({ id: `b${i}` }));
+    const damageReports = [];
+    for (let i = 0; i < 37; i += 1) {
+      damageReports.push(damageReport(`d${i}a`, `b${i}`));
+      if (i < 16) damageReports.push(damageReport(`d${i}b`, `b${i}`));
+    }
+    expect(damageReports).toHaveLength(53);
+    expect(figuresOf({ bleachers, damageReports }).cards.openWorkOrders).toEqual({
+      bleachers: 37,
+      reports: 53,
     });
   });
 
-  it("follows the year and leaves out a CAD repair with no rate", () => {
-    const more = [
-      ...repairs,
-      repair({ id: "h", status: "inbound", eventStart: "2025-01-01" }),
-      repair({ id: "i", status: "triaged", currency: "CAD" }),
-    ];
-    expect(figuresOf({ repairs: more }, yearOf(2026)).cards.openWorkOrders.total).toBe(6);
-    expect(figuresOf({ repairs: more }, yearOf(2025)).cards.openWorkOrders).toEqual({
-      total: 1,
-      byStatus: { inbound: 1, triaged: 0, waiting_repair: 0, in_repair: 0, confirm_repair: 0 },
-    });
-    expect(figuresOf({ repairs: more }, ALL_TIME).cards.openWorkOrders.total).toBe(7);
-    expect(
-      figuresOf({ repairs: more }, ALL_TIME, () => 0.7).cards.openWorkOrders.byStatus.triaged,
-    ).toBe(2);
+  it("leaves a report on a bleacher that is not live out of both numbers (D45)", () => {
+    const { openWorkOrders } = figuresOf({
+      bleachers: live,
+      damageReports: [
+        damageReport("d1", "b1"),
+        damageReport("d2", "deleted-bleacher"),
+        damageReport("d3", "deleted-bleacher"),
+      ],
+    }).cards;
+    expect(openWorkOrders).toEqual({ bleachers: 1, reports: 1 });
   });
 
-  it("is all zeros with no repair", () => {
-    expect(figuresOf({}).cards.openWorkOrders).toEqual({
-      total: 0,
-      byStatus: { inbound: 0, triaged: 0, waiting_repair: 0, in_repair: 0, confirm_repair: 0 },
+  it("is 0 and 0 with no report", () => {
+    expect(figuresOf({ bleachers: live }).cards.openWorkOrders).toEqual({
+      bleachers: 0,
+      reports: 0,
     });
+    expect(figuresOf({}).cards.openWorkOrders).toEqual({ bleachers: 0, reports: 0 });
+  });
+
+  it("does not move with the year, All time or the rates (D43)", () => {
+    const inputs = {
+      bleachers: live,
+      damageReports: [damageReport("d1", "b1"), damageReport("d2", "b2"), damageReport("d3", "b2")],
+      repairs: [
+        repair({ id: "r1", eventStart: "2025-01-01" }),
+        repair({ id: "r2", currency: "CAD", eventStart: "2026-02-02" }),
+      ],
+    };
+    const expected = { bleachers: 2, reports: 3 };
+    expect(figuresOf(inputs, ALL_TIME).cards.openWorkOrders).toEqual(expected);
+    expect(figuresOf(inputs, yearOf(2026)).cards.openWorkOrders).toEqual(expected);
+    expect(figuresOf(inputs, yearOf(2024)).cards.openWorkOrders).toEqual(expected);
+    expect(figuresOf(inputs, yearOf(2026), () => 0.7).cards.openWorkOrders).toEqual(expected);
+  });
+
+  it("is not changed by repairs of any status", () => {
+    const statuses = [
+      "inbound",
+      "triaged",
+      "waiting_repair",
+      "in_repair",
+      "confirm_repair",
+      "completed",
+    ] as const;
+    const repairs = statuses.map((status, i) => repair({ id: `r${i}`, status }));
+    const damageReports = [damageReport("d1", "b1")];
+    expect(figuresOf({ bleachers: live, damageReports, repairs }).cards.openWorkOrders).toEqual(
+      figuresOf({ bleachers: live, damageReports }).cards.openWorkOrders,
+    );
   });
 });
 
@@ -406,9 +489,48 @@ describe("Annual Budget Utilization (D18, D40)", () => {
     expect(b.isOver).toBe(false);
   });
 
-  it("ignores a row in another currency", () => {
+  it("reads a lone CAD row, converted at 1.37 to the nearest cent", () => {
     const { budget: b } = figuresOf(
       { repairs: spending, budgets: [budget(2026, 500000, "CAD")] },
+      yearOf(2026),
+    ).cards;
+    expect(b).toEqual({
+      setCents: 364964,
+      spentCents: 250000,
+      remainingCents: 114964,
+      usedRatio: 250000 / 364964,
+      isOver: false,
+    });
+  });
+
+  it("joins a USD and a CAD row of the same year into one budget: USD plus CAD divided by 1.37", () => {
+    const { budget: b } = figuresOf(
+      {
+        repairs: spending,
+        budgets: [budget(2026, 1000000), budget(2026, 1370000, "CAD")],
+      },
+      yearOf(2026),
+    ).cards;
+    expect(b).toEqual({
+      setCents: 2000000,
+      spentCents: 250000,
+      remainingCents: 1750000,
+      usedRatio: 0.125,
+      isOver: false,
+    });
+  });
+
+  it("uses only the USD row when the other currency is a row of 0 (D40)", () => {
+    const { budget: b } = figuresOf(
+      { repairs: spending, budgets: [budget(2026, 1000000), budget(2026, 0, "CAD")] },
+      yearOf(2026),
+    ).cards;
+    expect(b.setCents).toBe(1000000);
+  });
+
+  it("ignores a row in a currency that is neither USD nor CAD", () => {
+    const { budget: b } = figuresOf(
+      { repairs: spending, budgets: [budget(2026, 500000, "EUR")] },
       yearOf(2026),
     ).cards;
     expect(b.setCents).toBeNull();
@@ -419,7 +541,7 @@ describe("Annual Budget Utilization (D18, D40)", () => {
     expect(figuresOf({ repairs: spending }, ALL_TIME).cards.budget.setCents).toBeNull();
   });
 
-  it("is, for All time, the sum of every USD row above 0 against all the spend of all time", () => {
+  it("is, for All time, the sum of every year's budget (USD and CAD joined) against all the spend of all time", () => {
     const { budget: b } = figuresOf(
       {
         repairs: [
@@ -430,16 +552,16 @@ describe("Annual Budget Utilization (D18, D40)", () => {
           budget(2024, 0),
           budget(2025, 1000000),
           budget(2026, 2000000),
-          budget(2026, 9999999, "CAD"),
+          budget(2026, 1370000, "CAD"),
         ],
       },
       ALL_TIME,
     ).cards;
     expect(b).toEqual({
-      setCents: 3000000,
+      setCents: 4000000, // 1,000,000 (2025) + 2,000,000 + 1,000,000 (2026, CAD joined)
       spentCents: 300000,
-      remainingCents: 2700000,
-      usedRatio: 0.1,
+      remainingCents: 3700000,
+      usedRatio: 0.075,
       isOver: false,
     });
   });

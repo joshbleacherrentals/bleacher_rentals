@@ -170,6 +170,12 @@ describe("ServiceWindowContent fields and amounts", () => {
     expect(field(markup, "severity")).toContain("bg-[#fbf0da]");
   });
 
+  it("draws a dash for a service with no severity", () => {
+    const bare = render({ service: repairService({ id: "c", severity: null }) });
+    expect(text(field(bare, "severity"))).toBe("—");
+    expect(field(bare, "severity")).not.toContain("rounded-full");
+  });
+
   it("draws the whole description and keeps its line breaks", () => {
     expect(text(field(markup, "description"))).toBe("Needed spindles rewelded and a new jack");
     expect(field(markup, "description")).toContain("whitespace-pre-wrap");

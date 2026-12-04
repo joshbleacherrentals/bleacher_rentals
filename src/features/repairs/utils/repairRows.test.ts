@@ -145,6 +145,20 @@ describe("buildRepairRows: a repair with services", () => {
     expect(one(raw).severities).toEqual(["major", "minor"]);
   });
 
+  it("leaves a service with no severity out of the severities and keeps it null", () => {
+    const row = one(
+      data({
+        repairs: [repair({ id: "r1" })],
+        services: [
+          service({ id: "s1", repairId: "r1", severity: null }),
+          service({ id: "s2", repairId: "r1", severity: "routine" }),
+        ],
+      }),
+    );
+    expect(row.severities).toEqual(["routine"]);
+    expect(row.services.map((s) => s.severity)).toEqual([null, "routine"]);
+  });
+
   it("shows distinct categories in the order of the services", () => {
     expect(one(raw).categories).toEqual([
       { uuid: "c-bat", name: "Batteries" },

@@ -100,7 +100,9 @@ describe("DashboardAnalyticsPage", () => {
     const button = markup.slice(markup.indexOf("<button"), markup.indexOf("</button>"));
     expect(text(button)).toBe("2027");
     expect(testIdText(markup, "card-total-note")).toBe("2027 spend across 144 bleachers");
-    expect(testIdText(markup, "card-open-note")).toBe("No open repairs");
+    // The open reports are about today, so the new year does not empty the card (D43).
+    expect(testIdText(markup, "card-open-value")).toBe("3");
+    expect(testIdText(markup, "card-open-note")).toBe("6 open reports");
   });
 
   it("asks the rates hook for the oldest CAD day and today in the app time zone", () => {
@@ -153,6 +155,7 @@ describe("DashboardAnalyticsPage", () => {
       "categories-block",
       "chart-block",
       "vendors-block",
+      "completed-costs-block",
     ]) {
       expect(markup, id).toContain(`data-testid="${id}"`);
     }
