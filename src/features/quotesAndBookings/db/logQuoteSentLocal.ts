@@ -1,6 +1,12 @@
 import { db } from "@/components/providers/SystemProvider";
 import { typedExecute } from "@/lib/powersync/typedQuery";
-import { formatRecipientsLine } from "../utils/sendQuote";
+import { formatRecipientsLine, type SendKind } from "../utils/sendQuote";
+
+/** The Log row's field_name for each kind of email sent from the send dialog. */
+export const SENT_EMAIL_FIELD: Record<SendKind, string> = {
+  quote: "email_sent",
+  rejection: "rejection_email_sent",
+};
 
 /**
  * Logs a "quote sent to client" event to the EventChangeLog via PowerSync
@@ -20,6 +26,8 @@ export async function logQuoteSentLocal(params: {
   currentUserUuid: string | null;
   /** Files the person added in the send dialog; one "file added" line each (D13). */
   addedFiles?: { name: string }[];
+  /** Which email went out; the Log tab titles a rejection differently. Defaults to `quote`. */
+  kind?: SendKind;
 }): Promise<void> {
   // The Log tab lists newest first. Earlier events must sit lower, so the file lines are written
   // first (in dialog order) and the "email sent" line last, each with a strictly increasing
@@ -48,7 +56,7 @@ export async function logQuoteSentLocal(params: {
         id: crypto.randomUUID(),
         event_uuid: params.eventId,
         changed_by_user_uuid: params.currentUserUuid,
-        field_name: "email_sent",
+        field_name: SENT_EMAIL_FIELD[params.kind ?? "quote"],
         prev_value: null,
         next_value: formatRecipientsLine(params.recipients), // D10: "To: a; Cc: b; Bcc: c"
         action_type: "send",

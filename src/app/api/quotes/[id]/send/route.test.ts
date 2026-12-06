@@ -64,9 +64,9 @@ vi.mock("@supabase/supabase-js", () => ({
 
 import { POST } from "./route";
 
-const call = (body: unknown) =>
+const call = (body: unknown, query = "") =>
   POST(
-    new NextRequest("http://localhost:3000/api/quotes/evt-1/send", {
+    new NextRequest(`http://localhost:3000/api/quotes/evt-1/send${query}`, {
       method: "POST",
       body: JSON.stringify(body),
     }),
@@ -321,5 +321,38 @@ describe("POST /api/quotes/[id]/send", () => {
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: "No template" });
     expect(inserts).toHaveLength(0);
+  });
+
+  describe("a rejection (?kind=rejection)", () => {
+    it("sends the Quote lost template with no quote PDF", async () => {
+      const res = await call(BODY, "?kind=rejection");
+      expect(res.status).toBe(200);
+      const arg = sendTriggerEmail.mock.calls[0][0];
+      expect(arg.trigger).toBe("quote_lost_client");
+      expect(arg).toMatchObject({ recipientOverride: "a@x.com", cc: ["c@x.com"], subject: "Hi" });
+      expect(arg.attachments).toEqual([]);
+    });
+
+    it("does not save a quote PDF to Files", async () => {
+      await call(BODY, "?kind=rejection");
+      expect(uploads).toHaveLength(0);
+      expect(inserts.filter((i) => i.row.source === "sent_quote")).toHaveLength(0);
+    });
+
+    it("still attaches the files added in the dialog", async () => {
+      await call({ ...BODY, addedFiles: [added()] }, "?kind=rejection");
+      const arg = sendTriggerEmail.mock.calls[0][0];
+      expect(arg.attachments.map((a: any) => a.name)).toEqual(["extra.png"]);
+    });
+  });
+
+  it("sends the Quote sent template when no kind is given", async () => {
+    await call(BODY);
+    expect(sendTriggerEmail.mock.calls[0][0].trigger).toBe("quote_sent_client");
+  });
+
+  it("refuses an unknown kind and sends nothing", async () => {
+    expect((await call(BODY, "?kind=lost")).status).toBe(400);
+    expect(sendTriggerEmail).not.toHaveBeenCalled();
   });
 });

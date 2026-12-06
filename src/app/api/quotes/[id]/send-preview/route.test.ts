@@ -11,21 +11,25 @@ vi.mock("@supabase/supabase-js", () => ({
     },
   }),
 }));
+const resolveTriggerEmail = vi.fn();
 vi.mock("@/features/automaticEmails/server/sendTriggerEmail", () => ({
-  resolveTriggerEmail: async () => ({
-    ok: true,
-    email: {
-      from: "f",
-      to: "a@x.com",
-      subject: "S",
-      htmlBody: "<p/>",
-      docData: { quoteNumber: "Q-1" },
-      storedAttachmentRows: [
-        { id: "row-1", file_name: "faq.pdf", storage_path: "t/faq.pdf", file_size_bytes: 500 },
-        { id: "row-2", file_name: "coi.pdf", storage_path: "t/coi.pdf" },
-      ],
-    },
-  }),
+  resolveTriggerEmail: async (opts: unknown) => (
+    resolveTriggerEmail(opts),
+    {
+      ok: true,
+      email: {
+        from: "f",
+        to: "a@x.com",
+        subject: "S",
+        htmlBody: "<p/>",
+        docData: { quoteNumber: "Q-1" },
+        storedAttachmentRows: [
+          { id: "row-1", file_name: "faq.pdf", storage_path: "t/faq.pdf", file_size_bytes: 500 },
+          { id: "row-2", file_name: "coi.pdf", storage_path: "t/coi.pdf" },
+        ],
+      },
+    }
+  ),
 }));
 
 import { GET } from "./route";
@@ -40,5 +44,28 @@ describe("GET /api/quotes/[id]/send-preview", () => {
     expect(body.attachments.map((a: any) => a.key)).toEqual(["quote_pdf", "row-1", "row-2"]);
     expect(body.attachments[0]).toMatchObject({ name: "Q-1.pdf", url: "/api/quotes/evt-1/pdf" });
     expect(body.attachments[1]).toMatchObject({ name: "faq.pdf", sizeBytes: 500 });
+  });
+
+  it("uses the Quote lost template and offers no quote PDF for a rejection", async () => {
+    resolveTriggerEmail.mockClear();
+    const res = await GET(
+      new NextRequest(
+        "http://localhost:3000/api/quotes/evt-1/send-preview?recipients=a@x.com&kind=rejection",
+      ),
+      { params: Promise.resolve({ id: "evt-1" }) },
+    );
+    const body = await res.json();
+    expect(resolveTriggerEmail.mock.calls[0][0]).toMatchObject({ trigger: "quote_lost_client" });
+    expect(body.attachments.map((a: any) => a.key)).toEqual(["row-1", "row-2"]);
+  });
+
+  it("refuses an unknown kind", async () => {
+    const res = await GET(
+      new NextRequest(
+        "http://localhost:3000/api/quotes/evt-1/send-preview?recipients=a@x.com&kind=x",
+      ),
+      { params: Promise.resolve({ id: "evt-1" }) },
+    );
+    expect(await res.json()).toEqual({ ok: false, reason: "Unknown email kind" });
   });
 });
