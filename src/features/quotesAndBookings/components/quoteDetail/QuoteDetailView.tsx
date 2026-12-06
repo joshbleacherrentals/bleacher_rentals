@@ -37,7 +37,7 @@ import { db } from "@/components/providers/SystemProvider";
 import { expect, useTypedQuery } from "@/lib/powersync/typedQuery";
 import { logQuoteSentLocal } from "../../db/logQuoteSentLocal";
 import { SendQuoteDialog } from "../sendQuote/SendQuoteDialog";
-import { cleanRecipients } from "../../utils/sendQuote";
+import { cleanRecipients, type SendKind } from "../../utils/sendQuote";
 import { formatInvoiceNumber } from "../../utils/invoiceNumber";
 // import { requestReview } from "@/features/alerts/requestReview";
 // import { ClipboardCheck } from "lucide-react";
@@ -59,6 +59,8 @@ export function QuoteDetailView({ eventId }: { eventId: string }) {
   const { quote, isLoading: loading } = useQuoteDetail(eventId);
   const [deleting, setDeleting] = useState(false);
   const [sendDialogOpen, setSendDialogOpen] = useState(false);
+  // Which email the send dialog is for: Send to Client, or the rejection offered after Lost.
+  const [sendKind, setSendKind] = useState<SendKind>("quote");
 
   const perms = usePermissionsStore();
   // What this user may do on this quote. Worked out once here and handed down: no component below
@@ -172,6 +174,16 @@ export function QuoteDetailView({ eventId }: { eventId: string }) {
       ]);
       return;
     }
+    setSendKind("quote");
+    setSendDialogOpen(true);
+  };
+
+  // Right after the quote is marked Lost, offer the rejection email. Skipping it is a click on
+  // "Don't send", so it is hard to forget. Only for those who may email the client; with no contact
+  // email the dialog opens anyway and says so.
+  const handleMarkedLost = () => {
+    if (!can.sendToClient) return;
+    setSendKind("rejection");
     setSendDialogOpen(true);
   };
 
@@ -283,6 +295,7 @@ export function QuoteDetailView({ eventId }: { eventId: string }) {
                 refreshAlerts={can.refreshAlerts}
                 supabase={supabase}
                 userId={perms.userId}
+                onMarkedLost={handleMarkedLost}
               />
               <span className="text-sm font-bold">{formatMoney(contractTotalCents, currency)}</span>
               <span className="text-xs text-gray-500">Contract Total</span>
@@ -330,12 +343,14 @@ export function QuoteDetailView({ eventId }: { eventId: string }) {
         onOpenChange={setSendDialogOpen}
         eventId={eventId}
         recipientEmails={sendRecipients}
+        kind={sendKind}
         onSent={(sent, addedFiles) =>
           logQuoteSentLocal({
             eventId,
             recipients: { to: sent.to, cc: sent.cc, bcc: sent.bcc },
             currentUserUuid: perms.userId,
             addedFiles,
+            kind: sendKind,
           })
         }
       />

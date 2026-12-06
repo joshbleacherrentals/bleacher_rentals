@@ -29,6 +29,10 @@ export type SendQuoteReviewFormProps = {
   sendable: boolean;
   onSend: () => void;
   onCancel: () => void;
+  /** The header and the cancel button's label; the Send to Client wording when absent. */
+  title?: string;
+  description?: string;
+  cancelLabel?: string;
 };
 
 /** The left side of the review dialog: everything the person can change for this one send. */
@@ -39,10 +43,10 @@ export function SendQuoteReviewForm(props: SendQuoteReviewFormProps) {
   return (
     <div className="flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto">
       <DialogHeader>
-        <DialogTitle>Review before sending</DialogTitle>
+        <DialogTitle>{props.title ?? "Review before sending"}</DialogTitle>
         <DialogDescription>
-          Check who gets this email and what is attached. The message below is what your customer
-          will receive. Nothing is sent until you press Send.
+          {props.description ??
+            "Check who gets this email and what is attached. The message below is what your customer will receive. Nothing is sent until you press Send."}
         </DialogDescription>
       </DialogHeader>
 
@@ -202,7 +206,7 @@ export function SendQuoteReviewForm(props: SendQuoteReviewFormProps) {
           onClick={props.onCancel}
           className="flex-1 cursor-pointer rounded-sm border border-gray-300 px-4 py-2 text-sm hover:bg-gray-50"
         >
-          Cancel
+          {props.cancelLabel ?? "Cancel"}
         </button>
         <button
           type="button"

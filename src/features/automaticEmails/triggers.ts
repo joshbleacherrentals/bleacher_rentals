@@ -29,6 +29,7 @@ export type TriggerDef = {
 
 // Trigger keys (also stored in EmailTriggerBindings.trigger).
 export const QUOTE_SENT_CLIENT = "quote_sent_client";
+export const QUOTE_LOST_CLIENT = "quote_lost_client";
 export const QUOTE_SIGNED_CLIENT = "quote_signed_client";
 export const QUOTE_SIGNED_AM = "quote_signed_am";
 export const PAYMENT_MADE_CLIENT = "payment_made_client";
@@ -56,6 +57,16 @@ export const TRIGGERS: TriggerDef[] = [
     key: QUOTE_SENT_CLIENT,
     label: "Quote sent — notify client",
     description: "Sent to the client when their quote is manually sent from the admin app.",
+    recipient: "client",
+    recurrence: null,
+    variables: BASE_VARS,
+    wired: true,
+  },
+  {
+    key: QUOTE_LOST_CLIENT,
+    label: "Quote lost — notify client",
+    description:
+      "Offered to the account manager right after they mark a quote Lost; sent only if they press Send.",
     recipient: "client",
     recurrence: null,
     variables: BASE_VARS,

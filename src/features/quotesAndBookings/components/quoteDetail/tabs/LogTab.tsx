@@ -128,6 +128,9 @@ export function getTitle(row: LogRow, payments: readonly PaymentForEdit[] = []):
     return name ? `Quote Created by ${name}` : "Quote Created";
   }
   if (row.action_type === "sign") return "Contract Signed";
+  if (row.action_type === "send" && row.field_name === "rejection_email_sent") {
+    return `Rejection Email Sent to ${row.next_value ?? "client"}`;
+  }
   if (row.action_type === "send") return `Quote Sent to ${row.next_value ?? "client"}`;
   if (row.action_type === "file_add") return `File added: ${row.next_value ?? "file"}`;
   if (row.action_type === "file_upload") return `File uploaded: ${row.next_value ?? "file"}`;

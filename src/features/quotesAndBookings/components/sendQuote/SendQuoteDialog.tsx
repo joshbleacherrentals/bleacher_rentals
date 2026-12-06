@@ -19,11 +19,14 @@ import {
   checkSendLimits,
   fetchSendPreview,
   formatRecipientsLine,
+  postSendQuote,
   type AddedFileInput,
   type RecipientFields,
+  type SendKind,
   type SendPreview,
   type SendQuoteInput,
 } from "../../utils/sendQuote";
+import { sendKindCopy } from "./sendKindCopy";
 import {
   fileRefusal,
   removeUnrecordedEventFileObjects,
@@ -56,6 +59,9 @@ export type SendQuoteDialogProps = {
   onSent: (sent: SendQuoteInput, addedFiles: AddedFile[]) => Promise<void> | void;
   /** Runs when the person closes the dialog after a confirmed send. */
   onDone?: () => void;
+  /** `quote` (default): Send to Client with the quote PDF. `rejection`: the "Quote lost" email,
+   *  offered after marking the quote Lost, with no PDF. */
+  kind?: SendKind;
 };
 
 export function SendQuoteDialog({
@@ -66,7 +72,9 @@ export function SendQuoteDialog({
   onBeforeSend,
   onSent,
   onDone,
+  kind = "quote",
 }: SendQuoteDialogProps) {
+  const copy = sendKindCopy(kind);
   const [phase, setPhase] = useState<SendPhase>("review");
   const [preview, setPreview] = useState<SendPreview | null>(null);
   const [error, setError] = useState("");
@@ -153,14 +161,14 @@ export function SendQuoteDialog({
   useEffect(() => {
     if (!open || recipients.length === 0) return;
     let cancelled = false;
-    void fetchSendPreview(eventId, recipients).then((p) => {
+    void fetchSendPreview(eventId, recipients, kind).then((p) => {
       if (!cancelled) setPreview(p);
     });
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, eventId, recipientKey]);
+  }, [open, eventId, recipientKey, kind]);
 
   // The subject starts as the template's. Set once per opening, so clearing it stays cleared (D8).
   useEffect(() => {
@@ -222,6 +230,7 @@ export function SendQuoteDialog({
       uploaded: uploaded.current,
       upload: (file) => uploadEventFileObject({ supabase, eventId, file }),
       onBeforeSend,
+      post: (id, input) => postSendQuote(id, input, kind),
       onSent: (input, addedFiles) => {
         setSentInput(input);
         return onSent(input, addedFiles);
@@ -275,11 +284,14 @@ export function SendQuoteDialog({
                 sendable={sendable}
                 onSend={send}
                 onCancel={close}
+                title={copy.title}
+                description={copy.description}
+                cancelLabel={copy.cancelLabel}
               />
             ) : (
               <div className="flex min-h-0 min-w-0 flex-col gap-4">
                 <DialogHeader>
-                  <DialogTitle>Review before sending</DialogTitle>
+                  <DialogTitle>{copy.title}</DialogTitle>
                   <DialogDescription>Nothing is sent until you press Send.</DialogDescription>
                 </DialogHeader>
                 <div className="mt-auto flex gap-2 pt-2">
@@ -288,7 +300,7 @@ export function SendQuoteDialog({
                     onClick={close}
                     className="flex-1 cursor-pointer rounded-sm border border-gray-300 px-4 py-2 text-sm hover:bg-gray-50"
                   >
-                    Cancel
+                    {copy.cancelLabel}
                   </button>
                   <button
                     type="button"
@@ -312,7 +324,7 @@ export function SendQuoteDialog({
                 </div>
               ) : !preview.ok ? (
                 <p role="alert" className="rounded bg-red-50 px-3 py-2 text-sm text-red-700">
-                  This quote can&apos;t be sent yet: {preview.reason}
+                  {copy.notReady}: {preview.reason}
                 </p>
               ) : (
                 <iframe
@@ -329,9 +341,9 @@ export function SendQuoteDialog({
 
         {phase === "sending" && (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
-            <DialogTitle className="sr-only">Sending quote</DialogTitle>
+            <DialogTitle className="sr-only">{copy.sending}</DialogTitle>
             <Loader2 className="h-10 w-10 animate-spin text-gray-400" />
-            <p className="text-sm text-gray-500">Sending quote…</p>
+            <p className="text-sm text-gray-500">{copy.sending}</p>
           </div>
         )}
 
@@ -342,7 +354,7 @@ export function SendQuoteDialog({
               loop={false}
               style={{ width: 220, height: 220 }}
             />
-            <DialogTitle className="text-base font-semibold">Quote sent!</DialogTitle>
+            <DialogTitle className="text-base font-semibold">{copy.sent}</DialogTitle>
             <DialogDescription>Sent. {formatRecipientsLine(sentInput ?? fields)}</DialogDescription>
             <button
               type="button"
@@ -357,7 +369,7 @@ export function SendQuoteDialog({
         {phase === "error" && (
           <>
             <DialogHeader>
-              <DialogTitle>The quote was not sent</DialogTitle>
+              <DialogTitle>{copy.failed}</DialogTitle>
               <DialogDescription role="alert">{error}</DialogDescription>
             </DialogHeader>
             <DialogFooter>
