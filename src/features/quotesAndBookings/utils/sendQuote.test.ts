@@ -3,6 +3,7 @@ import {
   cleanRecipients,
   postSendQuote,
   fetchSendPreview,
+  parseSendKind,
   isValidEmail,
   splitAddressText,
   dedupeAddresses,
@@ -66,6 +67,12 @@ describe("postSendQuote", () => {
     expect(JSON.parse(init.body)).toEqual(INPUT);
   });
 
+  it("posts a rejection to the same route with kind=rejection", async () => {
+    stub(async () => ({ ok: true, json: async () => ({ success: true }) }));
+    await postSendQuote("evt-1", INPUT, "rejection");
+    expect((fetch as any).mock.calls[0][0]).toBe("/api/quotes/evt-1/send?kind=rejection");
+  });
+
   it("returns the server's message on a non-ok response", async () => {
     stub(async () => ({ ok: false, status: 500, json: async () => ({ error: "No template" }) }));
     expect(await postSendQuote("evt-1", INPUT)).toEqual({
@@ -103,6 +110,24 @@ describe("postSendQuote", () => {
   });
 });
 
+describe("parseSendKind", () => {
+  it("treats a missing or empty kind as a quote, so existing links keep working", () => {
+    expect(parseSendKind(null)).toBe("quote");
+    expect(parseSendKind(undefined)).toBe("quote");
+    expect(parseSendKind("")).toBe("quote");
+    expect(parseSendKind("quote")).toBe("quote");
+  });
+
+  it("knows the rejection kind", () => {
+    expect(parseSendKind("rejection")).toBe("rejection");
+  });
+
+  it("refuses anything else", () => {
+    expect(parseSendKind("lost")).toBeNull();
+    expect(parseSendKind("REJECTION")).toBeNull();
+  });
+});
+
 describe("fetchSendPreview", () => {
   it("requests the preview with the recipients encoded", async () => {
     vi.stubGlobal(
@@ -112,6 +137,17 @@ describe("fetchSendPreview", () => {
     await fetchSendPreview("evt-1", ["a@x.com", "b@x.com"]);
     expect((fetch as any).mock.calls[0][0]).toBe(
       "/api/quotes/evt-1/send-preview?recipients=a%40x.com%2Cb%40x.com",
+    );
+  });
+
+  it("asks for the rejection preview with kind=rejection", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: true, json: async () => ({ ok: true, subject: "S" }) })),
+    );
+    await fetchSendPreview("evt-1", ["a@x.com"], "rejection");
+    expect((fetch as any).mock.calls[0][0]).toBe(
+      "/api/quotes/evt-1/send-preview?recipients=a%40x.com&kind=rejection",
     );
   });
 

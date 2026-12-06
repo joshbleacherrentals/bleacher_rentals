@@ -1,5 +1,24 @@
 export const QUOTE_PDF_KEY = "quote_pdf";
 
+/**
+ * Which email the send dialog sends. `quote` is Send to Client: the quote PDF and the office's
+ * "Quote sent" template. `rejection` follows marking a quote Lost: the office's "Quote lost"
+ * template and no PDF. Travels as `?kind=` on the preview and send routes; absent means `quote`.
+ */
+export type SendKind = "quote" | "rejection";
+
+/** The `kind` query parameter: absent means `quote`; anything unknown is refused (null). */
+export function parseSendKind(value: string | null | undefined): SendKind | null {
+  if (value == null || value === "" || value === "quote") return "quote";
+  if (value === "rejection") return "rejection";
+  return null;
+}
+
+/** The query string that carries a send kind; empty for `quote`, so its URLs are unchanged. */
+function kindQuery(kind: SendKind, joiner: "?" | "&"): string {
+  return kind === "quote" ? "" : `${joiner}kind=${kind}`;
+}
+
 export type PreviewAttachment = {
   key: string; // "quote_pdf" or the id of the template's attachment row
   name: string;
@@ -62,9 +81,10 @@ export type SendQuoteInput = {
 export async function postSendQuote(
   eventId: string,
   input: SendQuoteInput,
+  kind: SendKind = "quote",
 ): Promise<{ ok: true } | { ok: false; message: string }> {
   try {
-    const res = await fetch(`/api/quotes/${eventId}/send`, {
+    const res = await fetch(`/api/quotes/${eventId}/send${kindQuery(kind, "?")}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(input),
@@ -83,10 +103,11 @@ export async function postSendQuote(
 export async function fetchSendPreview(
   eventId: string,
   recipientEmails: string[],
+  kind: SendKind = "quote",
 ): Promise<SendPreview> {
   try {
     const res = await fetch(
-      `/api/quotes/${eventId}/send-preview?recipients=${encodeURIComponent(recipientEmails.join(","))}`,
+      `/api/quotes/${eventId}/send-preview?recipients=${encodeURIComponent(recipientEmails.join(","))}${kindQuery(kind, "&")}`,
     );
     if (!res.ok) return { ok: false, reason: `Could not load the email preview (${res.status}).` };
     return (await res.json()) as SendPreview;
