@@ -2,11 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { createClient } from "@supabase/supabase-js";
 import { resolveTriggerEmail } from "@/features/automaticEmails/server/sendTriggerEmail";
-import {
-  QUOTE_PDF_KEY,
-  type PreviewAttachment,
-} from "@/features/quotesAndBookings/utils/sendQuote";
-import { QUOTE_SENT_CLIENT } from "@/features/automaticEmails/triggers";
+import { QUOTE_PDF_KEY, parseSendKind } from "@/features/quotesAndBookings/utils/sendQuote";
+import { QUOTE_LOST_CLIENT, QUOTE_SENT_CLIENT } from "@/features/automaticEmails/triggers";
 
 // What the send route would email, without sending. Uses the same resolver as sending.
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -16,6 +13,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   }
 
   const { id } = await params;
+  const kind = parseSendKind(req.nextUrl.searchParams.get("kind"));
+  if (!kind) return NextResponse.json({ ok: false, reason: "Unknown email kind" });
   const recipients = (req.nextUrl.searchParams.get("recipients") ?? "")
     .split(",")
     .map((e) => e.trim())
@@ -31,7 +30,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
   const resolved = await resolveTriggerEmail({
     supabaseAdmin,
-    trigger: QUOTE_SENT_CLIENT,
+    trigger: kind === "rejection" ? QUOTE_LOST_CLIENT : QUOTE_SENT_CLIENT,
     eventId: id,
     origin: req.nextUrl.origin,
     recipientOverride: [...new Set(recipients)].join(","),
@@ -64,12 +63,17 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     subject: email.subject,
     htmlBody: email.htmlBody,
     attachments: [
-      {
-        key: QUOTE_PDF_KEY,
-        name: `${email.docData.quoteNumber}.pdf`,
-        url: `/api/quotes/${id}/pdf`,
-        sizeBytes: null,
-      },
+      // A rejection does not attach the quote.
+      ...(kind === "quote"
+        ? [
+            {
+              key: QUOTE_PDF_KEY,
+              name: `${email.docData.quoteNumber}.pdf`,
+              url: `/api/quotes/${id}/pdf`,
+              sizeBytes: null,
+            },
+          ]
+        : []),
       ...templateFiles.filter((f): f is NonNullable<typeof f> => f !== null),
     ],
   });

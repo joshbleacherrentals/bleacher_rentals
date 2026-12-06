@@ -71,6 +71,7 @@ export function QuoteStatusButton({
   refreshAlerts,
   supabase,
   userId,
+  onMarkedLost,
 }: {
   eventId: string;
   status: string | null;
@@ -85,6 +86,8 @@ export function QuoteStatusButton({
   refreshAlerts: boolean;
   supabase: SupabaseClient<Database>;
   userId: string | null;
+  /** Runs once the quote has been saved as Lost (the page then offers the rejection email). */
+  onMarkedLost?: () => void;
 }) {
   const status = displayState({ status: storedStatus, hasLeadSubmission, hideLeadAlert });
   const [saving, setSaving] = useState(false);
@@ -109,6 +112,7 @@ export function QuoteStatusButton({
       );
       createSuccessToast([`Status changed to ${statusLabel(to)}.`]);
       setAskLostReason(false);
+      if (to === "lost") onMarkedLost?.();
     } catch (error) {
       createErrorToastNoThrow([(error as Error).message || "Could not change the status."]);
     } finally {

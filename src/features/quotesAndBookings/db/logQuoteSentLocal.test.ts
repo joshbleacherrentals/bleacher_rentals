@@ -42,6 +42,19 @@ beforeEach(() => {
 });
 
 describe("logQuoteSentLocal", () => {
+  it("writes a rejection with its own field_name, still as a 'send'", async () => {
+    await logQuoteSentLocal({
+      eventId: "event-1",
+      recipients: { to: ["a@x.com"], cc: [], bcc: [] },
+      currentUserUuid: "user-9",
+      kind: "rejection",
+    });
+    const { parameters } = executed[0];
+    expect(parameters).toContain("rejection_email_sent");
+    expect(parameters).not.toContain("email_sent");
+    expect(parameters).toContain("send");
+  });
+
   it("inserts a 'send' EventChangeLog row for the current user", async () => {
     await logQuoteSentLocal({
       eventId: "event-1",
