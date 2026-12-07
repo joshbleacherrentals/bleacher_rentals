@@ -288,8 +288,20 @@ export async function seedRepairs(): Promise<SeededRepairs> {
   const bleacherB = byNumber(base + 1);
   const emptyBleacher = byNumber(base + 2);
 
-  // Bleacher A gets a model number and the first existing type, for the bleacher card (spec 06).
+  // Bleacher A gets a model and the first existing type, for the bleacher card (spec 06). The model
+  // is a row of the list of models (docs/specs/bleacher-models-and-asset-value.md); `cleanup`
+  // removes it after the bleachers that point to it.
   const modelNumber = `E2E-MODEL-${suffix}`;
+  const modelRes = await supabase
+    .from("BleacherModels")
+    .insert({ name: modelNumber })
+    .select("id")
+    .single();
+  const modelId = check(
+    (modelRes.data?.id as string | undefined) ?? null,
+    modelRes.error,
+    "bleacher model",
+  );
   const typeRes = await supabase
     .from("BleacherTypes")
     .select("id, name")
@@ -299,7 +311,7 @@ export async function seedRepairs(): Promise<SeededRepairs> {
   const type = typeRes.data?.[0] ?? null;
   const cardUpdate = await supabase
     .from("Bleachers")
-    .update({ model_number: modelNumber, ...(type ? { bleacher_type_uuid: type.id } : {}) })
+    .update({ model_uuid: modelId, ...(type ? { bleacher_type_uuid: type.id } : {}) })
     .eq("id", bleacherA.uuid);
   if (cardUpdate.error)
     throw new Error(`fixture bleacher card failed: ${cardUpdate.error.message}`);
@@ -1070,6 +1082,7 @@ export async function seedRepairs(): Promise<SeededRepairs> {
       await supabase.from("Vendors").delete().eq("id", vendorId);
       await supabase.from("Addresses").delete().eq("id", addressId);
       await supabase.from("Bleachers").delete().in("id", bleacherIds);
+      await supabase.from("BleacherModels").delete().eq("id", modelId);
     },
   };
 }

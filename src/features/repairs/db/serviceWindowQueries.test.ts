@@ -47,9 +47,10 @@ beforeEach(() => {
   sqlite = new DatabaseSync(":memory:");
   sqlite.exec(`
     create table "Bleachers" (
-      id text primary key, bleacher_number integer, model_number text,
+      id text primary key, bleacher_number integer, model_uuid text,
       bleacher_type_uuid text, zone_uuid text, asset_value_cents integer
     );
+    create table "BleacherModels" (id text primary key, name text);
     create table "BleacherTypes" (id text primary key, name text);
     create table "Zones" (id text primary key, display_name text);
     create table "Users" (id text primary key, first_name text, last_name text);
@@ -70,9 +71,11 @@ describe("buildServiceBleacherQuery", () => {
     sqlite.exec(`
       insert into "BleacherTypes" values ('t1', '4-Row, 20 Seat');
       insert into "Zones" values ('z3', 'Zone 3');
+      insert into "BleacherModels" values ('m1', 'TSP15-450');
       insert into "Bleachers" values
-        ('b26', 26, 'TSP15-450', 't1', 'z3', 987654),
-        ('b9', 9, null, null, null, null);
+        ('b26', 26, 'm1', 't1', 'z3', 987654),
+        ('b9', 9, null, null, null, null),
+        ('b8', 8, 'not-synced-yet', null, null, null);
     `);
   });
 
@@ -98,6 +101,17 @@ describe("buildServiceBleacherQuery", () => {
 
   it("returns nothing for a bleacher that is not on the device", () => {
     expect(run(buildServiceBleacherQuery("nope"))).toEqual([]);
+  });
+
+  // docs/specs/bleacher-models-and-asset-value.md §3.6: the card reads the model's name through
+  // Bleachers.model_uuid; the column model_number no longer exists.
+  it("gives the model's name through the link, and null when the model is not on the device", () => {
+    expect(run(buildServiceBleacherQuery("b26"))[0].modelNumber).toBe("TSP15-450");
+    expect(run(buildServiceBleacherQuery("b8"))[0].modelNumber).toBeNull();
+  });
+
+  it("does not read the dropped column model_number", () => {
+    expect(buildServiceBleacherQuery("b26").sql).not.toMatch(/model_number/);
   });
 
   it("never reads the asset value (maintenance-01: it is not shown anywhere)", () => {

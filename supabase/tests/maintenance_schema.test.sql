@@ -275,7 +275,7 @@ BEGIN
   RAISE NOTICE 'TEST 8 (budgets: unique per year and currency, no negative) ✓';
 
   -- T9: a negative asset value is refused
-  UPDATE public."Bleachers" SET asset_value_cents = 2000000, model_number = 'TSP15-450' WHERE id = v_bleacher;
+  UPDATE public."Bleachers" SET asset_value_cents = 2000000 WHERE id = v_bleacher;
   BEGIN
     UPDATE public."Bleachers" SET asset_value_cents = -1 WHERE id = v_bleacher;
     ASSERT false, 'T9 a negative asset value should have been refused';
