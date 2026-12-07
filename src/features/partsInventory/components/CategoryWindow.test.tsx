@@ -83,6 +83,32 @@ describe("CategoryWindowBody", () => {
     expect(saveTag(body(create))).not.toContain('disabled=""');
   });
 
+  it("stops its submit from reaching the part form it is opened from", () => {
+    // The window is drawn inside the part window's <form> in the React tree (a portal does not
+    // change that), so an unstopped submit would also save the part. No hooks in the Body: it can
+    // be called as a function and its <form> read as an element, with no browser.
+    const onSubmit = vi.fn();
+    const form = CategoryWindowBody({
+      mode: create,
+      name: "Spr",
+      onNameChange: noop,
+      error: null,
+      saving: false,
+      onCancel: noop,
+      onSubmit,
+    }) as React.ReactElement<{ onSubmit: (event: React.FormEvent) => void }>;
+    expect(form.type).toBe("form");
+
+    const event = {
+      stopPropagation: vi.fn(),
+      preventDefault: vi.fn(),
+    } as unknown as React.FormEvent;
+    form.props.onSubmit(event);
+
+    expect(event.stopPropagation).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveBeenCalledWith(event);
+  });
+
   it("shows a refusal under the field", () => {
     const html = body(create, { error: 'Already in the list as "Jacks"' });
     expect(html).toContain('role="alert"');

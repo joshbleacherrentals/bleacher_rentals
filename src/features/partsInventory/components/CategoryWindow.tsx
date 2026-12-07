@@ -47,7 +47,15 @@ export function CategoryWindowBody({
   onSubmit,
 }: BodyProps) {
   return (
-    <form onSubmit={onSubmit} className="mt-2 space-y-4">
+    <form
+      onSubmit={(event) => {
+        // The window sits inside the part window's <form> in the React tree (the portal only moves
+        // the DOM), so without this the submit would also save the part.
+        event.stopPropagation();
+        onSubmit(event);
+      }}
+      className="mt-2 space-y-4"
+    >
       {mode.kind === "edit" && (
         <p className="text-xs text-gray-500">
           This renames the category for every part that uses it.
