@@ -44,6 +44,7 @@ export default function BleachersPage() {
                 <th className={TH}>Rows</th>
                 <th className={TH}>Seats</th>
                 <th className={TH}>Manufacturer</th>
+                <th className={TH}>Model</th>
                 <th className={TH}>VIN</th>
                 <th className={TH}>Tag #</th>
                 <th className={TH}>Hitch Type</th>
@@ -51,6 +52,7 @@ export default function BleachersPage() {
                 <th className={TH}>Trailer Length</th>
                 <th className={TH}>Opening Direction</th>
                 <th className={TH}>GVWR</th>
+                <th className={TH}>Asset Value</th>
                 <th className={TH}>Zone</th>
                 <th className={TH}>NVIS</th>
               </tr>

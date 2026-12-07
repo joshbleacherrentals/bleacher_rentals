@@ -34,6 +34,7 @@ import {
   Terminal,
   PhoneCall,
   Store,
+  Boxes,
   SlidersHorizontal,
 } from "lucide-react";
 import { QuickBooksIcon } from "@/components/Icons";
@@ -214,6 +215,16 @@ const ALL_ITEMS: SidebarItemConfig[] = [
     label: "Vendors",
     href: "/vendors",
     icon: Store,
+  },
+  // Parts Inventory, right after Vendors and before Blocked Emails. Only the two roles that list
+  // the key below (an administrator and a maintainer) see it; /parts-inventory is in nobody
+  // else's allowedPaths either (accessConfig.ts).
+  {
+    type: "button",
+    key: "parts-inventory",
+    label: "Parts Inventory",
+    href: "/parts-inventory",
+    icon: Boxes,
   },
   {
     type: "button",
@@ -415,6 +426,7 @@ const ROLE_SIDEBAR_KEYS: Record<WebRole, string[]> = {
     "messages",
     "companies-contacts",
     "vendors",
+    "parts-inventory",
     "blocked-emails",
     "sales-offices",
     "team",
@@ -469,6 +481,7 @@ const ROLE_SIDEBAR_KEYS: Record<WebRole, string[]> = {
     "documentation",
     "assets",
     "vendors",
+    "parts-inventory",
     "blocked-emails",
     "configuration",
   ],

@@ -5,6 +5,7 @@ import { useBleacherTypesActive } from "@/features/pricingMatrix/hooks/useBleach
 import { usePsZones } from "@/features/dashboard/db/hooks/powersync/usePsZones";
 import { useBleacherForm, useStorageLocationOptions } from "../../hooks/useBleacherForm";
 import { BleacherFormFields } from "../BleacherFormFields";
+import { useBleacherModels } from "../../models";
 
 export function SheetAddBleacher() {
   const [isOpen, setIsOpen] = useState(false);
@@ -12,6 +13,7 @@ export function SheetAddBleacher() {
   const { bleacherTypes } = useBleacherTypesActive();
   const zones = usePsZones();
   const storageLocations = useStorageLocationOptions();
+  const models = useBleacherModels();
 
   const { state, setField, reset, isTakenNumber, isLoading, save } = useBleacherForm({
     autoSuggestNumber: isOpen,
@@ -69,6 +71,8 @@ export function SheetAddBleacher() {
                   bleacherTypes={bleacherTypes}
                   zones={zones}
                   storageLocations={storageLocations}
+                  models={models}
+                  canAddModel
                   isTakenNumber={isTakenNumber}
                   numberLoading={isLoading}
                 />

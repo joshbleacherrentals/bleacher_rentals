@@ -34,9 +34,61 @@ describe("useSidebarItems", () => {
         expect.objectContaining({ key: "blocked-emails", href: "/blocked-emails" }),
       );
     }
-    // Vendors sits between them (docs/specs/vendors-page.md D8), so Blocked Emails follows Vendors.
-    const keys = useSidebarItems(["admin"]).map((i) => i.key);
-    expect(keys.indexOf("blocked-emails")).toBe(keys.indexOf("vendors") + 1);
+    // Vendors sits between them (docs/specs/vendors-page.md D8), so Blocked Emails follows Vendors,
+    // except for the two roles that have Parts Inventory, which sits between Vendors and Blocked
+    // Emails.
+    for (const role of ["account_manager", "viewer", "accountant"] as const) {
+      const keys = useSidebarItems([role]).map((i) => i.key);
+      expect(keys.indexOf("blocked-emails"), role).toBe(keys.indexOf("vendors") + 1);
+    }
+    for (const role of ["admin", "maintainer"] as const) {
+      const keys = useSidebarItems([role]).map((i) => i.key);
+      expect(keys.indexOf("blocked-emails"), role).toBe(keys.indexOf("parts-inventory") + 1);
+    }
+  });
+
+  // ═══ Parts Inventory (administrator and maintainer only) ═══
+
+  it("an administrator and a maintainer find Parts Inventory as a top-level button", () => {
+    for (const role of ["admin", "maintainer"] as const) {
+      expect(useSidebarItems([role]), role).toContainEqual(
+        expect.objectContaining({
+          type: "button",
+          key: "parts-inventory",
+          label: "Parts Inventory",
+          href: "/parts-inventory",
+        }),
+      );
+    }
+  });
+
+  it("Parts Inventory comes right after Vendors and right before Blocked Emails", () => {
+    for (const role of ["admin", "maintainer"] as const) {
+      const keys = useSidebarItems([role]).map((i) => i.key);
+      expect(keys.indexOf("parts-inventory"), role).toBe(keys.indexOf("vendors") + 1);
+      expect(keys.indexOf("parts-inventory"), role).toBe(keys.indexOf("blocked-emails") - 1);
+    }
+  });
+
+  it("no other role sees Parts Inventory, anywhere in the sidebar", () => {
+    for (const role of [
+      "account_manager",
+      "viewer",
+      "accountant",
+      "developer",
+      "driver",
+    ] as const) {
+      expect(JSON.stringify(useSidebarItems([role])), role).not.toContain("/parts-inventory");
+    }
+  });
+
+  it("someone who is a maintainer on top of another role sees Parts Inventory", () => {
+    expect(useSidebarItems(["account_manager", "maintainer"]).map((i) => i.key)).toContain(
+      "parts-inventory",
+    );
+    expect(useSidebarItems(["accountant", "viewer"]).map((i) => i.key)).not.toContain(
+      "parts-inventory",
+    );
   });
 
   // ═══ Vendors (docs/specs/vendors-page.md D4, D8) ═══
@@ -155,10 +207,11 @@ describe("useSidebarItems", () => {
 
   // ═══ Account Manager ═══
 
-  it("account_manager sees admin items minus configuration and the Accountant page", () => {
+  it("account_manager sees admin items minus configuration, the Accountant page and Parts Inventory", () => {
     const adminItems = useSidebarItems(["admin"]);
     const amItems = useSidebarItems(["account_manager"]);
-    const adminOnly = ["configuration", "accountant"];
+    // Parts Inventory is for an administrator and a maintainer only.
+    const adminOnly = ["configuration", "accountant", "parts-inventory"];
     expect(amItems.map((i) => i.key)).toEqual(
       adminItems.filter((i) => !adminOnly.includes(i.key)).map((i) => i.key),
     );

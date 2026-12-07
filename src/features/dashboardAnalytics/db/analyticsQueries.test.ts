@@ -75,8 +75,9 @@ beforeEach(() => {
       id text primary key, bleacher_uuid text, maintenance_event_uuid text, created_at text
     );
     create table "Bleachers" (
-      id text primary key, bleacher_number integer, zone_uuid text, model_number text, deleted integer
+      id text primary key, bleacher_number integer, zone_uuid text, model_uuid text, deleted integer
     );
+    create table "BleacherModels" (id text primary key, name text);
     create table "Zones" (id text primary key, display_name text, description text);
     create table "Vendors" (id text primary key, display_name text, created_at text);
     create table "DamageCategories" (id text primary key, name text, is_active integer);
@@ -243,16 +244,36 @@ describe("buildAnalyticsRepairBleachersQuery", () => {
 
 describe("buildAnalyticsBleachersQuery", () => {
   it("returns the live bleachers only, with the columns of its row type", () => {
+    sqlite.exec(`insert into "BleacherModels" values ('m1', 'TSP15-450'), ('m2', 'X')`);
     const insert = sqlite.prepare(
-      `insert into "Bleachers" (id, bleacher_number, zone_uuid, model_number, deleted) values (?, ?, ?, ?, ?)`,
+      `insert into "Bleachers" (id, bleacher_number, zone_uuid, model_uuid, deleted) values (?, ?, ?, ?, ?)`,
     );
-    insert.run("b1", 1, "z1", "TSP15-450", 0);
+    insert.run("b1", 1, "z1", "m1", 0);
     insert.run("b2", 2, null, null, 0);
-    insert.run("b3", 3, "z1", "X", 1);
+    insert.run("b3", 3, "z1", "m2", 1);
     expect(run(buildAnalyticsBleachersQuery())).toEqual([
       { id: "b1", zoneUuid: "z1", modelNumber: "TSP15-450" },
       { id: "b2", zoneUuid: null, modelNumber: null },
     ]);
+  });
+
+  // docs/specs/bleacher-models-and-asset-value.md §3.6 and §9: a model is the name of the model a
+  // live bleacher points to; a link to a model this device does not have is "no model".
+  it("gives the model's name through the link and null when that model is not on the device", () => {
+    sqlite.exec(`insert into "BleacherModels" values ('m1', 'BR7-100')`);
+    const insert = sqlite.prepare(
+      `insert into "Bleachers" (id, bleacher_number, zone_uuid, model_uuid, deleted) values (?, ?, ?, ?, ?)`,
+    );
+    insert.run("b1", 1, null, "m1", 0);
+    insert.run("b2", 2, null, "not-synced-yet", 0);
+    expect(run(buildAnalyticsBleachersQuery())).toEqual([
+      { id: "b1", zoneUuid: null, modelNumber: "BR7-100" },
+      { id: "b2", zoneUuid: null, modelNumber: null },
+    ]);
+  });
+
+  it("does not read the dropped column model_number", () => {
+    expect(buildAnalyticsBleachersQuery().sql).not.toMatch(/model_number/);
   });
 });
 

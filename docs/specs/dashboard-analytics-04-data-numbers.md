@@ -117,6 +117,9 @@ The tables and the chart:
   sheet does; a bleacher with no model is left out; the top five by cost, then a Top 5 Models
   Total row. With no model numbers the block says "No model numbers yet". Nothing in the app can
   fill the field today (a separate piece of work), and 0 of the 144 local bleachers have one.
+  Amended by [bleacher-models-and-asset-value.md](bleacher-models-and-asset-value.md): the models are the rows
+  of `BleacherModels`, chosen on the Assets page; the sentence that nothing can fill the field no
+  longer holds.
 - **D21:** the category table has every active damage category, even with no spend, and a
   switched-off category that has spend. A service with no category, and a repair with no
   services, go to Unassigned (the category exists among the nine). The Total row is the sum of
@@ -228,7 +231,8 @@ helper methods). Booleans come back as `0/1`.
   `labor_cents`, `parts_cents`, `tax_cents`, `freight_cents`.
 - **Repair bleachers:** `BleacherMaintEvents` joined to its repair, where the repair has
   `deleted = 0`: `bleacher_uuid`, `maintenance_event_uuid`.
-- **Bleachers:** `Bleachers` where `deleted = 0`: `id`, `zone_uuid`, `model_number`.
+- **Bleachers:** `Bleachers` where `deleted = 0`: `id`, `zone_uuid` and the name of the model the
+  bleacher points to (`BleacherModels`, through `Bleachers.model_uuid`; null when it has none).
 - **Zones:** `Zones`: `id`, `display_name`.
 - **Vendors:** `Vendors`: `id`, `display_name` (every vendor, active or not).
 - **Categories:** `DamageCategories`: `id`, `name`, `is_active`.
@@ -336,9 +340,11 @@ export function oldestCadDay(repairs: AnalyticsRepair[]): string | null;
 
 ### 2.6 Top High-Cost Models (D20, D36, D39)
 
-- **A model** is the `model_number` of a live bleacher with surrounding spaces trimmed. A bleacher
-  with an empty one has no model and is left out. Equal text is the same model.
-- **`hasModelNumbers`** is true when any live bleacher has a model.
+- **A model** is the name of the model a live bleacher points to (`BleacherModels`), trimmed. A
+  bleacher with no model is left out. Equal names are the same model (a name is unique by its key:
+  case, spaces and hyphens do not count). Amended by
+  [bleacher-models-and-asset-value.md](bleacher-models-and-asset-value.md).
+- **`hasModelNumbers`** is true when any live bleacher points to a model.
 - **For a model:** `units` is its live bleachers; `costCents` is the sum of the USD money of the
   live services, in repairs of the period that have a rate, on those bleachers; `repairs` is the
   number of repairs of the period that have a rate and whose list of bleachers (D36) holds one of
