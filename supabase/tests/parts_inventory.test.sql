@@ -1,6 +1,6 @@
 -- ============================================================================
 -- Tests for the parts inventory tables: PartCategories and PartsInventory.
--- Migration: 20261204150000_parts_inventory_tables.sql
+-- Migration: 20261207140000_parts_inventory_tables.sql
 -- Spec:      docs/specs/parts-inventory-tables.md (sections 4 and 10)
 -- ============================================================================
 -- Run against a local Supabase DB after migrations are applied:

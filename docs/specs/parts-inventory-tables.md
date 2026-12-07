@@ -93,7 +93,7 @@ CategoryName. "Maybe they should be improved? What do you think?"
 
 ## 4. Database
 
-One migration file, `supabase/migrations/20261204150000_parts_inventory_tables.sql`. While it is
+One migration file, `supabase/migrations/20261207140000_parts_inventory_tables.sql`. While it is
 unpushed it is edited in place, never followed by a second file; a local database that applied
 an older text needs `npx supabase db reset`.
 
@@ -271,7 +271,7 @@ transaction, as the other SQL tests):
 
 New:
 
-- `supabase/migrations/20261204150000_parts_inventory_tables.sql`
+- `supabase/migrations/20261207140000_parts_inventory_tables.sql`
 
 Changed:
 
@@ -322,7 +322,7 @@ tables are not synced and a row written on a device vanishes from it after the u
 
 **Built as specified.** Counted files: 2 (the migration and `dataDictionary.ts`), as in §11.
 
-- **Migration** `supabase/migrations/20261204150000_parts_inventory_tables.sql`: the two tables,
+- **Migration** `supabase/migrations/20261207140000_parts_inventory_tables.sql`: the two tables,
   the unique index on `lower(name)`, the checks, the foreign keys, and select, insert and update
   policies for admin and maintainer on both tables; no delete policy.
 - **SQL test** `supabase/tests/parts_inventory.test.sql`: T1 to T8 green in a rolled-back docker

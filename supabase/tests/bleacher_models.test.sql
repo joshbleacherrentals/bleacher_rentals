@@ -1,6 +1,6 @@
 -- ============================================================================
 -- Tests for the list of bleacher models and the link from a bleacher to its model.
--- Migration: 20261204140000_bleacher_models_and_asset_value.sql
+-- Migration: 20261207130000_bleacher_models_and_asset_value.sql
 -- Spec:      docs/specs/bleacher-models-and-asset-value.md (sections 4 and 10)
 -- ============================================================================
 -- Run against a local Supabase DB after migrations are applied:

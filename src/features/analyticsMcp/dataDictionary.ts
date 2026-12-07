@@ -34,7 +34,7 @@ export const BUSINESS_RULES: BusinessRule[] = [
     topic: "Currency — never add CAD and USD",
     rule: "There are two currencies, CAD and USD. Never add amounts of different currencies together: report one total per currency. Events has no currency column: an event's currency is decided by its sales office (Ontario office = CAD, Florida office = USD) and is copied onto EventLineItems.currency and PaymentInstallments.currency — use those. Events with no sales_office_uuid are older ones (created before quotes moved into the app); the app treats them as USD, but some are Canadian: check Addresses.state_province and say so. Driver pay is in Drivers.pay_currency. Repairs have MaintenanceEvents.currency. Parts have PartsInventory.currency. Bleachers.asset_value_cents is always USD.",
     source:
-      "src/features/quotesAndBookings/utils/eventCurrency.ts, supabase/migrations/20261030130000_ar_amount_due.sql, supabase/migrations/20261204150000_parts_inventory_tables.sql",
+      "src/features/quotesAndBookings/utils/eventCurrency.ts, supabase/migrations/20261030130000_ar_amount_due.sql, supabase/migrations/20261207140000_parts_inventory_tables.sql",
   },
   {
     topic: "Days and timezone",

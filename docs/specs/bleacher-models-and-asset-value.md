@@ -148,7 +148,7 @@ on any live bleacher the block still says "No model numbers yet".
 
 ## 4. Database
 
-One migration file for the whole feature, `supabase/migrations/20261204140000_bleacher_models_and_asset_value.sql`.
+One migration file for the whole feature, `supabase/migrations/20261207130000_bleacher_models_and_asset_value.sql`.
 The earlier migration (maintenance-01) is on `origin/main`, so this one is a new file. While it
 is unpushed it is edited in place, never followed by a second file; a local database that applied
 an older text needs `npx supabase db reset`.
@@ -365,7 +365,7 @@ text of this list said 14: it left out the two sheets, which pass the list of mo
 
 New:
 
-- `supabase/migrations/20261204140000_bleacher_models_and_asset_value.sql`
+- `supabase/migrations/20261207130000_bleacher_models_and_asset_value.sql`
 - `src/app/assets/bleachers/_lib/models.ts`
 - `src/app/assets/bleachers/_lib/components/ModelSelect.tsx`
 
