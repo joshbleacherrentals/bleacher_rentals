@@ -32,6 +32,7 @@ import {
   MailX,
   Tags,
   Terminal,
+  PhoneCall,
   Store,
   SlidersHorizontal,
 } from "lucide-react";
@@ -373,6 +374,13 @@ const ALL_ITEMS: SidebarItemConfig[] = [
         label: "Python Health",
         href: "/dev-tools/python-health",
         icon: Terminal,
+      },
+      {
+        type: "button",
+        key: "allo-sample",
+        label: "Allô Sample",
+        href: "/dev-tools/allo",
+        icon: PhoneCall,
       },
     ],
   },

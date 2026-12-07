@@ -1442,18 +1442,18 @@ export const PERMISSIONS: PermissionEntry[] = [
   {
     label: "Dev Tools",
     description:
-      "Internal pages under /dev-tools: Sync Health, Performance, Stripe Checkout, Damage Photos, QBO Sales Tax, Allowed Emails and Python Health. They sit in the Dev Tools section of the sidebar.",
+      "Internal pages under /dev-tools: Sync Health, Performance, Stripe Checkout, Damage Photos, QBO Sales Tax, Allowed Emails, Python Health and Allô Sample. They sit in the Dev Tools section of the sidebar.",
     category: "Dev Tools",
     roles: {
       admin: custom(
-        "Can open Stripe Checkout, Damage Photos and QBO Sales Tax by direct link, but the Dev Tools menu is not shown in their sidebar. Sync Health, Performance, Allowed Emails and Python Health are for developers only.",
+        "Can open Stripe Checkout, Damage Photos and QBO Sales Tax by direct link, but the Dev Tools menu is not shown in their sidebar. Sync Health, Performance, Allowed Emails, Python Health and Allô Sample are for developers only.",
       ),
       account_manager: none("Dev Tools are internal pages for developers."),
       developer: full(
-        "Sees the Dev Tools section in the sidebar and can use every page in it, including Sync Health, Performance (the app's startup, connection, sync and local database timings from real sessions) Allowed Emails and Python Health (a button that checks the Python service answers). Stripe Checkout creates real checkout sessions and Damage Photos can delete stored photos.",
+        "Sees the Dev Tools section in the sidebar and can use every page in it, including Sync Health, Performance (the app's startup, connection, sync and local database timings from real sessions) Allowed Emails, Python Health (a button that checks the Python service answers) and Allô Sample (shows the newest calls and texts exactly as Allô returns them, on a developer's own computer only). Stripe Checkout creates real checkout sessions and Damage Photos can delete stored photos.",
       ),
       viewer: custom(
-        "Can open Stripe Checkout, Damage Photos and QBO Sales Tax by direct link, but the Dev Tools menu is not shown in their sidebar. Sync Health, Performance, Allowed Emails and Python Health are for developers only.",
+        "Can open Stripe Checkout, Damage Photos and QBO Sales Tax by direct link, but the Dev Tools menu is not shown in their sidebar. Sync Health, Performance, Allowed Emails, Python Health and Allô Sample are for developers only.",
       ),
       driver: none("Drivers only have access to the Driver Mobile App."),
       maintainer: none(MAINTAINER_NO_ACCESS_NOTE),

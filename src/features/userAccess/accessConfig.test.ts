@@ -471,6 +471,7 @@ describe("canAccessPath — the segment rule (docs/specs/dashboard-analytics-02-
     "/contacts/abc",
     "/damage-reports",
     "/dashboard",
+    "/dev-tools/allo",
     "/dev-tools/allowed-emails",
     "/dev-tools/damage-photos",
     "/dev-tools/performance",

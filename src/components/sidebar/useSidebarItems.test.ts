@@ -545,6 +545,7 @@ describe("useSidebarItems", () => {
       "/dev-tools/qbo-get-sales-tax",
       "/dev-tools/allowed-emails",
       "/dev-tools/python-health",
+      "/dev-tools/allo",
     ]);
   });
 
