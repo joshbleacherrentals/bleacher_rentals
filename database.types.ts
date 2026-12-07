@@ -137,6 +137,40 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"AlloCommunicationAttachments": {
+                  Row: {
+                    "allo_communication_uuid": string,"content_type": string | null,"created_at": string,"file_name": string,"file_size_bytes": number | null,"id": string,"storage_path": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "allo_communication_uuid": string,"content_type"?: string | null,"created_at"?: string,"file_name": string,"file_size_bytes"?: number | null,"id"?: string,"storage_path"?: string | null
+                  }
+                  Update: {
+                    "allo_communication_uuid"?: string,"content_type"?: string | null,"created_at"?: string,"file_name"?: string,"file_size_bytes"?: number | null,"id"?: string,"storage_path"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "AlloCommunicationAttachments_communication_fkey"
+      columns: ["allo_communication_uuid"]
+isOneToOne: false
+      referencedRelation: "AlloCommunications"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"AlloCommunications": {
+                  Row: {
+                    "allo_id": string,"allo_line_e164": string,"call_result": string | null,"content": string | null,"counterparty_e164": string,"created_at": string,"direction": string,"duration_seconds": number | null,"handled_by_allo_user_id": string | null,"handled_by_email": string | null,"handled_by_name": string | null,"id": string,"kind": string,"message_type": string | null,"occurred_at": string,"raw": NonNullable<Json>,"recording_duration_seconds": number | null,"recording_storage_path": string | null,"sms_status": string | null,"summary": string | null,"transcript": Json | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "allo_id": string,"allo_line_e164": string,"call_result"?: string | null,"content"?: string | null,"counterparty_e164": string,"created_at"?: string,"direction": string,"duration_seconds"?: number | null,"handled_by_allo_user_id"?: string | null,"handled_by_email"?: string | null,"handled_by_name"?: string | null,"id"?: string,"kind": string,"message_type"?: string | null,"occurred_at": string,"raw": NonNullable<Json>,"recording_duration_seconds"?: number | null,"recording_storage_path"?: string | null,"sms_status"?: string | null,"summary"?: string | null,"transcript"?: Json | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "allo_id"?: string,"allo_line_e164"?: string,"call_result"?: string | null,"content"?: string | null,"counterparty_e164"?: string,"created_at"?: string,"direction"?: string,"duration_seconds"?: number | null,"handled_by_allo_user_id"?: string | null,"handled_by_email"?: string | null,"handled_by_name"?: string | null,"id"?: string,"kind"?: string,"message_type"?: string | null,"occurred_at"?: string,"raw"?: NonNullable<Json>,"recording_duration_seconds"?: number | null,"recording_storage_path"?: string | null,"sms_status"?: string | null,"summary"?: string | null,"transcript"?: Json | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"AppVersionPolicy": {
                   Row: {
                     "android_store_url": string,"environment": string,"id": string,"ios_store_url": string,"message": string | null,"recommended_version": string,"required_version": string,"soft_deadline": string | null,"updated_at": string
