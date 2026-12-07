@@ -1,24 +1,24 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+
+// The page reads the local database and writes through it, and has its own tests; here it is a
+// marker. What is under test is that the route renders it and keeps its layout.
+vi.mock("@/features/partsInventory/components/PartsInventoryPage", () => ({
+  default: () => <div data-testid="parts-inventory-page">parts inventory page</div>,
+}));
 
 import PartsInventoryPage from "./page";
 import PartsInventoryLayout from "./layout";
 
-describe("the Parts Inventory page", () => {
-  it("shows its title as the page heading", () => {
+describe("the /parts-inventory route", () => {
+  it("renders the Parts Inventory page", () => {
     const html = renderToStaticMarkup(<PartsInventoryPage />);
-    expect(html).toContain("<h1");
-    expect(html).toContain("Parts Inventory");
+    expect(html).toContain('data-testid="parts-inventory-page"');
   });
 
-  it("says who can see it", () => {
+  it("no longer says the page is empty", () => {
     const html = renderToStaticMarkup(<PartsInventoryPage />);
-    expect(html).toContain("Only administrators and maintainers can see this page.");
-  });
-
-  it("is empty for now, and says so", () => {
-    const html = renderToStaticMarkup(<PartsInventoryPage />);
-    expect(html).toContain("This page is empty for now.");
+    expect(html).not.toContain("This page is empty for now.");
   });
 
   it("is wrapped in the same padded layout as the other pages of the sidebar", () => {

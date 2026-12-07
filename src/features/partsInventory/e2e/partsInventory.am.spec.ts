@@ -16,6 +16,6 @@ test.describe("Parts Inventory (account manager)", () => {
     await expect(page, "reached /parts-inventory").not.toHaveURL(/\/parts-inventory/, {
       timeout: 30_000,
     });
-    await expect(page.getByText("This page is empty for now.")).toHaveCount(0);
+    await expect(page.getByLabel("Search parts")).toHaveCount(0);
   });
 });

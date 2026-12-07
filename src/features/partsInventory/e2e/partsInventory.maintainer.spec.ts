@@ -22,5 +22,6 @@ test.describe("Parts Inventory (maintainer)", () => {
     await sidebar.locator('a[href="/parts-inventory"]').click();
     await expect(page).toHaveURL(/\/parts-inventory$/);
     await expect(page.getByRole("heading", { name: "Parts Inventory" })).toBeVisible();
+    await expect(page.getByLabel("Search parts")).toBeVisible();
   });
 });

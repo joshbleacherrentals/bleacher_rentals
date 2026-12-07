@@ -634,7 +634,7 @@ export const DATA_DICTIONARY: DataDictionary = {
     purpose:
       "Categories of spare parts (Jacks, Tires) that PartsInventory rows are sorted into. Not damage categories: that is DamageCategories.",
     columns: {
-      name: "Unique ignoring case. Never deleted: is_active = false switches a category off for new rows; old rows keep it.",
+      name: "Unique ignoring case. Never deleted: is_active = false switches a category off for new rows; old rows keep it. The app adds and renames categories; it never switches one off or deletes it, so is_active is false only where a developer set it.",
     },
   },
   Vendors: {

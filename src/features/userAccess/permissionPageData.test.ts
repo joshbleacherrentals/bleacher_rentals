@@ -1716,9 +1716,9 @@ describe("Vendors", () => {
   });
 });
 
-// The Parts Inventory page: opened by an administrator and a maintainer, nobody else. It is empty
-// for now; the matrix row says who may open it so that what is added to it later starts from the
-// right audience.
+// The Parts Inventory page: opened by an administrator and a maintainer, nobody else. Both may do
+// everything on it (docs/specs/parts-inventory-page.md §7): add, change and delete a part, and
+// create and rename a category from the Category field.
 describe("Parts Inventory", () => {
   const row = PERMISSIONS.find((p) => p.label === "Parts Inventory");
 
@@ -1745,24 +1745,46 @@ describe("Parts Inventory", () => {
     });
   });
 
-  it("says in its description where the page sits, who opens it and that it is empty for now", () => {
+  it("says in its description where the page sits, who opens it and what it does", () => {
     expect(row?.description).toMatch(/Parts Inventory page/);
     expect(row?.description).toMatch(/right after Vendors/);
     expect(row?.description).toMatch(/administrators and maintainers/);
-    expect(row?.description).toMatch(/empty for now/);
+    expect(row?.description).toMatch(
+      /driver, zone, category, description, quantity, notes, unit cost/,
+    );
+    expect(row?.description).toMatch(/total cost/);
+    expect(row?.description).toMatch(/search/);
+    expect(row?.description).toMatch(/row of totals/);
+    expect(row?.description).toMatch(/apart for each currency/);
+    expect(row?.description).toMatch(/Category field/);
+    expect(row?.description).toMatch(/cannot be deleted or switched off from the app/);
   });
 
-  it("tells an admin and a maintainer that they open the page, and the others that it is hidden", () => {
+  it("no longer says the page is empty", () => {
+    expect(row?.description).not.toMatch(/empty for now/);
     for (const role of ["admin", "maintainer"] as const) {
-      expect(row?.roles[role].note, role).toMatch(/Opens the Parts Inventory page/);
+      expect(row?.roles[role].note, role).not.toMatch(/empty for now/);
     }
+    expect(ROLE_DESCRIPTIONS.maintainer).not.toMatch(/empty for now/);
+  });
+
+  it("tells an admin and a maintainer what they can do: add, change and delete a part, create and rename a category", () => {
+    const note =
+      "Opens the page, adds a part, changes any field of it and deletes it (the row is hidden and only a developer can bring it back). Creates a category from the Category field and renames any category. A category cannot be deleted or switched off from the app.";
+    expect(row?.roles.admin.note).toBe(note);
+    expect(row?.roles.maintainer.note).toBe(note);
+  });
+
+  it("tells the other roles that the page is hidden from them", () => {
     for (const role of ["account_manager", "viewer", "accountant", "developer"] as const) {
       expect(row?.roles[role].note, role).toMatch(/Parts Inventory page/);
     }
   });
 
   it("is named in the maintainer's role description and in the note that lists what a maintainer has", () => {
-    expect(ROLE_DESCRIPTIONS.maintainer).toContain("Parts Inventory page");
+    expect(ROLE_DESCRIPTIONS.maintainer).toContain(
+      "Also has the Parts Inventory page, where they list, add, change and delete the spare parts drivers hold and create and rename part categories.",
+    );
     const zoneManager = PERMISSIONS.find((p) => p.label === "Zone Manager");
     expect(zoneManager?.roles.maintainer.note).toContain("Parts Inventory page");
   });

@@ -155,6 +155,10 @@ describe("the parts inventory tables", () => {
     expect(doc.purpose).toContain("DamageCategories");
     expect(doc.columns?.name).toContain("Unique ignoring case");
     expect(doc.columns?.name).toContain("is_active = false switches a category off");
+    // docs/specs/parts-inventory-page.md §7: the page adds and renames, and never switches one off.
+    expect(doc.columns?.name).toContain(
+      "The app adds and renames categories; it never switches one off or deletes it, so is_active is false only where a developer set it.",
+    );
   });
 
   it("names PartsInventory in the rule on soft deletes, and its currency in the currency rule", () => {
