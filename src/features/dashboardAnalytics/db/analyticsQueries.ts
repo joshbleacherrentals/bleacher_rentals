@@ -88,11 +88,16 @@ export type RawAnalyticsBleacher = {
   modelNumber: string | null;
 };
 
-/** The live bleachers (D13). */
+/**
+ * The live bleachers (D13). `modelNumber` is the name of the model the bleacher points to
+ * (`BleacherModels`), null when it has none or the model is not on this device
+ * (docs/specs/bleacher-models-and-asset-value.md §3.6 and §9).
+ */
 export function buildAnalyticsBleachersQuery() {
   return db
     .selectFrom("Bleachers as b")
-    .select(["b.id as id", "b.zone_uuid as zoneUuid", "b.model_number as modelNumber"])
+    .leftJoin("BleacherModels as m", "m.id", "b.model_uuid")
+    .select(["b.id as id", "b.zone_uuid as zoneUuid", "m.name as modelNumber"])
     .where("b.deleted", "=", 0)
     .compile();
 }

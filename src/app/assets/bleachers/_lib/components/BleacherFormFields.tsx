@@ -6,6 +6,8 @@ import SelectLinxupDeviceDropDown from "./dropdowns/selectLinxupDeviceDropDown";
 import { Dropdown } from "@/components/DropDown";
 import { FileUploadInput } from "@/features/manageTeam/components/inputs/FileUploadInput";
 import type { BleacherFormState, StorageLocationOption } from "../hooks/useBleacherForm";
+import type { BleacherModelOption } from "../models";
+import { ModelSelect } from "./ModelSelect";
 
 type BleacherTypeOption = { id: string; name: string | null; row_count: number | null };
 type ZoneOption = { id: string; display_name: string | null };
@@ -21,6 +23,10 @@ type Props = {
   bleacherTypes: BleacherTypeOption[];
   zones: ZoneOption[];
   storageLocations: StorageLocationOption[];
+  /** The list of models for the Model select. */
+  models: BleacherModelOption[];
+  /** Whether the Model select offers the + button (the form can be edited). */
+  canAddModel: boolean;
   isTakenNumber: boolean;
   numberLoading: boolean;
   /** Edit-only: render the read-only total towed distance row. */
@@ -33,6 +39,8 @@ export function BleacherFormFields({
   bleacherTypes,
   zones,
   storageLocations,
+  models,
+  canAddModel,
   isTakenNumber,
   numberLoading,
   totalDistanceMeters,
@@ -152,6 +160,18 @@ export function BleacherFormFields({
       </div>
 
       <div className={rowClass}>
+        <label className={labelClass}>Model</label>
+        <div className="col-span-3" data-field="model">
+          <ModelSelect
+            models={models}
+            value={state.modelUuid}
+            onChange={(modelUuid) => setField("modelUuid", modelUuid)}
+            canAdd={canAddModel}
+          />
+        </div>
+      </div>
+
+      <div className={rowClass}>
         <label className={labelClass}>VIN Number</label>
         <input
           type="text"
@@ -238,6 +258,24 @@ export function BleacherFormFields({
           onChange={(e) => setField("gvwr", e.target.value ? Number(e.target.value) : null)}
           className={inputClass}
         />
+      </div>
+
+      <div className={rowClass}>
+        <label className={labelClass}>Asset Value (USD)</label>
+        <div className="relative col-span-3">
+          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-medium text-gray-400">
+            $
+          </span>
+          <input
+            data-field="asset-value"
+            type="text"
+            inputMode="decimal"
+            placeholder="0.00"
+            value={state.assetValue}
+            onChange={(e) => setField("assetValue", e.target.value)}
+            className={`${inputClass} pl-7`}
+          />
+        </div>
       </div>
 
       {totalDistanceMeters != null && (

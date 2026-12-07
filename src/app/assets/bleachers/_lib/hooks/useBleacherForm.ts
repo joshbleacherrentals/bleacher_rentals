@@ -9,7 +9,13 @@ import {
   updateBleacher,
   useTakenBleacherNumbers,
 } from "../db";
-import { checkInsertBleacherFormRules, feetAndInchesToInches, inchesToFeetAndInches } from "../functions";
+import {
+  checkInsertBleacherFormRules,
+  feetAndInchesToInches,
+  formatAssetValueInput,
+  inchesToFeetAndInches,
+  parseAssetValue,
+} from "../functions";
 
 export type BleacherFormState = {
   bleacherNumber: number | null;
@@ -30,6 +36,10 @@ export type BleacherFormState = {
   openingDirection: "driver" | "passenger" | null;
   gvwr: number | null;
   nvisPdfPath: string | null;
+  /** The chosen model (`BleacherModels.id`); null = none. */
+  modelUuid: string | null;
+  /** The text typed in Asset Value (USD), e.g. "64000.50"; "" = no value. */
+  assetValue: string;
 };
 
 const EMPTY_STATE: BleacherFormState = {
@@ -51,6 +61,8 @@ const EMPTY_STATE: BleacherFormState = {
   openingDirection: null,
   gvwr: null,
   nvisPdfPath: null,
+  modelUuid: null,
+  assetValue: "",
 };
 
 export type StorageLocationOption = { id: string; name: string | null };
@@ -93,6 +105,8 @@ function stateFromRow(row: EditBleacherRow): BleacherFormState {
     openingDirection: (row.opening_direction as "driver" | "passenger" | null) ?? null,
     gvwr: row.gvwr ?? null,
     nvisPdfPath: row.nvis_pdf_path ?? null,
+    modelUuid: row.model_uuid ?? null,
+    assetValue: formatAssetValueInput(row.asset_value_cents ?? null),
   };
 }
 
@@ -141,6 +155,8 @@ export function useBleacherForm(options: {
     state.bleacherNumber != null && otherNumbers.includes(state.bleacherNumber);
 
   const buildPayload = useCallback(() => {
+    // An invalid Asset Value stops the Save in the same toast as the other form errors (§3.2).
+    const assetValue = parseAssetValue(state.assetValue);
     if (
       !checkInsertBleacherFormRules(
         {
@@ -149,7 +165,9 @@ export function useBleacherForm(options: {
           bleacher_seats: state.seats,
         },
         otherNumbers,
-      )
+        assetValue.ok ? null : assetValue.message,
+      ) ||
+      !assetValue.ok
     ) {
       return null;
     }
@@ -170,6 +188,8 @@ export function useBleacherForm(options: {
       opening_direction: state.openingDirection,
       gvwr: state.gvwr,
       nvis_pdf_path: state.nvisPdfPath,
+      model_uuid: state.modelUuid,
+      asset_value_cents: assetValue.cents,
     };
   }, [state, otherNumbers]);
 

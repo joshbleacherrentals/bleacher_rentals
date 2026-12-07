@@ -5,6 +5,7 @@ import { FormattedBleacher } from "../types";
 import { FileText } from "lucide-react";
 import { useClerkSupabaseClient } from "@/utils/supabase/useClerkSupabaseClient";
 import { formatInches } from "../functions";
+import { formatMoney } from "@/features/quotesAndBookings/utils/formatMoney";
 
 // interface BleacherItemProps {
 //   bleacherNumber: number;
@@ -36,6 +37,8 @@ export function BleacherItemRow({
   trailerLengthIn,
   openingDirection,
   nvisPdfPath,
+  modelName,
+  assetValueCents,
   zone,
 }: FormattedBleacher) {
   const router = useRouter();
@@ -69,6 +72,11 @@ export function BleacherItemRow({
           {manufacturer ?? "—"}
         </div>
       </td>
+      <td data-field="model" className="px-4 py-2.5 text-left whitespace-nowrap text-gray-600">
+        <div className="max-w-[150px] truncate" title={modelName ?? "—"}>
+          {modelName ?? "—"}
+        </div>
+      </td>
       <td className="px-4 py-2.5 text-left whitespace-nowrap text-gray-500">
         <div className="max-w-[120px] truncate font-mono text-xs" title={vinNumber ?? "—"}>
           {vinNumber ?? "—"}
@@ -85,6 +93,9 @@ export function BleacherItemRow({
       <td className="px-4 py-2.5 text-left text-gray-600 capitalize">{openingDirection ?? "—"}</td>
       <td className="px-4 py-2.5 text-left text-gray-600 tabular-nums">
         {gvwr != null ? `${gvwr.toLocaleString()} lbs` : "—"}
+      </td>
+      <td data-field="asset-value" className="px-4 py-2.5 text-left text-gray-600 tabular-nums">
+        {assetValueCents != null ? formatMoney(assetValueCents) : "—"}
       </td>
       <td className="px-4 py-2.5 text-left">
         {zone.zoneName ? (

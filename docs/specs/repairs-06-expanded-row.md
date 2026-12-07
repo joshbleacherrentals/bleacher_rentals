@@ -295,7 +295,9 @@ the spreadsheet, and the page itself is refactored, not added.
   no link).
 - **D88 (Model number):** shown in the bleacher card, as a dash while it is empty. It is empty on
   all 147 live bleachers of the local data, and nothing in the app fills it yet (the fields of the
-  Assets page are outside this series).
+  Assets page are outside this series). Amended by
+  [bleacher-models-and-asset-value.md](bleacher-models-and-asset-value.md): the Assets page now fills
+  it, from a list of models.
 - **D89 (a service deleted on its own):** a deleted repair shows all its services in the Show
   Deleted view (D34). A service whose own flag `deleted` is set gets a small grey mark "Deleted",
   in the table of services and in its window. No other service is marked.
@@ -515,7 +517,8 @@ decisions leave open and nobody was asked; it is listed so it can be vetoed.
     in the repair's currency.
 - **The bleacher card** (`data-testid="service-window-bleacher"`): a bordered box titled
   "Bleacher" with four cells: **Number** (`#26`, from the service), **Model number**, **Type**
-  and **Zone**. Model number is `Bleachers.model_number`, Type is `BleacherTypes.name` (D86) and
+  and **Zone**. Model number is the name of the bleacher's model (`BleacherModels`, through `Bleachers.model_uuid`; amended by
+  [bleacher-models-and-asset-value.md](bleacher-models-and-asset-value.md)), Type is `BleacherTypes.name` (D86) and
   Zone is the name of the bleacher's zone; each is a grey dash when empty, and all three are
   dashes while the query is loading or when the bleacher is not on the device. The query never
   selects the asset value.

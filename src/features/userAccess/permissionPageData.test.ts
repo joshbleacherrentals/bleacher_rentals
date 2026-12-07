@@ -1716,6 +1716,92 @@ describe("Vendors", () => {
   });
 });
 
+// The Parts Inventory page: opened by an administrator and a maintainer, nobody else. Both may do
+// everything on it (docs/specs/parts-inventory-page.md §7): add, change and delete a part, and
+// create and rename a category from the Category field.
+describe("Parts Inventory", () => {
+  const row = PERMISSIONS.find((p) => p.label === "Parts Inventory");
+
+  it("is a Day to Day Operations row that answers for every role, right after Vendors", () => {
+    expect(row).toBeDefined();
+    expect(row?.category).toBe("Day to Day Operations");
+    expect(Object.keys(row?.roles ?? {}).sort()).toEqual(Object.keys(ROLE_LABELS).sort());
+    const labels = PERMISSIONS.map((p) => p.label);
+    expect(labels.indexOf("Parts Inventory")).toBe(labels.indexOf("Vendors") + 1);
+  });
+
+  it("is full for an admin and a maintainer, and none for every other role", () => {
+    const levels = Object.fromEntries(
+      Object.entries(row?.roles ?? {}).map(([role, access]) => [role, access.level]),
+    );
+    expect(levels).toEqual({
+      admin: "full",
+      account_manager: "none",
+      accountant: "none",
+      viewer: "none",
+      developer: "none",
+      driver: "none",
+      maintainer: "full",
+    });
+  });
+
+  it("says in its description where the page sits, who opens it and what it does", () => {
+    expect(row?.description).toMatch(/Parts Inventory page/);
+    expect(row?.description).toMatch(/right after Vendors/);
+    expect(row?.description).toMatch(/administrators and maintainers/);
+    expect(row?.description).toMatch(
+      /driver, zone, category, description, quantity, notes, unit cost/,
+    );
+    expect(row?.description).toMatch(/total cost/);
+    expect(row?.description).toMatch(/search/);
+    expect(row?.description).toMatch(/row of totals/);
+    expect(row?.description).toMatch(/apart for each currency/);
+    expect(row?.description).toMatch(/Category field/);
+    expect(row?.description).toMatch(/cannot be deleted or switched off from the app/);
+  });
+
+  it("no longer says the page is empty", () => {
+    expect(row?.description).not.toMatch(/empty for now/);
+    for (const role of ["admin", "maintainer"] as const) {
+      expect(row?.roles[role].note, role).not.toMatch(/empty for now/);
+    }
+    expect(ROLE_DESCRIPTIONS.maintainer).not.toMatch(/empty for now/);
+  });
+
+  it("tells an admin and a maintainer what they can do: add, change and delete a part, create and rename a category", () => {
+    const note =
+      "Opens the page, adds a part, changes any field of it and deletes it (the row is hidden and only a developer can bring it back). Creates a category from the Category field and renames any category. A category cannot be deleted or switched off from the app.";
+    expect(row?.roles.admin.note).toBe(note);
+    expect(row?.roles.maintainer.note).toBe(note);
+  });
+
+  it("tells the other roles that the page is hidden from them", () => {
+    for (const role of ["account_manager", "viewer", "accountant", "developer"] as const) {
+      expect(row?.roles[role].note, role).toMatch(/Parts Inventory page/);
+    }
+  });
+
+  it("is named in the maintainer's role description and in the note that lists what a maintainer has", () => {
+    expect(ROLE_DESCRIPTIONS.maintainer).toContain(
+      "Also has the Parts Inventory page, where they list, add, change and delete the spare parts drivers hold and create and rename part categories.",
+    );
+    const zoneManager = PERMISSIONS.find((p) => p.label === "Zone Manager");
+    expect(zoneManager?.roles.maintainer.note).toContain("Parts Inventory page");
+  });
+
+  it("does not appear in the role description of any role that cannot open it", () => {
+    for (const role of [
+      "account_manager",
+      "viewer",
+      "accountant",
+      "developer",
+      "driver",
+    ] as const) {
+      expect(ROLE_DESCRIPTIONS[role], role).not.toContain("Parts Inventory");
+    }
+  });
+});
+
 // docs/specs/accountant-roi-01-access.md §2.3 (D21 of docs/specs/accountant-roi-plan.md): the
 // database lets an accountant read every repair and its services, because the ROI tab of the
 // Accountant page works out the cost of each bleacher from them. There is still no Repairs page and
@@ -1954,5 +2040,43 @@ describe("Maintenance Budget", () => {
 
   it("tells a viewer where they still read the budget", () => {
     expect(row?.roles.viewer.note).toMatch(/Dashboard & Analytics/);
+  });
+});
+
+// docs/specs/bleacher-models-and-asset-value.md §8: the Assets page gets a model, chosen from a
+// list of models, and an asset value; no role gains or loses a level.
+describe("permission matrix: the Bleachers row (models and asset value)", () => {
+  const bleachers = PERMISSIONS.find((p) => p.label === "Bleachers");
+
+  it("says in the description that a bleacher has a model and an asset value that everyone who opens the page sees", () => {
+    expect(bleachers?.description).toContain(
+      "A bleacher has a model, chosen from a list of models, and an asset value in US dollars; everyone who opens the page sees both.",
+    );
+  });
+
+  it("tells admin and maintainer that they set the model (from the list or a new one) and the value, and that a model cannot be renamed or removed", () => {
+    for (const role of ["admin", "maintainer"] as const) {
+      expect(bleachers?.roles[role].note, role).toContain(
+        "Also sets a bleacher's model, choosing it from the list or adding a new model to the list, and its asset value. A model cannot be renamed or removed from the app.",
+      );
+    }
+  });
+
+  it("tells account manager and viewer that they can see both but change nothing", () => {
+    for (const role of ["account_manager", "viewer"] as const) {
+      expect(bleachers?.roles[role].note, role).toContain(
+        "They can see a bleacher's model and asset value but cannot change them or add a model.",
+      );
+    }
+  });
+
+  it("keeps every level as it was", () => {
+    expect(bleachers?.roles.admin.level).toBe("full");
+    expect(bleachers?.roles.maintainer.level).toBe("full");
+    expect(bleachers?.roles.account_manager.level).toBe("read");
+    expect(bleachers?.roles.viewer.level).toBe("read");
+    expect(bleachers?.roles.developer.level).toBe("none");
+    expect(bleachers?.roles.driver.level).toBe("none");
+    expect(bleachers?.roles.accountant.level).toBe("none");
   });
 });
