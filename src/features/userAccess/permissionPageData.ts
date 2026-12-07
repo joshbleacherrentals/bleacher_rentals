@@ -615,6 +615,25 @@ export const PERMISSIONS: PermissionEntry[] = [
     },
   },
   {
+    label: "Calls and Texts from Allô",
+    description:
+      "The Calls and Texts tabs on a contact's page. They list every Allô call and text with the contact's phone number, newest first, so every contact sharing an office number sees that number's history. A call opens to its AI summary, its recording and its transcript; a text shows its pictures when clicked. Recordings and pictures are fetched from Allô when opened, never stored. Read-only: calls and texts are made in Allô, and the app only copies them in. Enforced on the server and by the database, not just by the page.",
+    category: "Day to Day Operations",
+    roles: {
+      admin: full("Can read every contact's calls and texts and play their recordings."),
+      account_manager: full("Can read every contact's calls and texts and play their recordings."),
+      developer: none(
+        "The Companies & Contacts page is hidden from this role, and the server refuses recordings and pictures.",
+      ),
+      viewer: full(
+        "Can read every contact's calls and texts and play their recordings. Nothing here can be changed by anyone.",
+      ),
+      driver: none("Drivers only have access to the Driver Mobile App."),
+      maintainer: none(MAINTAINER_NO_ACCESS_NOTE),
+      accountant: full("Can read every contact's calls and texts and play their recordings."),
+    },
+  },
+  {
     label: "Work Trackers",
 
     description:
