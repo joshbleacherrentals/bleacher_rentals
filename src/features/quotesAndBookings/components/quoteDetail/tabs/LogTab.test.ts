@@ -631,3 +631,16 @@ describe("schedule rows — the detail modal", () => {
     expect(html).toContain("Dec 15, 2026");
   });
 });
+
+describe("sent email rows — getTitle", () => {
+  const sent = (field_name: string) =>
+    makeLog({ action_type: "send", field_name, next_value: "To: pat@x.com" });
+
+  it("titles a quote send 'Quote Sent to …'", () => {
+    expect(logTitle(sent("email_sent"))).toBe("Quote Sent to To: pat@x.com");
+  });
+
+  it("titles a rejection send 'Rejection Email Sent to …', not as a quote", () => {
+    expect(logTitle(sent("rejection_email_sent"))).toBe("Rejection Email Sent to To: pat@x.com");
+  });
+});

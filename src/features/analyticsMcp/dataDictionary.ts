@@ -336,6 +336,10 @@ export const DATA_DICTIONARY: DataDictionary = {
   TermsAndConditions: { purpose: "Contract templates (HTML); is_default marks the default." },
   EventChangeLog: {
     purpose: "Audit trail of changes to events (field_name, prev_value, next_value, who, when).",
+    columns: {
+      field_name:
+        "With action_type = 'send': 'email_sent' = the quote was emailed to the client (Send to Client); 'rejection_email_sent' = the rejection email offered after marking the quote Lost — not a quote send, so do not count it as one. next_value holds the recipients.",
+    },
   },
   ScorecardTargets: {
     purpose: "Per-account-manager goals for the sales scorecard (weekly, quarterly, annual).",
@@ -679,7 +683,10 @@ export const DATA_DICTIONARY: DataDictionary = {
   EventSubscriptions: { purpose: "Which staff follow an event's notifications." },
   EventAttachments: { purpose: "Files attached to a quote email (files, not data)." },
   EventFiles: { purpose: "Files uploaded to a quote or booking (files, not data)." },
-  EventEmailLog: { purpose: "Each automatic email sent (or failed) for an event." },
+  EventEmailLog: {
+    purpose:
+      "Each automatic email sent (or failed) for an event. trigger 'quote_sent_client' = the quote emailed to the client; 'quote_lost_client' = the rejection email after the quote was marked Lost.",
+  },
   EmailMessages: {
     purpose: "Customer emails synced from Gmail (direction sent/received).",
     columns: { to_addresses: "Raw header text, e.g. 'Pat <pat@x.com>, …' — match with ILIKE." },

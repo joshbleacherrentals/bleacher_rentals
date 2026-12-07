@@ -15,7 +15,8 @@ import {
   isOwnEventFilePath,
 } from "@/features/quotesAndBookings/utils/eventFileUpload";
 import { parseSendBody } from "./parseSendBody";
-import { QUOTE_SENT_CLIENT } from "@/features/automaticEmails/triggers";
+import { QUOTE_LOST_CLIENT, QUOTE_SENT_CLIENT } from "@/features/automaticEmails/triggers";
+import { parseSendKind } from "@/features/quotesAndBookings/utils/sendQuote";
 
 function getSupabaseAdmin() {
   return createClient(
@@ -32,6 +33,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
 
   const { id } = await params;
+  // `quote` (Send to Client) or `rejection` (offered after marking the quote Lost): a rejection
+  // uses the office's "Quote lost" template and attaches no quote PDF.
+  const kind = parseSendKind(req.nextUrl.searchParams.get("kind"));
+  if (!kind) {
+    return NextResponse.json({ error: "Unknown email kind" }, { status: 400 });
+  }
   const body = await req.json().catch(() => null);
   const parsed = parseSendBody(body);
   if (!parsed.ok) {
@@ -47,8 +54,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: "Quote not found" }, { status: 404 });
   }
 
-  // Generate PDF
-  const pdfBuffer = await renderToBuffer(<QuotePdfDocument data={data} />);
+  // Generate PDF (a quote only)
+  const pdfBuffer =
+    kind === "quote" ? await renderToBuffer(<QuotePdfDocument data={data} />) : null;
 
   // Send via the automatic-email template system.
   const supabaseAdmin = getSupabaseAdmin();
@@ -109,7 +117,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   const result = await sendTriggerEmail({
     supabaseAdmin,
-    trigger: QUOTE_SENT_CLIENT,
+    trigger: kind === "rejection" ? QUOTE_LOST_CLIENT : QUOTE_SENT_CLIENT,
     eventId: id,
     docData: data,
     origin,
@@ -119,11 +127,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     subject: input.subject,
     omitAttachmentKeys: input.removedAttachmentKeys,
     attachments: [
-      {
-        name: `${data.quoteNumber}.pdf`,
-        content: Buffer.from(pdfBuffer),
-        contentType: "application/pdf",
-      },
+      ...(pdfBuffer
+        ? [
+            {
+              name: `${data.quoteNumber}.pdf`,
+              content: Buffer.from(pdfBuffer),
+              contentType: "application/pdf",
+            },
+          ]
+        : []),
       ...addedAttachments,
     ],
   });
@@ -182,8 +194,22 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
 
   // Save sent quote PDF to event-files bucket
+  if (pdfBuffer) {
+    await storeSentQuotePdf(supabaseAdmin, id, data.quoteNumber, pdfBuffer, senderUserUuid);
+  }
+
+  return NextResponse.json({ success: true, sentTo: input.to.join(",") });
+}
+
+async function storeSentQuotePdf(
+  supabaseAdmin: ReturnType<typeof getSupabaseAdmin>,
+  id: string,
+  quoteNumber: string,
+  pdfBuffer: Buffer,
+  senderUserUuid: string | null,
+) {
   try {
-    const pdfFileName = `${data.quoteNumber}.pdf`;
+    const pdfFileName = `${quoteNumber}.pdf`;
     const storagePath = `${id}/sent-quote-${Date.now()}.pdf`;
 
     const { error: uploadError } = await supabaseAdmin.storage
@@ -209,6 +235,4 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   } catch (e) {
     console.error("Failed to store sent quote PDF (email still sent):", e);
   }
-
-  return NextResponse.json({ success: true, sentTo: input.to.join(",") });
 }

@@ -124,7 +124,7 @@ export const PERMISSIONS: PermissionEntry[] = [
   {
     label: "Quote Status",
     description:
-      "The status button on the Contract tab of a quote or booking: New, Quote Sent, Quote Signed, Unsigned Changes or Lost. Click it to move the quote to another status; picking Lost asks for the reason. Use it when the status did not change by itself, for example to mark a quote signed when the client agreed some other way. The change is saved at once and written to the quote's Log. Moving a quote to Quote Signed emails finance and gives its first installment the day it was booked, and the booked date follows the status. A quote that has been sent never goes back to New, and Unsigned Changes, which the system sets when a signed contract is edited, can only go to Quote Signed or Lost. A website request that is still New also offers Fresh Inbound and Responded.",
+      "The status button on the Contract tab of a quote or booking: New, Quote Sent, Quote Signed, Unsigned Changes or Lost. Click it to move the quote to another status; picking Lost asks for the reason, then offers to email the customer a rejection (see Send To Client). Use it when the status did not change by itself, for example to mark a quote signed when the client agreed some other way. The change is saved at once and written to the quote's Log. Moving a quote to Quote Signed emails finance and gives its first installment the day it was booked, and the booked date follows the status. A quote that has been sent never goes back to New, and Unsigned Changes, which the system sets when a signed contract is edited, can only go to Quote Signed or Lost. A website request that is still New also offers Fresh Inbound and Responded.",
     category: "Day to Day Operations",
     roles: {
       admin: full(
@@ -477,14 +477,14 @@ export const PERMISSIONS: PermissionEntry[] = [
   {
     label: "Send To Client",
     description:
-      "The Send button on a quote: it shows the email that goes to the customer and sends it with the quote PDF attached.",
+      "The Send button on a quote: it shows the email that goes to the customer and sends it with the quote PDF attached. The same screen opens right after a quote is marked Lost, with the office's Quote lost email (no PDF): press Send to tell the customer, or Don't send to skip it — the quote stays Lost either way.",
     category: "Day to Day Operations",
     roles: {
       admin: full(
-        "Can send a quote to the customer and, for that send, change the To, Cc and Bcc addresses, the subject and the attachments (the quote PDF always stays attached). The change applies to that send only; the office's email template is not changed.",
+        "Can send a quote to the customer and, for that send, change the To, Cc and Bcc addresses, the subject and the attachments (the quote PDF always stays attached). The change applies to that send only; the office's email template is not changed. After marking a quote Lost, is offered the rejection email the same way.",
       ),
       account_manager: full(
-        "Can send a quote to the customer and, for that send, change the To, Cc and Bcc addresses, the subject and the attachments (the quote PDF always stays attached). The change applies to that send only; the office's email template is not changed.",
+        "Can send a quote to the customer and, for that send, change the To, Cc and Bcc addresses, the subject and the attachments (the quote PDF always stays attached). The change applies to that send only; the office's email template is not changed. After marking a quote Lost, is offered the rejection email the same way.",
       ),
       developer: none(
         "Unable to even access the pages where they can see quotes, and developer is only meant to work on the developer roadmap.",
@@ -493,7 +493,7 @@ export const PERMISSIONS: PermissionEntry[] = [
       driver: none("Drivers only have access to the Driver Mobile App."),
       maintainer: none(MAINTAINER_NO_ACCESS_NOTE),
       accountant: none(
-        "Can read a quote but cannot send it to the customer. Sending is for administrators and account managers.",
+        "Can read a quote but cannot send it to the customer. Sending is for administrators and account managers, so marking a quote Lost does not offer an accountant the rejection email.",
       ),
     },
   },
