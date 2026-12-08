@@ -617,7 +617,7 @@ export const PERMISSIONS: PermissionEntry[] = [
   {
     label: "Calls and Texts from Allô",
     description:
-      "The Calls and Texts tabs on a contact's page. They list every Allô call and text with the contact's phone number, newest first, so every contact sharing an office number sees that number's history. A call opens to its AI summary, its recording and its transcript; a text shows its pictures when clicked. Recordings and pictures are fetched from Allô when opened, never stored. Read-only: calls and texts are made in Allô, and the app only copies them in. Enforced on the server and by the database, not just by the page.",
+      "The Calls and Texts tabs on a contact's page, also shown, with Emails, under Messages → External on a quote and on the accountant's invoice page, with a button for each of the quote's contacts (main and finance). There they show everything with that person, not only what is about the quote. They list every Allô call and text with the contact's phone number, newest first, so every contact sharing an office number sees that number's history. A call opens to its AI summary, its recording and its transcript; a text shows its pictures when clicked. Recordings and pictures are fetched from Allô when opened, never stored. Read-only: calls and texts are made in Allô, and the app only copies them in. Enforced on the server and by the database, not just by the page.",
     category: "Day to Day Operations",
     roles: {
       admin: full("Can read every contact's calls and texts and play their recordings."),

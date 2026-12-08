@@ -3,10 +3,15 @@
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { EventInternalChat } from "@/features/eventChat/components/EventInternalChat";
 import type { QuotesBookingsCapabilities } from "@/features/userAccess/logic/getQuotesBookingsCapabilities";
+import { useQueryChoice } from "@/hooks/useQueryChoice";
+import { QuoteContactActivities } from "./QuoteContactActivities";
+
+const MESSAGE_TABS = ["internal", "external"] as const;
 
 /**
- * Messages tab on quote detail — split into Internal (team chat) and External (client email, future).
- * quoteId is the event uuid; internal chat is scoped one thread per event.
+ * Messages tab on quote detail — split into Internal (team chat) and External (the emails, calls
+ * and texts with the quote's contacts). quoteId is the event uuid; internal chat is scoped one
+ * thread per event. Which of the two is open is kept in the URL (?messages=external).
  */
 export function MessagesTab({
   quoteId,
@@ -15,8 +20,9 @@ export function MessagesTab({
   quoteId: string;
   can: Pick<QuotesBookingsCapabilities, "useInternalChat">;
 }) {
+  const [open, setOpen] = useQueryChoice("messages", MESSAGE_TABS, "internal");
   return (
-    <Tabs defaultValue="internal">
+    <Tabs value={open} onValueChange={setOpen}>
       <TabsList className="bg-gray-100 p-1 rounded-lg h-auto gap-0 w-auto inline-flex mb-5">
         <TabsTrigger
           value="internal"
@@ -43,9 +49,9 @@ export function MessagesTab({
         )}
       </TabsContent>
 
-      {/* External: client-facing messaging — placeholder until Gmail integration */}
+      {/* External: emails, calls and texts with the quote's main and finance contacts */}
       <TabsContent value="external">
-        <p className="text-sm text-gray-400 py-8 text-center">External messaging coming soon.</p>
+        <QuoteContactActivities quoteId={quoteId} />
       </TabsContent>
     </Tabs>
   );

@@ -9,6 +9,19 @@ vi.mock("@/features/eventChat/components/EventInternalChat", () => ({
   ),
 }));
 
+// External shows the quote's contacts' activities (PowerSync), stubbed to a marker. Which tab is open
+// comes from the URL; with no ?messages it is Internal.
+vi.mock("./QuoteContactActivities", () => ({
+  QuoteContactActivities: ({ quoteId }: { quoteId: string }) => (
+    <div data-testid="contact-activities">{quoteId}</div>
+  ),
+}));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn() }),
+  usePathname: () => "/quotes-bookings/evt-1",
+  useSearchParams: () => new URLSearchParams("tab=messages"),
+}));
+
 import { MessagesTab } from "./MessagesTab";
 
 // docs/specs/accountant-quotes-11-accountant-internal-chat.md §4: the accountant uses the chat now, so
