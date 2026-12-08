@@ -1,38 +1,60 @@
 "use client";
 
 import { FileText, ImageIcon, Loader2 } from "lucide-react";
+import { useLayoutEffect, useMemo, useRef } from "react";
+import { FillScreenScroll } from "@/components/FillScreenScroll";
 import { useTexts } from "../hooks/useCommunications";
 import { useAlloMediaLink } from "../hooks/useAlloMediaLink";
 import { groupByDay, type AttachmentView, type TextView } from "../logic/communicationView";
 import { formatDay, formatTime } from "./formatWhen";
 
+/** How close to the bottom (px) still counts as "reading the latest", so a new text scrolls into view. */
+const NEAR_BOTTOM_PX = 80;
+
 /**
- * A phone number's Allô texts as a conversation: newest day first, their messages on the left
+ * A phone number's Allô texts as a conversation, laid out like a phone or Slack: oldest at the top,
+ * the latest at the bottom where it opens, scroll up for older ones. Their messages are on the left
  * and ours on the right. Pictures load from Allô when clicked.
  */
 export function TextsThread({ phoneE164 }: { phoneE164: string | null }) {
   const { texts, isLoading } = useTexts(phoneE164);
+  // useTexts gives newest first; a thread reads oldest first.
+  const days = useMemo(() => groupByDay([...texts].reverse()), [texts]);
+  const scroller = useRef<HTMLDivElement>(null);
+  const seen = useRef(0);
+  const shown = !isLoading && texts.length > 0;
+
+  // Open at the latest text, and follow new ones only while the reader is already at the bottom.
+  // FillScreenScroll is a child, so it has already been given its height when this runs.
+  // `shown` is a dependency because the texts can arrive while still loading, before the thread
+  // is on screen.
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el || texts.length === seen.current) return;
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX;
+    if (seen.current === 0 || atBottom) el.scrollTop = el.scrollHeight;
+    seen.current = texts.length;
+  }, [texts.length, shown]);
 
   if (isLoading) return <p className="py-8 text-center text-sm text-gray-400">Loading...</p>;
   if (texts.length === 0) {
     return <p className="py-8 text-center text-sm text-gray-400">No texts with this number.</p>;
   }
   return (
-    <div className="space-y-5">
-      {groupByDay(texts).map((group) => (
+    <FillScreenScroll scrollRef={scroller} className="space-y-5">
+      {days.map((group) => (
         <section key={group.day}>
           <h3 className="mb-2 text-center text-xs font-medium text-gray-400">
             {formatDay(group.day)}
           </h3>
-          {/* Oldest at the top within a day, as in a phone's message thread. */}
           <ul className="space-y-2">
-            {[...group.items].reverse().map((text) => (
+            {group.items.map((text) => (
               <TextBubble key={text.id} text={text} />
             ))}
           </ul>
         </section>
       ))}
-    </div>
+    </FillScreenScroll>
   );
 }
 

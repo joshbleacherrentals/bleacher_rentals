@@ -1,5 +1,6 @@
 "use client";
 
+import { FillScreenScroll } from "@/components/FillScreenScroll";
 import { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -32,11 +33,13 @@ export function CallsList({ phoneE164 }: { phoneE164: string | null }) {
     return <p className="py-8 text-center text-sm text-gray-400">No calls with this number.</p>;
   }
   return (
-    <ul className="divide-y divide-gray-100">
-      {calls.map((call) => (
-        <CallRow key={call.id} call={call} />
-      ))}
-    </ul>
+    <FillScreenScroll>
+      <ul className="divide-y divide-gray-100">
+        {calls.map((call) => (
+          <CallRow key={call.id} call={call} />
+        ))}
+      </ul>
+    </FillScreenScroll>
   );
 }
 
