@@ -49,6 +49,8 @@ export function ActivityTimeline({
   const { contacts } = useContactsAll();
   const contact = contactUuid ? contacts.find((c) => c.id === contactUuid) : undefined;
   const phoneE164 = contactPhoneE164(contact?.phone ?? null);
+  const contactName =
+    [contact?.firstName, contact?.lastName].filter(Boolean).join(" ") || "Contact";
   const chatEventUuid = internal?.canUse ? internal.eventUuid : null;
 
   return (
@@ -84,7 +86,11 @@ export function ActivityTimeline({
       {filter === "calls" &&
         (phoneE164 ? <CallsList phoneE164={phoneE164} /> : <NeedsPhone has={Boolean(contact)} />)}
       {filter === "texts" &&
-        (phoneE164 ? <TextsThread phoneE164={phoneE164} /> : <NeedsPhone has={Boolean(contact)} />)}
+        (phoneE164 ? (
+          <TextsThread phoneE164={phoneE164} contactName={contactName} />
+        ) : (
+          <NeedsPhone has={Boolean(contact)} />
+        ))}
       {filter === "internal" &&
         internal &&
         (internal.canUse ? (

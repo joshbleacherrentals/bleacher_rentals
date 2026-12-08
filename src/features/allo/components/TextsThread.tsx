@@ -3,6 +3,7 @@
 import { FileText, ImageIcon, Loader2 } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { FillScreenScroll } from "@/components/FillScreenScroll";
+import { MessageBubble, nameInitials } from "@/components/MessageBubble";
 import { useTexts } from "../hooks/useCommunications";
 import { useAlloMediaLink } from "../hooks/useAlloMediaLink";
 import { groupByDay, type AttachmentView, type TextView } from "../logic/communicationView";
@@ -16,7 +17,14 @@ const NEAR_BOTTOM_PX = 80;
  * the latest at the bottom where it opens, scroll up for older ones. Their messages are on the left
  * and ours on the right. Pictures load from Allô when clicked.
  */
-export function TextsThread({ phoneE164 }: { phoneE164: string | null }) {
+export function TextsThread({
+  phoneE164,
+  contactName,
+}: {
+  phoneE164: string | null;
+  /** Who "them" is, for their bubbles' name and initials. */
+  contactName: string;
+}) {
   const { texts, isLoading } = useTexts(phoneE164);
   // useTexts gives newest first; a thread reads oldest first.
   const days = useMemo(() => groupByDay([...texts].reverse()), [texts]);
@@ -47,9 +55,9 @@ export function TextsThread({ phoneE164 }: { phoneE164: string | null }) {
           <h3 className="mb-2 text-center text-xs font-medium text-gray-400">
             {formatDay(group.day)}
           </h3>
-          <ul className="space-y-2">
+          <ul className="space-y-3">
             {group.items.map((text) => (
-              <TextBubble key={text.id} text={text} />
+              <TextBubble key={text.id} text={text} contactName={contactName} />
             ))}
           </ul>
         </section>
@@ -58,38 +66,32 @@ export function TextsThread({ phoneE164 }: { phoneE164: string | null }) {
   );
 }
 
-function TextBubble({ text }: { text: TextView }) {
+function TextBubble({ text, contactName }: { text: TextView; contactName: string }) {
   const ours = text.direction === "outbound";
+  const name = ours ? (text.handledBy ?? "Us") : contactName;
   return (
-    <li className={`flex flex-col ${ours ? "items-end" : "items-start"}`}>
-      <div
-        className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm ${
-          ours ? "rounded-br-sm bg-darkBlue text-white" : "rounded-bl-sm bg-gray-100 text-gray-900"
-        }`}
+    <li>
+      <MessageBubble
+        mine={ours}
+        initials={nameInitials(name)}
+        name={name}
+        time={formatTime(text.occurredAt)}
+        footer={
+          text.problem && (
+            <span className="mt-0.5 text-[10px] font-medium text-red-600">{text.problem}</span>
+          )
+        }
       >
-        {text.body && <p className="whitespace-pre-wrap break-words">{text.body}</p>}
+        {text.body}
         {text.attachments.map((a) => (
-          <Attachment key={a.fileName} alloId={text.alloId} attachment={a} ours={ours} />
+          <Attachment key={a.fileName} alloId={text.alloId} attachment={a} />
         ))}
-      </div>
-      <span className="mt-0.5 text-[11px] text-gray-400">
-        {formatTime(text.occurredAt)}
-        {ours && text.handledBy && ` · ${text.handledBy}`}
-        {text.problem && <span className="ml-1 font-medium text-red-600">· {text.problem}</span>}
-      </span>
+      </MessageBubble>
     </li>
   );
 }
 
-function Attachment({
-  alloId,
-  attachment,
-  ours,
-}: {
-  alloId: string;
-  attachment: AttachmentView;
-  ours: boolean;
-}) {
+function Attachment({ alloId, attachment }: { alloId: string; attachment: AttachmentView }) {
   const { state, load } = useAlloMediaLink(alloId, attachment.fileName);
 
   if (state.status === "ready") {
@@ -103,7 +105,7 @@ function Attachment({
         href={state.url}
         target="_blank"
         rel="noreferrer"
-        className={`mt-1 block text-xs underline ${ours ? "text-white" : "text-darkBlue"}`}
+        className="mt-1 block text-xs text-darkBlue underline"
       >
         Open {attachment.fileName}
       </a>
@@ -117,9 +119,7 @@ function Attachment({
         type="button"
         onClick={() => void load()}
         disabled={state.status === "loading"}
-        className={`inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium underline-offset-2 hover:underline disabled:cursor-default ${
-          ours ? "text-white" : "text-darkBlue"
-        }`}
+        className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-darkBlue underline-offset-2 hover:underline disabled:cursor-default"
       >
         {state.status === "loading" ? (
           <Loader2 className="size-3 animate-spin" aria-hidden />
@@ -129,9 +129,7 @@ function Attachment({
         {attachment.isImage ? "Show picture" : "Get file"}
         {attachment.sizeText && ` (${attachment.sizeText})`}
       </button>
-      {state.status === "error" && (
-        <p className={`text-xs ${ours ? "text-red-200" : "text-red-600"}`}>{state.message}</p>
-      )}
+      {state.status === "error" && <p className="text-xs text-red-600">{state.message}</p>}
     </div>
   );
 }
