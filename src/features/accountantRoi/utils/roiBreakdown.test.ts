@@ -8,7 +8,6 @@ import {
 } from "./bleacherEarnings";
 import type { RoiLineRow } from "./eventPrices";
 import { gpsCents, type RoiBleacher, type RoiRange } from "./gpsCosts";
-import type { RoiPaymentRow } from "./paymentShares";
 import { repairCosts, type RoiRepairLineRow, type RoiRepairRow } from "./repairCosts";
 import { costBreakdown, revenueBreakdown } from "./roiBreakdown";
 import { roiCostLabels } from "./roiCostLabels";
@@ -21,8 +20,9 @@ import {
   type RoiTrackerRow,
 } from "./trackerCosts";
 
-// docs/specs/accountant-roi-07-breakdown.md §1 (R14 to R20), §2.1 and §3 (B1 to B10). Money in
-// cents. The lists are checked against `roiNumbers` on the same data (R19).
+// docs/specs/accountant-roi-07-breakdown.md §1 (R16 to R20), §2.1 and §3 (B5 to B10), and
+// docs/specs/accountant-roi-08-revenue-by-event-start.md §2.5 (a Revenue row is an event, on its
+// start date). Money in cents. The lists are checked against `roiNumbers` on the same data (R19).
 
 const ALL_TIME: RoiRange = { from: null, to: null };
 const TODAY = "2026-12-01";
@@ -43,6 +43,8 @@ function event(id: string, over: Partial<RoiEventRow> = {}): RoiEventRow {
   return {
     id,
     event_name: `Event ${id}`,
+    event_start: "2031-03-03",
+    address_state_province: null,
     sales_office_uuid: null,
     tax_percent: null,
     tax_amount_cents: null,
@@ -66,58 +68,36 @@ const assigned = (eventUuid: string, bleacher: string, type: string | null) => (
   bleacher_uuid: bleacher,
   bleacher_type_uuid: type,
 });
-function payment(
-  id: string,
-  eventUuid: string,
-  amountCents: number,
-  paidAt: string,
-  over: Partial<RoiPaymentRow> = {},
-): RoiPaymentRow {
-  return {
-    id,
-    event_uuid: eventUuid,
-    installment_id: null,
-    amount_cents: amountCents,
-    currency: "USD",
-    status: "succeeded",
-    paid_at: paidAt,
-    created_at: paidAt,
-    deleted_at: null,
-    ...over,
-  };
-}
 const sources = (parts: Partial<RevenueSources>): RevenueSources => ({
   events: [],
   lines: [],
   assigned: [],
-  payments: [],
   attachedCounts: [],
   ...parts,
 });
 
-const MAR_3 = "2031-03-03T17:00:00.000Z";
-const APR_9 = "2031-04-09T17:00:00.000Z";
-const MAY_2 = "2031-05-02T17:00:00.000Z";
-const JUN_1 = "2031-06-01T17:00:00.000Z";
+const MAR_3 = "2031-03-03";
+const APR_9 = "2031-04-09";
+const MAY_2 = "2031-05-02";
 
-/** The event of B1 and B2: 4,100 x 2, 3,100 x 5, 2,200 x 4, a 5% discount, 8% tax; total 33,345. */
+/** The event of the request: 4,100 x 2, 3,100 x 5, 2,200 x 4, a 5% discount; a 15-row earns 3,895. */
 const E1_LINES = [
   line("E1", T15, 2, 410_000),
   line("E1", T10, 5, 310_000),
   line("E1", T7, 4, 220_000),
   line("E1", null, 1, -162_500),
 ];
-const b1Sources = (extraPayments: RoiPaymentRow[] = []) =>
+
+/** One bleacher, B15, on three events: 3,895 on Mar 3, 4,100 on Apr 9 and 1,000 on May 2. */
+const threeEvents = () =>
   sources({
-    events: [event("E1", { event_name: "Spring Fair", tax_percent: 8 })],
-    lines: E1_LINES,
-    assigned: [assigned("E1", "B15", T15)],
-    payments: [
-      payment("p1", "E1", 1_667_250, MAR_3),
-      payment("p2", "E1", 1_667_250, APR_9),
-      payment("p3", "E1", 100_000, MAY_2),
-      ...extraPayments,
+    events: [
+      event("E1", { event_name: "Spring Fair", tax_percent: 8, event_start: MAR_3 }),
+      event("E2", { event_name: "Summer Cup", event_start: APR_9 }),
+      event("E3", { event_name: "Fall Classic", event_start: MAY_2 }),
     ],
+    lines: [...E1_LINES, line("E2", T15, 1, 410_000), line("E3", T15, 1, 100_000)],
+    assigned: [assigned("E1", "B15", T15), assigned("E2", "B15", T15), assigned("E3", "B15", T15)],
   });
 
 const revenueOf = (
@@ -128,63 +108,79 @@ const revenueOf = (
   currencyOf: (e: RoiEventRow) => "USD" | "CAD" = cadOffice,
 ) => revenueBreakdown({ bleacherId, rows: bleacherEarningRows(src, currencyOf), range, rates });
 
-describe("revenueBreakdown: B1, one row for each payment, newest first", () => {
-  it("All time: May 2 earned $0.00, Apr 9 and Mar 3 earned $1,947.50, the total is $3,895.00", () => {
-    const { lines, totalUsdCents, hasFallback } = revenueOf(b1Sources(), "B15");
-    expect(lines.map((l) => [l.day, l.paymentCents, l.currency])).toEqual([
-      ["2031-05-02", 100_000, "USD"],
-      ["2031-04-09", 1_667_250, "USD"],
-      ["2031-03-03", 1_667_250, "USD"],
+describe("revenueBreakdown: one row for each event, newest start first (D46, §2.5)", () => {
+  it("All time: three events, May 2, Apr 9 and Mar 3, each with its full price, a total of $8,995.00", () => {
+    const { lines, totalUsdCents, hasFallback } = revenueOf(threeEvents(), "B15");
+    expect(lines.map((l) => [l.day, l.eventName, l.currency])).toEqual([
+      ["2031-05-02", "Fall Classic", "USD"],
+      ["2031-04-09", "Summer Cup", "USD"],
+      ["2031-03-03", "Spring Fair", "USD"],
     ]);
-    expect(lines[0].earnedCents).toBe(0);
-    expect(lines[0].usdCents).toBe(0);
-    expect(lines[1].earnedCents).toBeCloseTo(194_750, 6);
-    expect(lines[1].usdCents).toBeCloseTo(194_750, 6);
-    expect(lines[2].usdCents).toBeCloseTo(194_750, 6);
-    expect(totalUsdCents).toBeCloseTo(389_500, 6);
+    expect(lines.map((l) => l.earnedCents)).toEqual([100_000, 410_000, 389_500]);
+    expect(lines.map((l) => l.usdCents)).toEqual([100_000, 410_000, 389_500]);
+    expect(totalUsdCents).toBeCloseTo(899_500, 6);
     expect(hasFallback).toBe(false);
   });
 
-  it("a row has the event's name, a key that is its payment's id, no rate and no fallback for USD", () => {
-    const { lines } = revenueOf(b1Sources(), "B15");
-    expect(lines.map((l) => l.key)).toEqual(["p3", "p2", "p1"]);
-    expect(lines.every((l) => l.eventName === "Spring Fair")).toBe(true);
+  it("a row has the event's name, a key that is its event's id, no rate and no fallback for USD", () => {
+    const { lines } = revenueOf(threeEvents(), "B15");
+    expect(lines.map((l) => l.key)).toEqual(["E3", "E2", "E1"]);
     expect(lines.every((l) => l.rate === null && l.usedFallback === false)).toBe(true);
   });
 
-  it("in Apr 1 to Jun 30 the rows are May 2 and Apr 9, and the total is $1,947.50", () => {
-    const range = { from: "2031-04-01", to: "2031-06-30" };
-    const { lines, totalUsdCents } = revenueOf(b1Sources(), "B15", range);
-    expect(lines.map((l) => l.day)).toEqual(["2031-05-02", "2031-04-09"]);
-    expect(totalUsdCents).toBeCloseTo(194_750, 6);
-  });
-});
-
-describe("revenueBreakdown: B2, a refund", () => {
-  it("a row of -$5,000.00 payment, earned -$467.24, and the All time total $3,427.76", () => {
-    const { lines, totalUsdCents } = revenueOf(
-      b1Sources([payment("p4", "E1", -500_000, JUN_1)]),
-      "B15",
+  it("a row has no payment: the payment is gone from the list", () => {
+    const { lines } = revenueOf(threeEvents(), "B15");
+    expect(Object.keys(lines[0]).sort()).toEqual(
+      [
+        "currency",
+        "day",
+        "earnedCents",
+        "eventName",
+        "key",
+        "rate",
+        "usdCents",
+        "usedFallback",
+      ].sort(),
     );
-    expect(lines[0]).toMatchObject({ day: "2031-06-01", paymentCents: -500_000 });
-    expect(lines[0].earnedCents).toBeCloseTo(-46_723.65, 2);
-    expect(lines[0].usdCents).toBeCloseTo(-46_723.65, 2);
-    expect(totalUsdCents).toBeCloseTo(342_776.35, 2);
+  });
+
+  it("in Apr 1 to Jun 30 the rows are May 2 and Apr 9, and the total is $5,100.00", () => {
+    const range = { from: "2031-04-01", to: "2031-06-30" };
+    const { lines, totalUsdCents } = revenueOf(threeEvents(), "B15", range);
+    expect(lines.map((l) => l.day)).toEqual(["2031-05-02", "2031-04-09"]);
+    expect(totalUsdCents).toBeCloseTo(510_000, 6);
+  });
+
+  it("an event is in the range by its start date, however far ahead, and not by anything paid", () => {
+    const src = sources({
+      events: [event("E-future", { event_start: "2027-03-01" })],
+      lines: [line("E-future", T10, 1, 310_000)],
+      assigned: [assigned("E-future", "B10", T10)],
+    });
+    expect(revenueOf(src, "B10", { from: "2026-01-01", to: "2026-12-31" }).lines).toEqual([]);
+    expect(revenueOf(src, "B10", ALL_TIME).lines.map((l) => l.day)).toEqual(["2027-03-01"]);
+    expect(
+      revenueOf(src, "B10", { from: "2027-01-01", to: "2027-12-31" }).lines.map((l) => l.day),
+    ).toEqual(["2027-03-01"]);
   });
 });
 
-describe("revenueBreakdown: B3, CAD in separate columns (D36)", () => {
-  const cadSources = (day = "2031-03-03T17:00:00.000Z") =>
+describe("revenueBreakdown: CAD in separate columns (D36), the rate of the start day (D49)", () => {
+  const cadSources = (start = MAR_3) =>
     sources({
       events: [
-        event("E1", { event_name: "Spring Fair", tax_percent: 8, sales_office_uuid: "office-ca" }),
+        event("E1", {
+          event_name: "Spring Fair",
+          tax_percent: 8,
+          sales_office_uuid: "office-ca",
+          event_start: start,
+        }),
       ],
       lines: E1_LINES,
       assigned: [assigned("E1", "B15", T15)],
-      payments: [payment("p1", "E1", 1_667_250, day, { currency: "CAD" })],
     });
 
-  it("with a rate of the day: the payment and the earning in CAD, the rate, and the earning in USD", () => {
+  it("with a rate of the day: the earning in CAD, the rate, and the earning in USD", () => {
     const { lines, totalUsdCents, hasFallback } = revenueOf(
       cadSources(),
       "B15",
@@ -194,57 +190,57 @@ describe("revenueBreakdown: B3, CAD in separate columns (D36)", () => {
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatchObject({
       currency: "CAD",
-      paymentCents: 1_667_250,
+      earnedCents: 389_500,
       rate: 0.74,
       usedFallback: false,
     });
-    expect(lines[0].earnedCents).toBeCloseTo(194_750, 6);
-    expect(lines[0].usdCents).toBeCloseTo(144_115, 6); // $1,441.15
+    expect(lines[0].usdCents).toBeCloseTo(288_230, 6); // $2,882.30
     expect(totalUsdCents).toBe(lines[0].usdCents);
     expect(hasFallback).toBe(false);
   });
 
-  it("with no rate for the day: 0.7299 with the fixed rate, $1,421.53 and the note", () => {
+  it("with no rate for the day: 0.7299 with the fixed rate, $2,843.07 and the note", () => {
     const { lines, totalUsdCents, hasFallback } = revenueOf(cadSources(), "B15", ALL_TIME, noRates);
     expect(lines[0].rate).toBeCloseTo(0.729927, 6);
     expect(lines[0].usedFallback).toBe(true);
-    expect(lines[0].usdCents).toBeCloseTo(142_153.28, 2); // $1,421.53
+    expect(lines[0].usdCents).toBeCloseTo(284_306.57, 2); // $2,843.07
     expect(totalUsdCents).toBe(lines[0].usdCents);
     expect(hasFallback).toBe(true);
   });
 
-  it("asks the converter for the Toronto day of the payment", () => {
+  it("asks the converter for the start date itself, with no time zone moving it, also in the future", () => {
     const asked: string[] = [];
-    revenueOf(cadSources("2031-11-10T03:00:00.000Z"), "B15", ALL_TIME, {
+    revenueOf(cadSources("2027-03-01"), "B15", ALL_TIME, {
       rateFor: (day) => {
         asked.push(day);
         return 0.7;
       },
     });
-    expect(new Set(asked)).toEqual(new Set(["2031-11-09"]));
+    expect(new Set(asked)).toEqual(new Set(["2027-03-01"]));
+  });
+
+  it("E36: a future day gets whatever rate the converter gives it, with no mark when it gives one", () => {
+    // The converter gives a day after its newest rate the newest rate (D49).
+    const { lines, hasFallback } = revenueOf(
+      cadSources("2027-03-01"),
+      "B15",
+      ALL_TIME,
+      flatRate(0.73),
+    );
+    expect(lines[0]).toMatchObject({ rate: 0.73, usedFallback: false });
+    expect(hasFallback).toBe(false);
   });
 
   it("a zero CAD row has a rate too, and is marked when the rate is the fixed one", () => {
-    // The event is paid in full by the first payment, the second earns $0.
+    // A 15-row on an event whose lines have none of its type: it earns $0.
     const src = sources({
       events: [event("E", { sales_office_uuid: "office-ca" })],
       lines: [line("E", T10, 1, 310_000)],
-      assigned: [assigned("E", "B10", T10)],
-      payments: [
-        payment("p1", "E", 310_000, MAR_3, { currency: "CAD" }),
-        payment("p2", "E", 5_000, APR_9, { currency: "CAD" }),
-      ],
+      assigned: [assigned("E", "B15", T15)],
     });
-    const { lines, hasFallback } = revenueOf(src, "B10", ALL_TIME, rateOn("2031-03-03", 0.74));
-    const zero = lines[0];
-    expect(zero).toMatchObject({
-      paymentCents: 5_000,
-      earnedCents: 0,
-      usdCents: 0,
-      usedFallback: true,
-    });
-    expect(zero.rate).toBeCloseTo(0.729927, 6);
-    expect(lines[1]).toMatchObject({ rate: 0.74, usedFallback: false });
+    const { lines, hasFallback } = revenueOf(src, "B15", ALL_TIME, noRates);
+    expect(lines[0]).toMatchObject({ earnedCents: 0, usdCents: 0, usedFallback: true });
+    expect(lines[0].rate).toBeCloseTo(0.729927, 6);
     expect(hasFallback).toBe(true);
   });
 
@@ -252,65 +248,70 @@ describe("revenueBreakdown: B3, CAD in separate columns (D36)", () => {
     const src = sources({
       events: [event("E", { sales_office_uuid: "office-ca" })],
       lines: [line("E", T10, 1, 310_000)],
-      assigned: [assigned("E", "B10", T10)],
-      payments: [
-        payment("p1", "E", 310_000, MAR_3, { currency: "CAD" }),
-        payment("p2", "E", 5_000, APR_9, { currency: "CAD" }),
-      ],
+      assigned: [assigned("E", "B15", T15)],
     });
-    const { lines, hasFallback } = revenueOf(src, "B10", ALL_TIME, flatRate(0.74));
+    const { lines, hasFallback } = revenueOf(src, "B15", ALL_TIME, flatRate(0.74));
     expect(lines[0]).toMatchObject({ earnedCents: 0, rate: 0.74, usedFallback: false });
     expect(hasFallback).toBe(false);
   });
+
+  it("an event with no office, in a Canadian province, is a CAD row when the currency says so (D48)", () => {
+    const src = sources({
+      events: [event("E", { address_state_province: "Ontario" })],
+      lines: [line("E", T10, 1, 100_000)],
+      assigned: [assigned("E", "B10", T10)],
+    });
+    const byProvince = (e: RoiEventRow) => (e.address_state_province === "Ontario" ? "CAD" : "USD");
+    const { lines } = revenueOf(src, "B10", ALL_TIME, flatRate(0.74), byProvince);
+    expect(lines[0]).toMatchObject({ currency: "CAD", earnedCents: 100_000, rate: 0.74 });
+    expect(lines[0].usdCents).toBeCloseTo(74_000, 6);
+  });
 });
 
-describe("revenueBreakdown: B4, a bleacher that earns nothing (D35, D37)", () => {
-  // E6: 10 Row x 2 at 3,100 and 7 Row x 1 at 2,200; one 15-row attached; paid in full by two payments.
-  const e6 = (payments: RoiPaymentRow[]) =>
+describe("revenueBreakdown: a bleacher that earns nothing from an event (D35)", () => {
+  // 10 Row x 2 at 3,100 and 7 Row x 1 at 2,200; one 15-row attached.
+  const e6 = (start: string) =>
     sources({
-      events: [event("E6")],
+      events: [event("E6", { event_start: start })],
       lines: [line("E6", T10, 2, 310_000), line("E6", T7, 1, 220_000)],
       assigned: [assigned("E6", "B15", T15)],
-      payments,
     });
 
-  it("two rows with the payments and $0.00 each, and a total of $0.00", () => {
-    const { lines, totalUsdCents } = revenueOf(
-      e6([payment("p1", "E6", 420_000, MAR_3), payment("p2", "E6", 420_000, APR_9)]),
-      "B15",
-    );
-    expect(lines.map((l) => [l.paymentCents, l.earnedCents, l.usdCents])).toEqual([
-      [420_000, 0, 0],
-      [420_000, 0, 0],
-    ]);
+  it("is a row of $0.00 on the start date, and the total is $0.00", () => {
+    const { lines, totalUsdCents } = revenueOf(e6(MAR_3), "B15");
+    expect(lines.map((l) => [l.day, l.earnedCents, l.usdCents])).toEqual([[MAR_3, 0, 0]]);
     expect(totalUsdCents).toBe(0);
   });
 
-  it("a payment that was deleted, is not succeeded or is in the other currency is not a row", () => {
-    const { lines } = revenueOf(
-      e6([
-        payment("ok", "E6", 840_000, MAR_3),
-        payment("deleted", "E6", 1_000, APR_9, { deleted_at: "2031-04-10T00:00:00.000Z" }),
-        payment("pending", "E6", 1_000, APR_9, { status: "pending" }),
-        payment("cad", "E6", 1_000, APR_9, { currency: "CAD" }),
-      ]),
-      "B15",
-    );
-    expect(lines.map((l) => l.key)).toEqual(["ok"]);
+  it("a bleacher with no type has a row of $0.00 too", () => {
+    const src = sources({
+      events: [event("E")],
+      lines: [line("E", T10, 1, 310_000)],
+      assigned: [assigned("E", "B-untyped", null)],
+    });
+    expect(revenueOf(src, "B-untyped").lines.map((l) => l.earnedCents)).toEqual([0]);
+  });
+
+  it("an event with no start date is not a row at all", () => {
+    const src = sources({
+      events: [event("E", { event_start: null })],
+      lines: [line("E", T10, 1, 310_000)],
+      assigned: [assigned("E", "B10", T10)],
+    });
+    expect(revenueOf(src, "B10").lines).toEqual([]);
   });
 });
 
-describe("revenueBreakdown: B9, the ends of the range (D32)", () => {
+describe("revenueBreakdown: the ends of the range (D32)", () => {
   const src = (days: string[]) =>
     sources({
-      events: [event("E")],
-      lines: [line("E", T10, 1, 1_000_000)],
-      assigned: [assigned("E", "B10", T10)],
-      payments: days.map((d, i) => payment(`p${i}`, "E", 100_000, `${d}T17:00:00.000Z`)),
+      events: days.map((d, i) => event(`E${i}`, { event_start: d })),
+      lines: days.map((_d, i) => line(`E${i}`, T10, 1, 100_000)),
+      assigned: days.map((_d, i) => assigned(`E${i}`, "B10", T10)),
     });
   const range = { from: "2031-04-10", to: "2031-04-20" };
 
-  it("a payment on the first day and one on the last day are rows; one the day before is not", () => {
+  it("an event starting on the first day and one on the last day are rows; one the day before is not", () => {
     const { lines } = revenueOf(
       src(["2031-04-09", "2031-04-10", "2031-04-20", "2031-04-21"]),
       "B10",
@@ -344,16 +345,18 @@ describe("revenueBreakdown: B9, the ends of the range (D32)", () => {
   });
 });
 
-describe("revenueBreakdown: B10 and R18, the order", () => {
-  const two = (nameA: string | null, nameB: string | null) =>
+describe("revenueBreakdown: the order (R18)", () => {
+  const two = (nameA: string | null, nameB: string | null, startB = MAR_3) =>
     sources({
-      events: [event("Ea", { event_name: nameA }), event("Eb", { event_name: nameB })],
+      events: [
+        event("Ea", { event_name: nameA }),
+        event("Eb", { event_name: nameB, event_start: startB }),
+      ],
       lines: [line("Ea", T10, 1, 100_000), line("Eb", T10, 1, 100_000)],
       assigned: [assigned("Ea", "B10", T10), assigned("Eb", "B10", T10)],
-      payments: [payment("pa", "Ea", 50_000, MAR_3), payment("pb", "Eb", 50_000, MAR_3)],
     });
 
-  it("two payments on one day: the event whose name is first in the alphabet is first", () => {
+  it("two events on one day: the event whose name is first in the alphabet is first", () => {
     expect(revenueOf(two("Beta Cup", "Alpha Fair"), "B10").lines.map((l) => l.eventName)).toEqual([
       "Alpha Fair",
       "Beta Cup",
@@ -364,67 +367,64 @@ describe("revenueBreakdown: B10 and R18, the order", () => {
     ]);
   });
 
-  it("the same name on the same day: the payment decides, by its id", () => {
+  it("the same name on the same day: the event decides, by its id", () => {
     const { lines } = revenueOf(two("Same", "Same"), "B10");
-    expect(lines.map((l) => l.key)).toEqual(["pa", "pb"]);
+    expect(lines.map((l) => l.key)).toEqual(["Ea", "Eb"]);
   });
 
   it("an earlier day is after a later day, whatever the names", () => {
-    const src = sources({
-      events: [event("Ea", { event_name: "Alpha" }), event("Eb", { event_name: "Beta" })],
-      lines: [line("Ea", T10, 1, 100_000), line("Eb", T10, 1, 100_000)],
-      assigned: [assigned("Ea", "B10", T10), assigned("Eb", "B10", T10)],
-      payments: [payment("pa", "Ea", 50_000, MAR_3), payment("pb", "Eb", 50_000, APR_9)],
-    });
-    expect(revenueOf(src, "B10").lines.map((l) => l.eventName)).toEqual(["Beta", "Alpha"]);
+    expect(revenueOf(two("Alpha", "Beta", APR_9), "B10").lines.map((l) => l.eventName)).toEqual([
+      "Beta",
+      "Alpha",
+    ]);
   });
 });
 
 describe("revenueBreakdown: names, bleachers and keys", () => {
   it("an event with no name, or a blank one, is Untitled event", () => {
-    expect(
-      revenueOf(
-        sources({ ...b1Sources(), events: [event("E1", { event_name: null, tax_percent: 8 })] }),
-        "B15",
-      ).lines[0].eventName,
-    ).toBe("Untitled event");
-    expect(
-      revenueOf(
-        sources({ ...b1Sources(), events: [event("E1", { event_name: "  ", tax_percent: 8 })] }),
-        "B15",
-      ).lines[0].eventName,
-    ).toBe("Untitled event");
+    const src = (name: string | null) =>
+      sources({
+        events: [event("E", { event_name: name })],
+        lines: [line("E", T10, 1, 100_000)],
+        assigned: [assigned("E", "B10", T10)],
+      });
+    expect(revenueOf(src(null), "B10").lines[0].eventName).toBe("Untitled event");
+    expect(revenueOf(src("  "), "B10").lines[0].eventName).toBe("Untitled event");
   });
 
-  it("lists the payments of the bleacher it is asked for and no other", () => {
+  it("lists the events of the bleacher it is asked for and no other", () => {
     const src = sources({
       events: [event("E")],
       lines: [line("E", T10, 1, 100_000), line("E", T7, 1, 100_000)],
       assigned: [assigned("E", "B10", T10), assigned("E", "B7", T7)],
-      payments: [payment("p1", "E", 100_000, MAR_3)],
     });
     expect(revenueOf(src, "B10").lines).toHaveLength(1);
     expect(revenueOf(src, "B7").lines).toHaveLength(1);
     expect(revenueOf(src, "B-other").lines).toEqual([]);
   });
 
-  it("the same payment is in the modal of each bleacher of its event, with the whole payment and its own part", () => {
+  it("the same event is in the list of each of its bleachers, each with its own earning", () => {
     const src = sources({
       events: [event("E")],
       lines: [line("E", T10, 1, 100_000), line("E", T7, 1, 300_000)],
       assigned: [assigned("E", "B10", T10), assigned("E", "B7", T7)],
-      payments: [payment("p1", "E", 200_000, MAR_3)],
     });
-    const ten = revenueOf(src, "B10").lines[0];
-    const seven = revenueOf(src, "B7").lines[0];
-    expect([ten.paymentCents, seven.paymentCents]).toEqual([200_000, 200_000]);
-    expect(ten.earnedCents).toBeCloseTo(50_000, 6);
-    expect(seven.earnedCents).toBeCloseTo(150_000, 6);
+    expect(revenueOf(src, "B10").lines[0].earnedCents).toBe(100_000);
+    expect(revenueOf(src, "B7").lines[0].earnedCents).toBe(300_000);
   });
 
   it("keys are unique within a bleacher", () => {
-    const { lines } = revenueOf(b1Sources([payment("p4", "E1", -500_000, JUN_1)]), "B15");
+    const { lines } = revenueOf(threeEvents(), "B15");
     expect(new Set(lines.map((l) => l.key)).size).toBe(lines.length);
+  });
+
+  it("a bleacher listed twice in one event is one row", () => {
+    const src = sources({
+      events: [event("E")],
+      lines: [line("E", T10, 1, 100_000)],
+      assigned: [assigned("E", "B10", T10), assigned("E", "B10", T10)],
+    });
+    expect(revenueOf(src, "B10").lines).toHaveLength(1);
   });
 
   it("the total of an empty list is 0 and hasFallback is false", () => {
@@ -436,7 +436,7 @@ describe("revenueBreakdown: names, bleachers and keys", () => {
   });
 
   it("does not change the rows it is given", () => {
-    const rows = bleacherEarningRows(b1Sources(), cadOffice);
+    const rows = bleacherEarningRows(threeEvents(), cadOffice);
     const before = JSON.stringify(rows);
     revenueBreakdown({ bleacherId: "B15", rows, range: ALL_TIME, rates: noRates });
     expect(JSON.stringify(rows)).toBe(before);
@@ -914,66 +914,56 @@ describe("R19: the total of a list is the number of the cell, to the last float 
     rates: { rateFor: (day: string) => number | null };
   };
 
-  const cadEvent = sources({
-    events: [event("E", { sales_office_uuid: "office-ca", tax_percent: 13 })],
-    lines: [line("E", T10, 3, 123_457), line("E", null, 1, -3_333)],
-    assigned: [assigned("E", "B1", T10)],
-    payments: [
-      payment("c1", "E", 111_111, "2031-03-03T17:00:00.000Z", { currency: "CAD" }),
-      payment("c2", "E", 77_777, "2031-04-09T17:00:00.000Z", { currency: "CAD" }),
-      payment("c3", "E", 33_333, "2031-05-02T17:00:00.000Z", { currency: "CAD" }),
-      payment("c4", "E", -9_999, "2031-06-01T17:00:00.000Z", { currency: "CAD" }),
-    ],
+  // Four CAD events on four days: the float sum of their amounts depends on the order it is added in.
+  const cadStarts = ["2031-03-03", "2031-04-09", "2031-05-02", "2031-06-01"];
+  const cadEvents = sources({
+    events: cadStarts.map((start, i) =>
+      event(`C${i}`, { sales_office_uuid: "office-ca", tax_percent: 13, event_start: start }),
+    ),
+    lines: cadStarts.flatMap((_start, i) => [
+      line(`C${i}`, T10, 3, 123_457),
+      line(`C${i}`, null, 1, -3_333),
+    ]),
+    assigned: cadStarts.map((_start, i) => assigned(`C${i}`, "B1", T10)),
   });
   const noLines = sources({
     events: [event("E", { contract_revenue_cents: 3_070_000, tax_amount_cents: 247_000 })],
     assigned: [assigned("E", "B1", T10), assigned("E", "B2", T7), assigned("E", "B3", null)],
     attachedCounts: [{ event_uuid: "E", attached_count: 4 }],
-    payments: [
-      payment("n1", "E", 1_000_000, "2031-03-03T17:00:00.000Z"),
-      payment("n2", "E", 2_070_000, "2031-04-09T17:00:00.000Z"),
-    ],
   });
 
   const cases: Case[] = [
     {
-      name: "B1 All time",
-      revenue: { sources: b1Sources() },
+      name: "three events, All time",
+      revenue: { sources: threeEvents() },
       bleacher: bleacher({ id: "B15" }),
       range: ALL_TIME,
       rates: noRates,
     },
     {
-      name: "B1 Apr 1 to Jun 30",
-      revenue: { sources: b1Sources() },
+      name: "three events, Apr 1 to Jun 30",
+      revenue: { sources: threeEvents() },
       bleacher: bleacher({ id: "B15" }),
       range: { from: "2031-04-01", to: "2031-06-30" },
       rates: noRates,
     },
     {
-      name: "B2 with the refund",
-      revenue: { sources: b1Sources([payment("p4", "E1", -500_000, JUN_1)]) },
-      bleacher: bleacher({ id: "B15" }),
-      range: ALL_TIME,
-      rates: noRates,
-    },
-    {
-      name: "B3 CAD with a rate",
-      revenue: { sources: cadEvent, currencyOf: cadOffice },
+      name: "CAD events with a rate",
+      revenue: { sources: cadEvents, currencyOf: cadOffice },
       bleacher: bleacher({ id: "B1" }),
       range: ALL_TIME,
       rates: flatRate(0.7312345),
     },
     {
-      name: "B3 CAD with the fixed rate",
-      revenue: { sources: cadEvent, currencyOf: cadOffice },
+      name: "CAD events with the fixed rate",
+      revenue: { sources: cadEvents, currencyOf: cadOffice },
       bleacher: bleacher({ id: "B1" }),
       range: ALL_TIME,
       rates: noRates,
     },
     {
-      name: "B3 CAD with a rate on some days only",
-      revenue: { sources: cadEvent, currencyOf: cadOffice },
+      name: "CAD events with a rate on some days only",
+      revenue: { sources: cadEvents, currencyOf: cadOffice },
       bleacher: bleacher({ id: "B1" }),
       range: ALL_TIME,
       rates: { rateFor: (day) => (day >= "2031-04-01" ? 0.7312345 : null) },
@@ -986,13 +976,12 @@ describe("R19: the total of a list is the number of the cell, to the last float 
       rates: noRates,
     },
     {
-      name: "B4 nothing earned",
+      name: "a bleacher that earns nothing",
       revenue: {
         sources: sources({
           events: [event("E6")],
           lines: [line("E6", T10, 2, 310_000), line("E6", T7, 1, 220_000)],
           assigned: [assigned("E6", "B15", T15)],
-          payments: [payment("p1", "E6", 420_000, MAR_3), payment("p2", "E6", 420_000, APR_9)],
         }),
       },
       bleacher: bleacher({ id: "B15" }),
@@ -1062,13 +1051,12 @@ describe("R19: the total of a list is the number of the cell, to the last float 
       rates: noRates,
     },
     {
-      name: "a CAD payment of C$1.03 with the fixed rate is divided by 1.37 too",
+      name: "a CAD earning of C$1.03 with the fixed rate is divided by 1.37 too",
       revenue: {
         sources: sources({
           events: [event("E", { sales_office_uuid: "office-ca" })],
           lines: [line("E", T10, 1, 103)],
           assigned: [assigned("E", "B10", T10)],
-          payments: [payment("p1", "E", 103, MAR_3, { currency: "CAD" })],
         }),
         currencyOf: cadOffice,
       },
@@ -1126,7 +1114,14 @@ describe("R19: the total of a list is the number of the cell, to the last float 
   });
 
   it("the number a cell shows is the total of the list rounded to dollars", () => {
-    const rows = bleacherEarningRows(b1Sources(), cadOffice);
+    const rows = bleacherEarningRows(
+      sources({
+        events: [event("E1", { tax_percent: 8 })],
+        lines: E1_LINES,
+        assigned: [assigned("E1", "B15", T15)],
+      }),
+      cadOffice,
+    );
     const numbers = roiNumbers({
       bleachers: [bleacher({ id: "B15" })],
       earnings: toEarnings(rows),

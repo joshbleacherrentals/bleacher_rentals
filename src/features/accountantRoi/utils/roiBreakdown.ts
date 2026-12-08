@@ -8,7 +8,9 @@ import type { RoiCost } from "./trackerCosts";
 
 /**
  * The rows of the Revenue and Costs modals: what a number of the table is made of.
- * docs/specs/accountant-roi-07-breakdown.md §1 (R14 to R20) and §2.1; D32 to D45 of the plan.
+ * docs/specs/accountant-roi-07-breakdown.md §1 (R14 to R20) and §2.1; D32 to D45 of the plan; a
+ * Revenue row is an event on its start date (docs/specs/accountant-roi-08-revenue-by-event-start.md
+ * §2.5, which replaces D33 and D37).
  *
  * The lists hold exactly the items the numbers of the table are made of, for the same range, the same
  * day rules and the same USD conversion (`toUsdCents`). The total of a list is the number of the cell
@@ -21,11 +23,10 @@ import type { RoiCost } from "./trackerCosts";
 export type RoiBreakdownKind = "revenue" | "costs";
 
 export type RoiRevenueLine = {
-  key: string; // the payment id; unique within one bleacher
+  key: string; // the event id; unique within one bleacher
   eventName: string;
-  day: string;
+  day: string; // the start date of the event
   currency: Currency;
-  paymentCents: number; // in `currency`
   earnedCents: number; // in `currency`
   rate: number | null; // USD per CAD; null for a USD row
   usedFallback: boolean;
@@ -83,17 +84,16 @@ export function revenueBreakdown(input: {
       { day: row.day, currency: row.currency, cents: row.cents },
       rates,
     );
-    // The rate on show is the rate of the day; the money is `toUsdCents`, so it is the table's.
+    // The rate on show is the rate of the start day; the money is `toUsdCents`, so it is the table's.
     const { rate } = usdRate(row.day, row.currency, rates);
 
     totalUsdCents += usdCents;
     if (usedFallback) hasFallback = true;
     lines.push({
-      key: row.paymentId,
+      key: row.eventId,
       eventName: row.eventName?.trim() || UNTITLED_EVENT,
       day: row.day,
       currency: row.currency,
-      paymentCents: row.paymentCents,
       earnedCents: row.cents,
       rate,
       usedFallback,
@@ -101,7 +101,7 @@ export function revenueBreakdown(input: {
     });
   }
 
-  // R18: the day, latest first; on one day the event name, then the payment.
+  // R18: the start day, latest first; on one day the event name, then the event id.
   lines.sort(
     (a, b) =>
       compareDayDescending(a.day, b.day) ||

@@ -21,7 +21,7 @@ import { DASH, formatDay, formatMoney, formatRate, roiRangeLabel } from "../util
 
 /**
  * The window that says what the Revenue or the Costs of a bleacher is made of, for the range of the
- * tab: a list of payments, or of work trackers, repairs and GPS days, with one total in USD.
+ * tab: a list of events, or of work trackers, repairs and GPS days, with one total in USD.
  * docs/specs/accountant-roi-07-breakdown.md §2.4 (the screen) and §2.5 (states); D32 to D45.
  *
  * It reads and asks nothing of its own. `inputs` is the data the numbers of the table were made of
@@ -47,8 +47,7 @@ type Column = { label: string; align: "left" | "right" };
 
 const REVENUE_COLUMNS: Column[] = [
   { label: "Event", align: "left" },
-  { label: "Paid on", align: "left" },
-  { label: "Payment", align: "right" },
+  { label: "Starts on", align: "left" },
   { label: "Earned", align: "right" },
   { label: "Rate", align: "right" },
   { label: "Earned USD", align: "right" },
@@ -142,7 +141,6 @@ function RevenueRows({ lines }: { lines: RoiRevenueLine[] }) {
             values={[
               { text: line.eventName, align: "left" },
               { text: formatDay(line.day), align: "left" },
-              { text: formatMoney(line.paymentCents, line.currency), align: "right" },
               {
                 text: line.currency === "USD" ? DASH : formatMoney(line.earnedCents, line.currency),
                 align: "right",

@@ -50,7 +50,8 @@ import type { RoiBreakdownInputs } from "../hooks/useRoiData";
 import { trackerCosts } from "../utils/trackerCosts";
 import { RoiBreakdownModal, type RoiBreakdownModalProps } from "./RoiBreakdownModal";
 
-// docs/specs/accountant-roi-07-breakdown.md §2.4 (the screen), §2.5 (states) and §5.
+// docs/specs/accountant-roi-07-breakdown.md §2.4 (the screen), §2.5 (states) and §5, and
+// docs/specs/accountant-roi-08-revenue-by-event-start.md §2.5 (a Revenue row is an event).
 
 const noRates = { rateFor: () => null };
 const TODAY = "2026-12-01";
@@ -71,47 +72,48 @@ const live = (id: string, over: Partial<RoiBleacher> = {}): RoiBleacher => ({
   ...over,
 });
 
-/** The event of B1: 4,100 x 2, 3,100 x 5, 2,200 x 4, a 5% discount, 8% tax. */
+/**
+ * One bleacher, B15, on three events: the event of the request (4,100 x 2, 3,100 x 5, 2,200 x 4, a 5%
+ * discount: 3,895 on Mar 3), 4,100 on Apr 9 and 1,000 on May 2. No payment anywhere.
+ */
+const eventRow = (
+  id: string,
+  name: string | null,
+  start: string,
+  over: Partial<RoiEventRow> = {},
+) => ({
+  id,
+  event_name: name,
+  event_start: start,
+  address_state_province: null,
+  sales_office_uuid: null,
+  tax_percent: null,
+  tax_amount_cents: null,
+  contract_revenue_cents: null,
+  ...over,
+});
 const b1Sources = (over: Partial<RevenueSources> = {}): RevenueSources => ({
   events: [
-    {
-      id: "E1",
-      event_name: "Spring Fair",
-      sales_office_uuid: null,
-      tax_percent: 8,
-      tax_amount_cents: null,
-      contract_revenue_cents: null,
-    },
+    eventRow("E1", "Spring Fair", "2031-03-03", { tax_percent: 8 }),
+    eventRow("E2", "Summer Cup", "2031-04-09"),
+    eventRow("E3", "Fall Classic", "2031-05-02"),
   ],
   lines: [
     { event_uuid: "E1", bleacher_type_uuid: T15, quantity: 2, value_cents: 410_000 },
     { event_uuid: "E1", bleacher_type_uuid: T10, quantity: 5, value_cents: 310_000 },
     { event_uuid: "E1", bleacher_type_uuid: T7, quantity: 4, value_cents: 220_000 },
     { event_uuid: "E1", bleacher_type_uuid: null, quantity: 1, value_cents: -162_500 },
+    { event_uuid: "E2", bleacher_type_uuid: T15, quantity: 1, value_cents: 410_000 },
+    { event_uuid: "E3", bleacher_type_uuid: T15, quantity: 1, value_cents: 100_000 },
   ],
-  assigned: [{ event_uuid: "E1", bleacher_uuid: "B15", bleacher_type_uuid: T15 }],
-  payments: [
-    pay("p1", 1_667_250, "2031-03-03T17:00:00.000Z"),
-    pay("p2", 1_667_250, "2031-04-09T17:00:00.000Z"),
-    pay("p3", 100_000, "2031-05-02T17:00:00.000Z"),
+  assigned: [
+    { event_uuid: "E1", bleacher_uuid: "B15", bleacher_type_uuid: T15 },
+    { event_uuid: "E2", bleacher_uuid: "B15", bleacher_type_uuid: T15 },
+    { event_uuid: "E3", bleacher_uuid: "B15", bleacher_type_uuid: T15 },
   ],
   attachedCounts: [],
   ...over,
 });
-function pay(id: string, amount: number, paidAt: string, over: Record<string, unknown> = {}) {
-  return {
-    id,
-    event_uuid: "E1",
-    installment_id: null,
-    amount_cents: amount,
-    currency: "USD",
-    status: "succeeded",
-    paid_at: paidAt,
-    created_at: paidAt,
-    deleted_at: null,
-    ...over,
-  };
-}
 const cadOffice = (e: RoiEventRow) => (e.sales_office_uuid === "office-ca" ? "CAD" : "USD");
 
 function inputs(over: Partial<RoiBreakdownInputs> = {}): RoiBreakdownInputs {
@@ -302,80 +304,87 @@ describe("the title and the line under it (§2.4)", () => {
   });
 });
 
-describe("the Revenue table (D33, D36, D39)", () => {
-  it("has the columns Event, Paid on, Payment, Earned, Rate, Earned USD, in this order", () => {
+describe("the Revenue table (D33 replaced by spec 08, D36, D39)", () => {
+  it("has the columns Event, Starts on, Earned, Rate, Earned USD, in this order: no Payment column", () => {
     expect(table(render({ kind: "revenue" })).headings).toEqual([
       "Event",
-      "Paid on",
-      "Payment",
+      "Starts on",
       "Earned",
       "Rate",
       "Earned USD",
     ]);
   });
 
-  it("B1: three rows, newest first; a USD row has a dash in Earned and Rate", () => {
+  it("three events, newest start first; a USD row has a dash in Earned and Rate", () => {
     const { rows } = table(render({ kind: "revenue" }));
     expect(rows).toEqual([
-      ["Spring Fair", "May 2, 2031", "$1,000.00", "—", "—", "$0.00"],
-      ["Spring Fair", "Apr 9, 2031", "$16,672.50", "—", "—", "$1,947.50"],
-      ["Spring Fair", "Mar 3, 2031", "$16,672.50", "—", "—", "$1,947.50"],
+      ["Fall Classic", "May 2, 2031", "—", "—", "$1,000.00"],
+      ["Summer Cup", "Apr 9, 2031", "—", "—", "$4,100.00"],
+      ["Spring Fair", "Mar 3, 2031", "—", "—", "$3,895.00"],
     ]);
   });
 
-  it("B1: the total row says Total, has the USD total in the last column and nothing in the others", () => {
+  it("the total row says Total, has the USD total in the last column and nothing in the others", () => {
     const html = render({ kind: "revenue" });
-    expect(table(html).totalCells).toEqual(["Total", "", "", "", "", "$3,895.00"]);
+    expect(table(html).totalCells).toEqual(["Total", "", "", "", "$8,995.00"]);
     expect(element(html, "roi-breakdown-total")).not.toBeNull();
   });
 
-  it("each row has the test id of a row, and there is one for each payment", () => {
+  it("each row has the test id of a row, and there is one for each event", () => {
     expect(render({ kind: "revenue" }).match(/data-testid="roi-breakdown-row"/g)).toHaveLength(3);
   });
 
-  it("B2: a refund is negative, in the payment and in what was earned", () => {
+  it("says nothing about payments anywhere", () => {
+    const html = textOf(render({ kind: "revenue" }));
+    expect(html).not.toMatch(/payment|paid/i);
+  });
+
+  it("an event that has not started yet is a row like any other, with no mark", () => {
     const rows = bleacherEarningRows(
       b1Sources({
-        payments: [...b1Sources().payments, pay("p4", -500_000, "2031-06-01T17:00:00.000Z")],
+        events: [eventRow("E1", "Spring Fair", "2099-03-01", { tax_percent: 8 })],
       }),
       cadOffice,
     );
     const html = render({ kind: "revenue", inputs: inputs({ earningRows: rows }) });
-    const t = table(html);
-    expect(t.rows[0]).toEqual(["Spring Fair", "Jun 1, 2031", "-$5,000.00", "—", "—", "-$467.24"]);
-    expect(t.totalCells?.at(-1)).toBe("$3,427.76");
+    expect(table(html).rows).toEqual([["Spring Fair", "Mar 1, 2099", "—", "—", "$3,895.00"]]);
+    expect(html).not.toContain("*");
   });
 
-  describe("B3: a CAD row", () => {
+  describe("a CAD row (D36, D49)", () => {
     const cad = (rates: RoiBreakdownInputs["rates"]) =>
       inputs({
         earningRows: bleacherEarningRows(
           b1Sources({
-            events: [{ ...b1Sources().events[0], sales_office_uuid: "office-ca" }],
-            payments: [pay("p1", 1_667_250, "2031-03-03T17:00:00.000Z", { currency: "CAD" })],
+            events: [
+              eventRow("E1", "Spring Fair", "2031-03-03", {
+                tax_percent: 8,
+                sales_office_uuid: "office-ca",
+              }),
+            ],
           }),
           cadOffice,
         ),
         rates,
       });
 
-    it("shows the payment and the earning in CAD, the rate of the day, and the earning in USD", () => {
+    it("shows the earning in CAD, the rate of the start day, and the earning in USD", () => {
       const html = render({
         kind: "revenue",
         inputs: cad({ rateFor: (day) => (day === "2031-03-03" ? 0.74 : null) }),
       });
       expect(table(html).rows).toEqual([
-        ["Spring Fair", "Mar 3, 2031", "C$16,672.50", "C$1,947.50", "0.7400", "$1,441.15"],
+        ["Spring Fair", "Mar 3, 2031", "C$3,895.00", "0.7400", "$2,882.30"],
       ]);
-      expect(table(html).totalCells?.at(-1)).toBe("$1,441.15");
+      expect(table(html).totalCells?.at(-1)).toBe("$2,882.30");
       expect(html).not.toContain('data-testid="roi-breakdown-note"');
       expect(html).not.toContain("*");
     });
 
-    it("with no rate for the day shows 0.7299*, $1,421.53 and the note about the fixed rate", () => {
+    it("with no rate for the day shows 0.7299*, $2,843.07 and the note about the fixed rate", () => {
       const html = render({ kind: "revenue", inputs: cad(noRates) });
       expect(table(html).rows).toEqual([
-        ["Spring Fair", "Mar 3, 2031", "C$16,672.50", "C$1,947.50", "0.7299*", "$1,421.53"],
+        ["Spring Fair", "Mar 3, 2031", "C$3,895.00", "0.7299*", "$2,843.07"],
       ]);
       expect(element(html, "roi-breakdown-note")?.text).toBe(FIXED_NOTE);
     });
@@ -383,7 +392,7 @@ describe("the Revenue table (D33, D36, D39)", () => {
 
   it("names an event that has no name Untitled event", () => {
     const rows = bleacherEarningRows(
-      b1Sources({ events: [{ ...b1Sources().events[0], event_name: null }] }),
+      b1Sources({ events: [eventRow("E1", null, "2031-03-03", { tax_percent: 8 })] }),
       cadOffice,
     );
     expect(
@@ -398,7 +407,7 @@ describe("the Revenue table (D33, D36, D39)", () => {
     });
     const t = table(html);
     expect(t.rows.map((r) => r[1])).toEqual(["May 2, 2031", "Apr 9, 2031"]);
-    expect(t.totalCells?.at(-1)).toBe("$1,947.50");
+    expect(t.totalCells?.at(-1)).toBe("$5,100.00");
   });
 });
 

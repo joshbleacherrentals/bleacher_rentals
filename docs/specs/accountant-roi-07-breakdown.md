@@ -1,6 +1,8 @@
 # Accountant ROI 07: how the Revenue and the Costs of a bleacher were worked out
 
-Status: **APPROVED and IMPLEMENTED 2026-12-02.** 0 open decisions; D32 to D45 are the user's
+Status: **APPROVED and IMPLEMENTED 2026-12-02; the payment rows of the Revenue modal (D33, D37, R15,
+R18 for Revenue) were REPLACED on 2026-12-08 by [spec 08](accountant-roi-08-revenue-by-event-start.md):
+a Revenue row is an event on its start date.** 0 open decisions; D32 to D45 are the user's
 answers. Build order: **07**, after specs 01 to 06, which are implemented and committed. It
 **changes** eleven files of those specs and adds three; one logic, so it is one spec (§2.2).
 Plan: [accountant-roi-plan.md](accountant-roi-plan.md). Branch: `q4-sprint-4-finance`.

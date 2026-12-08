@@ -1,7 +1,9 @@
 # Accountant ROI 06: events with no line items
 
-Status: **APPROVED and IMPLEMENTED 2026-12-02.** 0 open decisions; D26 to D31 are the user's
-answers. Build order: **06**, after specs 01 to 05, which are implemented and committed. It
+Status: **APPROVED and IMPLEMENTED 2026-12-02; D26 (payments decide when) and D30 (the currency
+stays as it is) were REPLACED on 2026-12-08 by [spec 08](accountant-roi-08-revenue-by-event-start.md);
+D27 to D29 and D31 stand, with the whole amount earned on the start date.** 0 open decisions; D26 to
+D31 are the user's answers. Build order: **06**, after specs 01 to 05, which are implemented and committed. It
 **changes** three files of those specs: `bleacherEarnings.ts` and `useRoiRevenueData.ts` of spec 02
 (one contract of spec 02 grows by a field and a list) and the Revenue hint of spec 05. Plan:
 [accountant-roi-plan.md](accountant-roi-plan.md). Branch: `q4-sprint-4-finance`.

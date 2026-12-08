@@ -364,11 +364,11 @@ export const PERMISSIONS: PermissionEntry[] = [
   {
     label: "Bleacher ROI",
     description:
-      "The ROI tab of the Accountant page. A table of every bleacher with its revenue, costs, profit, ROI and margin for a date range the user chooses (a preset such as This month, or any From and To dates), all in US dollars. Revenue is the money received in the range from booked events, shared over their bleachers; costs are the bleacher's completed work trackers, its repairs and GPS. The table sorts by any column, both ways. A click on the Revenue or the Costs of a bleacher opens a list of what the number is made of for the range: the payments, work trackers, repairs and GPS days. The numbers follow the payments, work trackers and repairs as they are now. Read-only.",
+      "The ROI tab of the Accountant page. A table of every bleacher with its revenue, costs, profit, ROI and margin for a date range the user chooses (a preset such as This month, or any From and To dates), all in US dollars. Revenue is what each booked event is expected to bring, counted in full on the day the event starts, shared over its bleachers; costs are the bleacher's completed work trackers, its repairs and GPS. The table sorts by any column, both ways. A click on the Revenue or the Costs of a bleacher opens a list of what the number is made of for the range: the events, work trackers, repairs and GPS days. The numbers follow the events, work trackers and repairs as they are now. Read-only.",
     category: "Day to Day Operations",
     roles: {
       admin: read(
-        "Can open the ROI tab of the Accountant page and read the revenue, costs, profit, ROI and margin of every bleacher for a date range. Nothing on the tab changes data. A click on the Revenue or the Costs of a bleacher lists what the number is made of: the events and payments, the work trackers with their drivers, the repairs with their vendors, and the GPS days. Export to CSV in the page header downloads the table.",
+        "Can open the ROI tab of the Accountant page and read the revenue, costs, profit, ROI and margin of every bleacher for a date range. Nothing on the tab changes data. A click on the Revenue or the Costs of a bleacher lists what the number is made of: the events, the work trackers with their drivers, the repairs with their vendors, and the GPS days. Export to CSV in the page header downloads the table.",
       ),
       account_manager: none("The Accountant page is for accountants and administrators."),
       developer: none(
@@ -378,7 +378,7 @@ export const PERMISSIONS: PermissionEntry[] = [
       driver: none("Drivers only have access to the Driver Mobile App."),
       maintainer: none(MAINTAINER_NO_ACCESS_NOTE),
       accountant: read(
-        "Can open the ROI tab of the Accountant page and read the revenue, costs, profit, ROI and margin of every bleacher for a date range. Nothing on the tab changes data. A click on the Revenue or the Costs of a bleacher lists what the number is made of: the events and payments, the work trackers with their drivers, the repairs with their vendors, and the GPS days. Export to CSV in the page header downloads the table.",
+        "Can open the ROI tab of the Accountant page and read the revenue, costs, profit, ROI and margin of every bleacher for a date range. Nothing on the tab changes data. A click on the Revenue or the Costs of a bleacher lists what the number is made of: the events, the work trackers with their drivers, the repairs with their vendors, and the GPS days. Export to CSV in the page header downloads the table.",
       ),
     },
   },

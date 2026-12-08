@@ -4,7 +4,8 @@ import { cleanupBookings } from "../../../accountantCollections/e2e/helpers/coll
 /**
  * Service-role helper for the ROI e2e specs (docs/specs/accountant-roi-05-tab.md §4). It runs in the
  * Node side of the test and writes the seeded database directly: bleachers, a booked event with its
- * lines and payments, completed work trackers and repairs, each on the day the scenario says. Needs
+ * lines and the day it starts (no payment: the tab does not read payments, spec 08), completed work
+ * trackers and repairs, each on the day the scenario says. Needs
  * NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (loaded from .env.local by `test:e2e`).
  *
  * The table lists every live bleacher, so a scenario finds its own row by the number of a bleacher
@@ -26,8 +27,9 @@ function admin(): SupabaseClient {
 
 export type RoiBleacher = { id: string; number: number };
 
-/** 17:00 UTC on the day: noon or 13:00 in Toronto, so the office's calendar day is `day`. */
-const paidAtOf = (day: string) => `${day}T17:00:00.000Z`;
+/** The day after a `YYYY-MM-DD` day. */
+const nextDay = (day: string) =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 
 /** The provinces of Canada, as `Addresses.state_province` writes them. */
 const CANADIAN_PROVINCES = [
@@ -52,6 +54,7 @@ export function createRoiFixtures() {
   const db = () => (client ??= admin());
   const bleacherIds: string[] = [];
   const eventIds: string[] = [];
+  const addressIds: string[] = [];
   const trackerIds: string[] = [];
   const repairIds: string[] = [];
   // The e2e driver may be paid in CAD; the scenarios count in USD, so it is switched for the run.
@@ -113,31 +116,53 @@ export function createRoiFixtures() {
     return office.id as string;
   }
 
+  /** An address in `province` (as `Addresses.state_province` writes it), for an event with no office. */
+  async function address(province: string): Promise<string> {
+    const { data, error } = await db()
+      .from("Addresses")
+      .insert({
+        street: "1 E2E Street",
+        city: "Toronto",
+        state_province: province,
+        country: "CA",
+      })
+      .select("id")
+      .single();
+    if (error || !data) throw new Error(`roi fixture: address insert failed: ${error?.message}`);
+    addressIds.push(data.id as string);
+    return data.id as string;
+  }
+
   /**
-   * A booked event with no tax. `lines` are bleacher lines (`typeId`, `quantity`, `valueCents`);
-   * `discountCents` is one discount line of that size (a positive number is written negative);
-   * `bleachers` are assigned to it; `payments` are manual payments on the days given. `currency`
-   * CAD puts the event in a Canadian office and writes its lines and payments in CAD. `contractCents`
-   * writes the contract amount, which only an event with no lines at all (`lines: []`, no discount)
-   * is worked out from (docs/specs/accountant-roi-06-events-without-lines.md); an event with lines
-   * leaves it empty, as before.
+   * A booked event with no tax, starting on `startDay` (the day it earns on; 2031-12-01 when not
+   * given). `lines` are bleacher lines (`typeId`, `quantity`, `valueCents`); `discountCents` is one
+   * discount line of that size (a positive number is written negative); `bleachers` are assigned to
+   * it. No payment is written: the tab does not read payments (docs/specs/accountant-roi-08-revenue-by-event-start.md).
+   * `currency` CAD puts the event in a Canadian office and writes its lines in CAD; with `noOffice`
+   * it has no sales office, and `addressProvince` gives it an address in that province, which is
+   * what decides its currency then (D48). `contractCents` writes the contract amount, which only an
+   * event with no lines at all (`lines: []`, no discount) is worked out from
+   * (docs/specs/accountant-roi-06-events-without-lines.md); an event with lines leaves it empty.
    */
   async function booking(options: {
     name: string;
     lines: { typeId: string; quantity: number; valueCents: number }[];
     discountCents?: number;
     bleachers: RoiBleacher[];
-    payments: { amountCents: number; paidDay: string }[];
+    startDay?: string;
     currency?: "USD" | "CAD";
+    noOffice?: boolean;
+    addressProvince?: string;
     contractCents?: number;
   }): Promise<{ eventId: string }> {
     const currency = options.currency ?? "USD";
+    const startDay = options.startDay ?? "2031-12-01";
     const { data: event, error } = await db()
       .from("Events")
       .insert({
         event_name: options.name,
-        event_start: "2031-12-01",
-        event_end: "2031-12-02",
+        event_start: startDay,
+        event_end: nextDay(startDay),
         lenient: false,
         must_be_clean: false,
         event_status: "booked",
@@ -145,7 +170,9 @@ export function createRoiFixtures() {
         invoice_number: 900_000_000 + Math.floor(Math.random() * 90_000_000),
         tax_percent: 0,
         tax_amount_cents: 0,
-        sales_office_uuid: currency === "CAD" ? await canadianOfficeId() : null,
+        sales_office_uuid:
+          currency === "CAD" && !options.noOffice ? await canadianOfficeId() : null,
+        address_uuid: options.addressProvince ? await address(options.addressProvince) : null,
         ...(options.contractCents === undefined
           ? {}
           : { contract_revenue_cents: options.contractCents }),
@@ -192,21 +219,6 @@ export function createRoiFixtures() {
       if (linkError) throw new Error(`roi fixture: bleacher link failed: ${linkError.message}`);
     }
 
-    for (const payment of options.payments) {
-      const { error: paymentError } = await db()
-        .from("PaymentHistory")
-        .insert({
-          event_uuid: eventId,
-          amount_cents: payment.amountCents,
-          currency,
-          status: "succeeded",
-          payment_method_type: "check",
-          payer_name: "E2E Payer",
-          entry_source: "manual",
-          paid_at: paidAtOf(payment.paidDay),
-        });
-      if (paymentError) throw new Error(`roi fixture: payment failed: ${paymentError.message}`);
-    }
     return { eventId };
   }
 
@@ -312,6 +324,7 @@ export function createRoiFixtures() {
       await db().from("BleacherEvents").delete().in("event_uuid", eventIds);
       await cleanupBookings(eventIds);
     }
+    if (addressIds.length > 0) await db().from("Addresses").delete().in("id", addressIds);
     if (bleacherIds.length > 0) await db().from("Bleachers").delete().in("id", bleacherIds);
     if (driverRestore) {
       await db()

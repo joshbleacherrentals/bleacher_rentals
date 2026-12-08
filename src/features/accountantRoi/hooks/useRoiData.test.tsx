@@ -74,10 +74,8 @@ const EARNING_ROWS: RoiEarningRow[] = [
     bleacherId: "B1",
     eventId: "E1",
     eventName: "Spring Fair",
-    paymentId: "p1",
     day: "2026-11-03",
     currency: "CAD",
-    paymentCents: 100_000,
     cents: 100_000,
   },
 ];

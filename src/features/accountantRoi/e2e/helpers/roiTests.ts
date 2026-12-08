@@ -8,6 +8,10 @@ import { createRoiFixtures, type RoiBleacher, type RoiFixtures } from "./roiFixt
  * `roi.admin.spec.ts`. S14 (who cannot reach the tab) is `roiAccess.am.spec.ts` and
  * `roiAccess.viewer.spec.ts`; that an administrator and an accountant can is S1 and S13. S16 to S19
  * (docs/specs/accountant-roi-07-breakdown.md §5) are the modals of the Revenue and the Costs of a row.
+ * Since docs/specs/accountant-roi-08-revenue-by-event-start.md no scenario records a payment: a booked
+ * event earns its full price on the day it starts, so S5 to S8, S10, S11, S16, S17 and S19 are about
+ * a booking and its start day, and S20 and S21 are new (an event that has not started, and the
+ * currency of an event with no office).
  *
  * The table lists every live bleacher, so a scenario that needs numbers makes a bleacher of its own
  * (./roiFixtures.ts), finds its row by `data-bleacher-number`, and opens the tab on a month of a year
@@ -112,10 +116,10 @@ export function defineRoiTests(role: "accountant" | "admin") {
 
   /**
    * A bleacher with one booked event: a 4,100 line and a 5% discount (205), so one bleacher of the
-   * type earns 3,895 (E1 of the plan), paid in two halves of 1,947.50 on the 5th and the 20th of
-   * `m`. Revenue is $3,895 for the month, and $1,948 (half) for the 5th alone (E5).
+   * type earns 3,895 (E1 of the plan), on the day the event starts, the 5th of `m`. No payment is
+   * written: Revenue is $3,895 for a range that holds the 5th and $0 for one that does not (spec 08).
    */
-  async function paidBleacher(m: string, suffix: string): Promise<RoiBleacher> {
+  async function bookedBleacher(m: string, suffix: string): Promise<RoiBleacher> {
     const typeId = await fx.bleacherTypeId();
     const bleacher = await fx.bleacher({ typeId });
     await fx.booking({
@@ -123,10 +127,7 @@ export function defineRoiTests(role: "accountant" | "admin") {
       lines: [{ typeId, quantity: 1, valueCents: 410_000 }],
       discountCents: 20_500,
       bleachers: [bleacher],
-      payments: [
-        { amountCents: 194_750, paidDay: day(m, "05") },
-        { amountCents: 194_750, paidDay: day(m, "20") },
-      ],
+      startDay: day(m, "05"),
     });
     return bleacher;
   }
@@ -170,7 +171,7 @@ export function defineRoiTests(role: "accountant" | "admin") {
 
     await page.goto(ALL_TIME_URL);
 
-    // No payment, no tracker, no repair and no GPS device: $0 and two dashes.
+    // No booking, no tracker, no repair and no GPS device: $0 and two dashes.
     await expectRow(page, empty, ["$0", "$0", "$0", DASH, DASH]);
     // Only the GPS cost: $120 a year a day, so under a dollar on the day it was made. It rounds to
     // $0, the loss is the whole of the cost (ROI -100%) and there is no revenue to take a margin of.
@@ -214,24 +215,29 @@ export function defineRoiTests(role: "accountant" | "admin") {
     }
   });
 
-  test("S5: a bleacher paid in two halves earns $3,895, and half of it for the first day alone", async ({
+  test("S5: a bleacher on a booked event earns $3,895 on the day the event starts, paid or not", async ({
     page,
   }) => {
-    const bleacher = await paidBleacher("01", "S5");
+    const bleacher = await bookedBleacher("01", "S5");
 
     await page.goto(month("01"));
-    // Both payments: the price after the discount. No cost, so no ROI; the margin is all of it.
+    // The whole price after the discount, with no payment anywhere. No cost, so no ROI; the margin is
+    // all of it.
     await expectRow(page, bleacher, ["$3,895", "$0", "$3,895", DASH, "100.00%"]);
 
-    // Only the first payment, on the 5th: half of the booking is paid, half of it is earned.
+    // A range that holds the 5th, the start day, and only it, has all of it.
     await page.goto(roiUrl(day("01", "05"), day("01", "05")));
-    await expectRow(page, bleacher, ["$1,948", "$0", "$1,948", DASH, "100.00%"]);
+    await expectRow(page, bleacher, ["$3,895", "$0", "$3,895", DASH, "100.00%"]);
+
+    // A range that ends the day before the event starts has none of it.
+    await page.goto(roiUrl(day("01", "01"), day("01", "04")));
+    await expectRow(page, bleacher, ["$0", "$0", "$0", DASH, DASH]);
   });
 
   test("S6: two completed work trackers of 300 and a repair of 200 add $800 of costs", async ({
     page,
   }) => {
-    const bleacher = await paidBleacher("02", "S6");
+    const bleacher = await bookedBleacher("02", "S6");
     await fx.completedTracker({ bleacher, day: day("02", "12"), payCents: 30_000 });
     await fx.completedTracker({ bleacher, day: day("02", "13"), payCents: 30_000 });
     await fx.repair({ bleacher, day: day("02", "14"), laborCents: 20_000 });
@@ -249,7 +255,7 @@ export function defineRoiTests(role: "accountant" | "admin") {
     const typeId = await fx.bleacherTypeId();
     const lost = await fx.bleacher({ typeId });
     await fx.repair({ bleacher: lost, day: day("03", "10"), laborCents: 20_000 });
-    const free = await paidBleacher("03", "S7");
+    const free = await bookedBleacher("03", "S7");
 
     await page.goto(month("03"));
 
@@ -260,18 +266,18 @@ export function defineRoiTests(role: "accountant" | "admin") {
   test("S8: a preset or a date changes the numbers, and the KPI and Audit ranges neither change nor are changed", async ({
     page,
   }) => {
-    const bleacher = await paidBleacher("04", "S8");
+    const bleacher = await bookedBleacher("04", "S8");
     const others = "kfrom=2030-05-01&kto=2030-05-31&from=2030-04-01&to=2030-04-30";
 
     await page.goto(`${month("04")}&${others}`);
     await expectRow(page, bleacher, ["$3,895", "$0", "$3,895", DASH, "100.00%"]);
 
-    // Editing From to the 10th leaves only the payment of the 20th.
+    // Editing From to the 10th leaves out the 5th, the day the event starts: nothing is earned.
     await page.getByLabel("From").fill(day("04", "10"));
-    await expectRow(page, bleacher, ["$1,948", "$0", "$1,948", DASH, "100.00%"]);
+    await expectRow(page, bleacher, ["$0", "$0", "$0", DASH, DASH]);
     await expect(page).toHaveURL(new RegExp(`roifrom=${day("04", "10")}`));
 
-    // A preset: All time is roifrom=&roito=, and it holds the whole 3,895 again.
+    // A preset: All time is roifrom=&roito=, and it holds the start day, so the whole 3,895 again.
     await page.getByLabel("Period").selectOption({ label: "All time" });
     await expect(page).toHaveURL(/[?&]roifrom=(&|$)/);
     await expect(page).toHaveURL(/[?&]roito=(&|$)/);
@@ -307,7 +313,7 @@ export function defineRoiTests(role: "accountant" | "admin") {
   test("S10: Export to CSV downloads one row per bleacher in the sort on the screen, as shown but without symbols, and is off where no file is registered", async ({
     page,
   }) => {
-    const bleacher = await paidBleacher("05", "S10");
+    const bleacher = await bookedBleacher("05", "S10");
     const exportButton = page.getByRole("button", { name: "Export to CSV" });
 
     await page.goto(month("05"));
@@ -340,18 +346,18 @@ export function defineRoiTests(role: "accountant" | "admin") {
   test("S11: with the exchange-rate service blocked, a CAD booking is converted at 1.37 and the note says so; with it reachable there is no note", async ({
     page,
   }) => {
-    // C$1,370.00 paid in full on a past business day, in a Canadian sales office.
+    // C$1,370.00 for an event that starts on a past business day, in a Canadian sales office.
     const typeId = await fx.bleacherTypeId();
     const bleacher = await fx.bleacher({ typeId });
-    const paidDay = "2026-11-10";
+    const startDay = "2026-11-10";
     await fx.booking({
       name: name("S11"),
       currency: "CAD",
       lines: [{ typeId, quantity: 1, valueCents: 137_000 }],
       bleachers: [bleacher],
-      payments: [{ amountCents: 137_000, paidDay }],
+      startDay,
     });
-    const url = roiUrl(paidDay, paidDay);
+    const url = roiUrl(startDay, startDay);
 
     // The service is reachable and says 1 CAD is 0.50 USD: C$1,370.00 is $685, and there is no note.
     await mockRates(page, 0.5);
@@ -376,7 +382,7 @@ export function defineRoiTests(role: "accountant" | "admin") {
     await expect(page.getByTestId("roi-table")).toBeVisible(SYNC);
 
     const hints: [string, string][] = [
-      ["Revenue", "So tax is never revenue"],
+      ["Revenue", "counted in full on the day each booking starts"],
       ["Costs", "$120 a year for each bleacher with a GPS tracker"],
       ["Profit", "Revenue minus Costs."],
       ["ROI", "Profit divided by Costs, in percent. A dash when Costs are 0."],
@@ -403,11 +409,11 @@ export function defineRoiTests(role: "accountant" | "admin") {
   const dayLabel = (m: string, dayOfMonth: string) =>
     `${MONTH_NAMES[Number(m) - 1]} ${Number(dayOfMonth)}, ${year}`;
 
-  test("S16: a click on Revenue lists the two payments, the 20th first, and the total is the number of the cell", async ({
+  test("S16: a click on Revenue lists the booking on its start day, and the total is the number of the cell", async ({
     page,
   }) => {
-    // The bleacher of S5: two payments of $1,947.50 on the 5th and the 20th, in a month of its own.
-    const bleacher = await paidBleacher("09", "S16");
+    // The bleacher of S5: one booked event starting on the 5th, in a month of its own, no payment.
+    const bleacher = await bookedBleacher("09", "S16");
     await page.goto(month("09"));
     await expectRow(page, bleacher, ["$3,895", "$0", "$3,895", DASH, "100.00%"]);
 
@@ -418,24 +424,23 @@ export function defineRoiTests(role: "accountant" | "admin") {
     const modal = page.getByTestId("roi-breakdown");
     await expect(modal).toBeVisible(SYNC);
     await expect(modal).toContainText(`Bleacher ${bleacher.number} \u00b7 Revenue`);
+    // The columns: Event, Starts on, Earned, Rate, Earned USD. No Payment column.
+    await expect(modal.locator("th")).toHaveText([
+      "Event",
+      "Starts on",
+      "Earned",
+      "Rate",
+      "Earned USD",
+    ]);
     const rows = modal.getByTestId("roi-breakdown-row");
-    await expect(rows).toHaveCount(2);
-    // The 20th is first; a USD row has a dash in Earned and in Rate.
+    await expect(rows).toHaveCount(1);
+    // A USD row has a dash in Earned and in Rate.
     await expect(rows.nth(0).locator("td")).toHaveText([
       name("S16"),
-      dayLabel("09", "20"),
-      "$1,947.50",
-      DASH,
-      DASH,
-      "$1,947.50",
-    ]);
-    await expect(rows.nth(1).locator("td")).toHaveText([
-      name("S16"),
       dayLabel("09", "05"),
-      "$1,947.50",
       DASH,
       DASH,
-      "$1,947.50",
+      "$3,895.00",
     ]);
     await expect(modal.getByTestId("roi-breakdown-total")).toContainText("$3,895.00");
 
@@ -452,7 +457,7 @@ export function defineRoiTests(role: "accountant" | "admin") {
   }) => {
     // The bleacher of S6: two completed trackers of 300 on the 12th and the 13th, a repair of 200 on
     // the 14th. No GPS device, so there is no GPS row.
-    const bleacher = await paidBleacher("10", "S17");
+    const bleacher = await bookedBleacher("10", "S17");
     await fx.completedTracker({ bleacher, day: day("10", "12"), payCents: 30_000 });
     await fx.completedTracker({ bleacher, day: day("10", "13"), payCents: 30_000 });
     await fx.repair({ bleacher, day: day("10", "14"), laborCents: 20_000 });
@@ -509,20 +514,21 @@ export function defineRoiTests(role: "accountant" | "admin") {
   test("S19: with the exchange-rate service blocked, the Revenue modal of a CAD booking shows C$, the rate with an asterisk and the note", async ({
     page,
   }) => {
-    // The booking of S11: C$1,370.00 paid in full on a past business day, in a Canadian sales office.
+    // The booking of S11: C$1,370.00 for an event starting on a past business day, in a Canadian
+    // sales office.
     const typeId = await fx.bleacherTypeId();
     const bleacher = await fx.bleacher({ typeId });
-    const paidDay = "2026-11-10";
+    const startDay = "2026-11-10";
     await fx.booking({
       name: name("S19"),
       currency: "CAD",
       lines: [{ typeId, quantity: 1, valueCents: 137_000 }],
       bleachers: [bleacher],
-      payments: [{ amountCents: 137_000, paidDay }],
+      startDay,
     });
 
     await failRates(page);
-    await page.goto(roiUrl(paidDay, paidDay));
+    await page.goto(roiUrl(startDay, startDay));
     await expectRow(page, bleacher, ["$1,000", "$0", "$1,000", DASH, "100.00%"]);
 
     await rowOf(page, bleacher).getByTestId("roi-open-revenue").click();
@@ -536,7 +542,6 @@ export function defineRoiTests(role: "accountant" | "admin") {
       name("S19"),
       "Nov 10, 2026",
       "C$1,370.00",
-      "C$1,370.00",
       "0.7299*",
       "$1,000.00",
     ]);
@@ -544,5 +549,73 @@ export function defineRoiTests(role: "accountant" | "admin") {
     await expect(modal.getByTestId("roi-breakdown-note")).toHaveText(
       "* Converted at the fixed rate 1 USD = 1.37 CAD because the exchange rates are not available.",
     );
+  });
+
+  // docs/specs/accountant-roi-08-revenue-by-event-start.md §5, S20 (D47): an event that has not
+  // started is counted on its start day.
+  test("S20: a booking that starts after today is in All time and in a range that holds its start day, and not in a past range", async ({
+    page,
+  }) => {
+    const typeId = await fx.bleacherTypeId();
+    const bleacher = await fx.bleacher({ typeId });
+    // Far in the future, in a year of its own for each role, so it never meets another scenario.
+    const futureYear = year + 60;
+    const startDay = `${futureYear}-06-01`;
+    await fx.booking({
+      name: name("S20"),
+      lines: [{ typeId, quantity: 1, valueCents: 410_000 }],
+      discountCents: 20_500,
+      bleachers: [bleacher],
+      startDay,
+    });
+
+    // All time has no end, so it holds the future.
+    await page.goto(ALL_TIME_URL);
+    await expectRow(page, bleacher, ["$3,895", "$0", "$3,895", DASH, "100.00%"]);
+
+    // A range that holds its start day.
+    await page.goto(roiUrl(`${futureYear}-01-01`, `${futureYear}-12-31`));
+    await expectRow(page, bleacher, ["$3,895", "$0", "$3,895", DASH, "100.00%"]);
+
+    // A range in the past does not.
+    await page.goto(roiUrl("2026-01-01", "2026-12-31"));
+    await expectRow(page, bleacher, ["$0", "$0", "$0", DASH, DASH]);
+  });
+
+  // docs/specs/accountant-roi-08-revenue-by-event-start.md §5, S21 (D48): an event with no sales
+  // office is in CAD when the province of its address is Canadian.
+  test("S21: a booking with no sales office and an address in Ontario shows C$ in the Revenue modal", async ({
+    page,
+  }) => {
+    const typeId = await fx.bleacherTypeId();
+    const bleacher = await fx.bleacher({ typeId });
+    const startDay = "2026-11-10";
+    await fx.booking({
+      name: name("S21"),
+      currency: "CAD",
+      noOffice: true,
+      addressProvince: "Ontario",
+      lines: [{ typeId, quantity: 1, valueCents: 137_000 }],
+      bleachers: [bleacher],
+      startDay,
+    });
+
+    // With the exchange-rate service blocked the fixed rate makes C$1,370.00 $1,000.00; had the event
+    // been taken for USD the row would say $1,370.
+    await failRates(page);
+    await page.goto(roiUrl(startDay, startDay));
+    await expectRow(page, bleacher, ["$1,000", "$0", "$1,000", DASH, "100.00%"]);
+
+    await rowOf(page, bleacher).getByTestId("roi-open-revenue").click();
+
+    const modal = page.getByTestId("roi-breakdown");
+    await expect(modal).toBeVisible(SYNC);
+    await expect(modal.getByTestId("roi-breakdown-row").first().locator("td")).toHaveText([
+      name("S21"),
+      "Nov 10, 2026",
+      "C$1,370.00",
+      "0.7299*",
+      "$1,000.00",
+    ]);
   });
 }
