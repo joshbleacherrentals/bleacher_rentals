@@ -41,7 +41,7 @@ test.describe("Quote capabilities (viewer)", () => {
   });
 
   test("S5: the chat message stands in for the internal chat", async ({ page }) => {
-    await page.goto(`${CARD}?tab=messages`);
+    await page.goto(`${CARD}?tab=messages&activity=internal`);
     // The text names three roles since docs/specs/accountant-quotes-11: the accountant uses the chat.
     await expect(
       page.getByText(

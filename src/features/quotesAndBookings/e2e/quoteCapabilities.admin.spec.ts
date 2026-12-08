@@ -38,9 +38,9 @@ test.describe("Quote capabilities (admin)", () => {
   test("S1: the internal chat is there, not the message that stands in for it", async ({
     page,
   }) => {
-    await page.goto(`${CARD}?tab=messages`);
+    await page.goto(`${CARD}?tab=messages&activity=internal`);
 
-    await expect(page.getByRole("tab", { name: "Internal" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Internal", exact: true })).toBeVisible();
     await expect(
       page.getByText(
         "Internal chat is available to admins, account managers and accountants only.",

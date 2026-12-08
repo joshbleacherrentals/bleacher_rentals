@@ -53,7 +53,8 @@ function CallIcon({ call }: { call: CallView }) {
   return <Icon className={`size-4 shrink-0 ${TONE_CLASS[call.resultTone]}`} aria-hidden />;
 }
 
-function CallRow({ call }: { call: CallView }) {
+/** One call: click it for its summary, recording and transcript. Also used by the All timeline. */
+export function CallRow({ call }: { call: CallView }) {
   const [open, setOpen] = useState(false);
   const hasDetails = Boolean(call.summary) || call.transcript.length > 0 || call.hasRecording;
 
