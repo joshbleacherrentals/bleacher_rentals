@@ -439,6 +439,16 @@ Drivers.teardown_cents
 Drivers.user_uuid
 Drivers.vehicle_uuid
 Drivers.vendor_uuid
+EmailMessageAttachments.content_id
+EmailMessageAttachments.content_type
+EmailMessageAttachments.created_at
+EmailMessageAttachments.email_message_uuid
+EmailMessageAttachments.file_name
+EmailMessageAttachments.id
+EmailMessageAttachments.is_inline
+EmailMessageAttachments.part_id
+EmailMessageAttachments.size_bytes
+EmailMessageDetails.attachments_listed
 EmailMessageDetails.body_html
 EmailMessageDetails.body_text
 EmailMessageDetails.created_at

@@ -2,8 +2,17 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
+import { useEmailAttachments } from "../hooks/useEmailAttachments";
 import { useEmailMessage } from "../hooks/useEmailMessage";
+import { useInlineImages } from "../hooks/useInlineImages";
 import { useLoadEmailDetails } from "../hooks/useLoadEmailDetails";
+import {
+  attachmentCards,
+  inlineImages,
+  replaceCidImages,
+  type EmailAttachmentView,
+} from "../logic/emailAttachments";
+import { EmailAttachments } from "./EmailAttachments";
 import {
   buildEmailFrameDocument,
   EMAIL_FRAME_HEIGHT_MESSAGE,
@@ -18,8 +27,34 @@ const MAX_FRAME_HEIGHT = 40_000;
 // handful.
 const MAX_HEIGHT_REPORTS = 40;
 
-/** An email's HTML in its sandboxed frame, as tall as the email so the page scrolls, not the frame. */
-function EmailHtmlFrame({ title, html }: { title: string; html: string }) {
+/**
+ * An email's HTML in its sandboxed frame, as tall as the email so the page scrolls, not the frame.
+ * Its inline images are fetched first and written into it, so the frame is built once.
+ */
+function EmailHtmlFrame({
+  title,
+  html,
+  source,
+  attachments,
+}: {
+  title: string;
+  html: string;
+  source: { mailbox: string; googleId: string };
+  attachments: EmailAttachmentView[];
+}) {
+  const images = useMemo(() => inlineImages(attachments, html), [attachments, html]);
+  const dataUrls = useInlineImages(source, images);
+  return dataUrls ? (
+    <EmailHtmlFrameDocument title={title} html={replaceCidImages(html, dataUrls)} />
+  ) : (
+    <p className="flex items-center justify-center gap-2 py-6 text-sm text-gray-500">
+      <Loader2 className="size-4 animate-spin" />
+      Loading images...
+    </p>
+  );
+}
+
+function EmailHtmlFrameDocument({ title, html }: { title: string; html: string }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(MIN_FRAME_HEIGHT);
   // Once per email: a new document (it carries a new nonce) would reload the frame.
@@ -68,12 +103,15 @@ function EmailHtmlFrame({ title, html }: { title: string; html: string }) {
  */
 export function EmailMessageBody({ emailMessageUuid }: { emailMessageUuid: string }) {
   const { email, isLoading } = useEmailMessage(emailMessageUuid);
+  const attachments = useEmailAttachments(emailMessageUuid);
   const { state, load } = useLoadEmailDetails();
 
-  // Load once per email, as soon as it is known to have no saved body.
+  // Load once per email, as soon as it is known to have no saved body, or a body saved before its
+  // files were listed.
   const startedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (!email || email.detailsId || !email.mailbox || !email.googleId) return;
+    if (!email || (email.detailsId && email.attachmentsListed)) return;
+    if (!email.mailbox || !email.googleId) return;
     if (startedFor.current === email.id) return;
     startedFor.current = email.id;
     void load({ emailMessageUuid: email.id, mailbox: email.mailbox, googleId: email.googleId });
@@ -87,7 +125,12 @@ export function EmailMessageBody({ emailMessageUuid }: { emailMessageUuid: strin
         <p className="py-6 text-center text-sm text-gray-400">This email is not saved.</p>
       ) : email.detailsId ? (
         email.bodyHtml ? (
-          <EmailHtmlFrame title={email.subject} html={email.bodyHtml} />
+          <EmailHtmlFrame
+            title={email.subject}
+            html={email.bodyHtml}
+            source={{ mailbox: email.mailbox, googleId: email.googleId }}
+            attachments={attachments}
+          />
         ) : email.bodyText ? (
           <div className="max-w-4xl px-6 py-2 pl-18 text-sm text-gray-800">
             {splitQuotedText(email.bodyText).map((part, i) =>
@@ -142,6 +185,13 @@ export function EmailMessageBody({ emailMessageUuid }: { emailMessageUuid: strin
           <Loader2 className="size-4 animate-spin" />
           Loading the email from Gmail...
         </p>
+      )}
+      {email?.detailsId && email.mailbox && email.googleId && (
+        <EmailAttachments
+          mailbox={email.mailbox}
+          googleId={email.googleId}
+          files={attachmentCards(attachments, email.bodyHtml)}
+        />
       )}
     </div>
   );

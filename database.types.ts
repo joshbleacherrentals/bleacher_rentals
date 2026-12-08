@@ -1189,16 +1189,36 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"EmailMessageDetails": {
+                },"EmailMessageAttachments": {
                   Row: {
-                    "body_html": string | null,"body_text": string | null,"created_at": string,"email_message_uuid": string,"id": string
+                    "content_id": string | null,"content_type": string | null,"created_at": string,"email_message_uuid": string,"file_name": string,"id": string,"is_inline": boolean,"part_id": string,"size_bytes": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "body_html"?: string | null,"body_text"?: string | null,"created_at"?: string,"email_message_uuid": string,"id"?: string
+                    "content_id"?: string | null,"content_type"?: string | null,"created_at"?: string,"email_message_uuid": string,"file_name": string,"id"?: string,"is_inline"?: boolean,"part_id": string,"size_bytes"?: number | null
                   }
                   Update: {
-                    "body_html"?: string | null,"body_text"?: string | null,"created_at"?: string,"email_message_uuid"?: string,"id"?: string
+                    "content_id"?: string | null,"content_type"?: string | null,"created_at"?: string,"email_message_uuid"?: string,"file_name"?: string,"id"?: string,"is_inline"?: boolean,"part_id"?: string,"size_bytes"?: number | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "emailmessageattachments_email_message_uuid_fkey"
+      columns: ["email_message_uuid"]
+isOneToOne: false
+      referencedRelation: "EmailMessages"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"EmailMessageDetails": {
+                  Row: {
+                    "attachments_listed": boolean | null,"body_html": string | null,"body_text": string | null,"created_at": string,"email_message_uuid": string,"id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "attachments_listed"?: boolean | null,"body_html"?: string | null,"body_text"?: string | null,"created_at"?: string,"email_message_uuid": string,"id"?: string
+                  }
+                  Update: {
+                    "attachments_listed"?: boolean | null,"body_html"?: string | null,"body_text"?: string | null,"created_at"?: string,"email_message_uuid"?: string,"id"?: string
                   }
                   Relationships: [
                     {

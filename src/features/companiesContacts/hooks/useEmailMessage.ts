@@ -17,6 +17,7 @@ type Row = {
   details_id: string | null;
   body_text: string | null;
   body_html: string | null;
+  attachments_listed: number | null;
 };
 
 export type EmailMessageView = {
@@ -38,6 +39,8 @@ export type EmailMessageView = {
   detailsId: string | null;
   bodyText: string | null;
   bodyHtml: string | null;
+  /** Whether the list of its files has been saved (EmailMessageAttachments). */
+  attachmentsListed: boolean;
 };
 
 /**
@@ -66,6 +69,7 @@ export function useEmailMessage(emailMessageUuid: string): {
           "d.id as details_id",
           "d.body_text as body_text",
           "d.body_html as body_html",
+          "d.attachments_listed as attachments_listed",
         ])
         .where("em.id", "=", emailMessageUuid)
         .compile(),
@@ -91,6 +95,7 @@ export function useEmailMessage(emailMessageUuid: string): {
       detailsId: row.details_id,
       bodyText: row.body_text,
       bodyHtml: row.body_html,
+      attachmentsListed: !!row.attachments_listed,
     };
   }, [data]);
 

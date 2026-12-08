@@ -49,6 +49,8 @@ export type PendingEmail = {
     email_message_uuid: string;
     body_text: string;
     body_html: null;
+    /** 1: an email we write has no attachments to list from Gmail later. */
+    attachments_listed: 1;
   };
 };
 
@@ -100,6 +102,7 @@ export function buildPendingEmail(input: PendingEmailInput): PendingEmail {
       email_message_uuid: id,
       body_text: input.text,
       body_html: null,
+      attachments_listed: 1,
     },
   };
 }

@@ -9,6 +9,8 @@ import {
 } from "./gmailMessages";
 
 export type EmailAttachment = {
+  /** Gmail's partId: the file's place in the email ("1", "2.1"). Unlike attachmentId, it is stable. */
+  partId: string | null;
   filename: string;
   mimeType: string;
   /** Size in bytes. */
@@ -79,6 +81,7 @@ function collect(part: GmailMessagePart, texts: TextPart[], files: EmailAttachme
 
   if (isFile) {
     files.push({
+      partId: part.partId ?? null,
       filename: part.filename || "(unnamed)",
       mimeType: part.mimeType ?? "application/octet-stream",
       size: part.body?.size ?? 0,
@@ -188,4 +191,52 @@ export async function getEmailContent(params: {
     scopes: [GMAIL_READONLY_SCOPE],
   });
   return (await readEmailContent(accessToken, params.id)).content;
+}
+
+/** The part of a message with this Gmail partId, or null. */
+export function findPart(
+  part: GmailMessagePart | undefined,
+  partId: string,
+): GmailMessagePart | null {
+  if (!part) return null;
+  if (part.partId === partId) return part;
+  for (const child of part.parts ?? []) {
+    const found = findPart(child, partId);
+    if (found) return found;
+  }
+  return null;
+}
+
+export type EmailAttachmentFile = { filename: string; mimeType: string; bytes: Buffer };
+
+/**
+ * One file of an email, read as `mailbox`, found by its Gmail partId (EmailMessageAttachments.part_id).
+ * Gmail's attachmentId changes every time a message is read, so the message is read first to get
+ * the current one. Null when the email has no such part, or the part holds no file.
+ */
+export async function getEmailAttachment(params: {
+  mailbox: string;
+  id: string;
+  partId: string;
+}): Promise<EmailAttachmentFile | null> {
+  const accessToken = await getDelegatedAccessToken({
+    subject: params.mailbox,
+    scopes: [GMAIL_READONLY_SCOPE],
+  });
+  const message = await getFullMessage(accessToken, params.id);
+  const part = findPart(message.payload, params.partId);
+  if (!part) return null;
+
+  const data =
+    part.body?.data ??
+    (part.body?.attachmentId
+      ? await getAttachmentData(accessToken, params.id, part.body.attachmentId)
+      : null);
+  if (!data) return null;
+
+  return {
+    filename: part.filename || "attachment",
+    mimeType: part.mimeType || "application/octet-stream",
+    bytes: Buffer.from(data, "base64url"),
+  };
 }

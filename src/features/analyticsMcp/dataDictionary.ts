@@ -723,7 +723,23 @@ export const DATA_DICTIONARY: DataDictionary = {
     purpose: "Customer emails synced from Gmail (direction sent/received).",
     columns: { to_addresses: "Raw header text, e.g. 'Pat <pat@x.com>, …' — match with ILIKE." },
   },
-  EmailMessageDetails: { purpose: "Email bodies." },
+  EmailMessageDetails: {
+    purpose: "Email bodies, saved the first time someone opens the email.",
+    columns: {
+      attachments_listed:
+        "True once the email's files are in EmailMessageAttachments. Null on bodies saved before files were listed (before 2026-12-08); their list is saved the next time someone opens them.",
+    },
+  },
+  EmailMessageAttachments: {
+    purpose:
+      "The files on an email (name, type, size), listed the first time someone opens it. Only the list: the files stay in Gmail. An email nobody has opened has no rows, so no rows does not mean no attachments.",
+    columns: {
+      part_id: "Gmail's partId: where the file sits in the email, used to fetch it from Gmail.",
+      is_inline:
+        "A picture shown inside the email's body (a logo, a signature) rather than attached. Exclude these to count real attachments.",
+      content_id: "The cid: the body uses to show an inline picture.",
+    },
+  },
   ContactEmailMessages: { purpose: "Links emails to contacts." },
   EmailTemplates: { purpose: "Automatic email templates." },
   EmailTemplateAttachments: { purpose: INTERNAL },

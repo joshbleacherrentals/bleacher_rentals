@@ -18,6 +18,8 @@ vi.mock("./gmailMessages", () => ({
 import {
   decodeBody,
   extractEmailContent,
+  findPart,
+  getEmailAttachment,
   getEmailContent,
   neededBodyAttachmentIds,
   readEmailContent,
@@ -118,11 +120,13 @@ describe("extractEmailContent", () => {
             ],
           },
           {
+            partId: "1",
             mimeType: "application/pdf",
             filename: "Quote 123.pdf",
             body: { size: 48210, attachmentId: "ATT-1" },
           },
           {
+            partId: "2",
             mimeType: "image/png",
             filename: "logo.png",
             headers: headers({ "Content-ID": "<logo>", "Content-Disposition": "inline" }),
@@ -135,6 +139,7 @@ describe("extractEmailContent", () => {
     expect(out.text).toBe("See attached");
     expect(out.attachments).toEqual([
       {
+        partId: "1",
         filename: "Quote 123.pdf",
         mimeType: "application/pdf",
         size: 48210,
@@ -143,6 +148,7 @@ describe("extractEmailContent", () => {
         contentId: null,
       },
       {
+        partId: "2",
         filename: "logo.png",
         mimeType: "image/png",
         size: 900,
@@ -306,5 +312,78 @@ describe("getEmailContent", () => {
 
     expect(getAttachmentData).toHaveBeenCalledWith("ya29.token", base.id, "BIG-1");
     expect(out.text).toBe("long body");
+  });
+});
+
+describe("findPart", () => {
+  const tree = {
+    partId: "",
+    parts: [
+      { partId: "0", mimeType: "text/plain" },
+      { partId: "1", parts: [{ partId: "1.1", filename: "deep.pdf" }] },
+    ],
+  };
+
+  it("finds a part at any depth by its partId", () => {
+    expect(findPart(tree, "1.1")?.filename).toBe("deep.pdf");
+    expect(findPart(tree, "0")?.mimeType).toBe("text/plain");
+  });
+
+  it("gives null for a partId the email does not have", () => {
+    expect(findPart(tree, "9")).toBeNull();
+    expect(findPart(undefined, "1")).toBeNull();
+  });
+});
+
+describe("getEmailAttachment", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getDelegatedAccessToken.mockResolvedValue("token");
+  });
+
+  const message = {
+    id: "m1",
+    threadId: "t1",
+    payload: {
+      partId: "",
+      parts: [
+        {
+          partId: "1",
+          filename: "Quote.pdf",
+          mimeType: "application/pdf",
+          body: { attachmentId: "fresh-id" },
+        },
+        { partId: "2", filename: "tiny.txt", mimeType: "text/plain", body: { data: b64("hi") } },
+        { partId: "3", mimeType: "multipart/alternative", parts: [] },
+      ],
+    },
+  };
+
+  it("reads the email as the mailbox and fetches the part's current attachment", async () => {
+    getFullMessage.mockResolvedValue(message);
+    getAttachmentData.mockResolvedValue(b64("%PDF-1.4"));
+
+    const file = await getEmailAttachment({ mailbox: "paul@co.com", id: "m1", partId: "1" });
+
+    expect(getDelegatedAccessToken).toHaveBeenCalledWith({
+      subject: "paul@co.com",
+      scopes: ["readonly-scope"],
+    });
+    expect(getAttachmentData).toHaveBeenCalledWith("token", "m1", "fresh-id");
+    expect(file).toMatchObject({ filename: "Quote.pdf", mimeType: "application/pdf" });
+    expect(file?.bytes.toString()).toBe("%PDF-1.4");
+  });
+
+  it("uses data that came inline without a second call", async () => {
+    getFullMessage.mockResolvedValue(message);
+    const file = await getEmailAttachment({ mailbox: "a@b.co", id: "m1", partId: "2" });
+    expect(getAttachmentData).not.toHaveBeenCalled();
+    expect(file?.bytes.toString()).toBe("hi");
+  });
+
+  it("gives null for a missing part or one with no file", async () => {
+    getFullMessage.mockResolvedValue(message);
+    expect(await getEmailAttachment({ mailbox: "a@b.co", id: "m1", partId: "9" })).toBeNull();
+    expect(await getEmailAttachment({ mailbox: "a@b.co", id: "m1", partId: "3" })).toBeNull();
   });
 });

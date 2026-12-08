@@ -1264,8 +1264,23 @@ const EmailMessageDetailsCols = {
   email_message_uuid: column.text,
   body_text: column.text,
   body_html: column.text,
+  attachments_listed: column.integer,
 } satisfies PowerSyncColsFor<"EmailMessageDetails">;
 const EmailMessageDetails = new Table(EmailMessageDetailsCols, {
+  indexes: { email_message_uuid: ["email_message_uuid"] },
+});
+
+const EmailMessageAttachmentsCols = {
+  created_at: column.text,
+  email_message_uuid: column.text,
+  part_id: column.text,
+  file_name: column.text,
+  content_type: column.text,
+  size_bytes: column.integer,
+  content_id: column.text,
+  is_inline: column.integer,
+} satisfies PowerSyncColsFor<"EmailMessageAttachments">;
+const EmailMessageAttachments = new Table(EmailMessageAttachmentsCols, {
   indexes: { email_message_uuid: ["email_message_uuid"] },
 });
 
@@ -1753,6 +1768,7 @@ export const AppSchema = new Schema({
   EmailMessages,
   ContactEmailMessages,
   EmailMessageDetails,
+  EmailMessageAttachments,
   BlockedCustomerEmails,
   EventAttachments,
   EventChangeLog,

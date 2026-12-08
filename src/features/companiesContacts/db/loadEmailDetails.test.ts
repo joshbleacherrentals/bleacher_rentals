@@ -23,7 +23,7 @@ vi.mock("@/components/providers/SystemProvider", () => ({
   },
 }));
 
-let savedDetails: { id: string }[];
+let savedDetails: { id: string; attachments_listed: number | null }[];
 const batches: CompiledQuery[][] = [];
 
 vi.mock("@/lib/powersync/typedQuery", () => ({
@@ -35,6 +35,15 @@ vi.mock("@/lib/powersync/typedQuery", () => ({
 }));
 
 import { loadEmailDetails, saveEmailDetails } from "./loadEmailDetails";
+
+const pdf = {
+  partId: "2",
+  filename: "Quote.pdf",
+  mimeType: "application/pdf",
+  size: 4800,
+  inline: false,
+  contentId: null,
+};
 
 const fetchReturning = (status: number, body: unknown) =>
   vi.fn(async (_url: string) => ({
@@ -62,16 +71,34 @@ describe("saveEmailDetails", () => {
 
     expect(batches).toHaveLength(1);
     const [insert, update] = batches[0];
+    expect(batches[0]).toHaveLength(2);
     expect(insert.sql).toMatch(/^insert into "EmailMessageDetails"/);
     expect(insert.parameters).toContain(id);
     expect(insert.parameters).toContain("msg-1");
     expect(insert.parameters).toContain("Hello");
     expect(insert.parameters).toContain("<p>Hello</p>");
+    expect(insert.sql).toContain('"attachments_listed"');
 
     expect(update.sql).toBe(
       'update "EmailMessages" set "email_message_details_uuid" = ? where "id" = ?',
     );
     expect(update.parameters).toEqual([id, "msg-1"]);
+  });
+
+  it("saves the list of files between the body and the pointer", async () => {
+    await saveEmailDetails({
+      emailMessageUuid: "msg-1",
+      bodyText: "Hi",
+      bodyHtml: null,
+      attachments: [pdf],
+    });
+
+    const [, files, update] = batches[0];
+    expect(files.sql).toMatch(/^insert into "EmailMessageAttachments"/);
+    expect(files.parameters).toEqual(
+      expect.arrayContaining(["msg-1", "2", "Quote.pdf", "application/pdf", 4800, 0]),
+    );
+    expect(update.sql).toMatch(/^update "EmailMessages"/);
   });
 
   it("saves a missing body as null", async () => {
@@ -102,8 +129,8 @@ describe("loadEmailDetails", () => {
     expect(batches[0][0].parameters).toContain("<b>Hi</b>");
   });
 
-  it("does nothing when the details are already saved", async () => {
-    savedDetails = [{ id: "details-1" }];
+  it("does nothing when the body and its files are already saved", async () => {
+    savedDetails = [{ id: "details-1", attachments_listed: 1 }];
     const fetchMock = fetchReturning(200, { text: "x", html: null });
     vi.stubGlobal("fetch", fetchMock);
 
@@ -111,6 +138,31 @@ describe("loadEmailDetails", () => {
 
     expect(fetchMock).not.toHaveBeenCalled();
     expect(batches).toEqual([]);
+  });
+
+  it("only lists the files of a body saved before files were listed", async () => {
+    savedDetails = [{ id: "details-1", attachments_listed: null }];
+    vi.stubGlobal("fetch", fetchReturning(200, { text: "x", html: null, attachments: [pdf] }));
+
+    await loadEmailDetails(params);
+
+    expect(batches).toHaveLength(1);
+    const [files, mark] = batches[0];
+    expect(files.sql).toMatch(/^insert into "EmailMessageAttachments"/);
+    expect(mark.sql).toBe(
+      'update "EmailMessageDetails" set "attachments_listed" = ? where "id" = ?',
+    );
+    expect(mark.parameters).toEqual([1, "details-1"]);
+  });
+
+  it("marks an old body as listed even when it has no files", async () => {
+    savedDetails = [{ id: "details-1", attachments_listed: null }];
+    vi.stubGlobal("fetch", fetchReturning(200, { text: "x", html: null, attachments: [] }));
+
+    await loadEmailDetails(params);
+
+    expect(batches[0]).toHaveLength(1);
+    expect(batches[0][0].sql).toMatch(/^update "EmailMessageDetails"/);
   });
 
   it("throws the endpoint's message and saves nothing when the email cannot be loaded", async () => {

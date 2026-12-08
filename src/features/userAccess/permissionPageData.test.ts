@@ -46,6 +46,7 @@ describe("permission matrix", () => {
         "Driver Payments & QuickBooks Bills",
         "Driver Week Paid / Unpaid",
         "Edit Team Members",
+        "Email Attachments", // whoever opens an email opens its files (canOpenContactEmails)
         "Event Chat",
         "Events",
         "GPS Proof of Delivery", // shown read-only on the work trackers they open

@@ -643,6 +643,25 @@ export const PERMISSIONS: PermissionEntry[] = [
     },
   },
   {
+    label: "Email Attachments",
+    description:
+      "The files on an email a contact sent or received, shown as cards under the email the way Gmail shows them. Pictures and PDFs open in a preview; anything else, and the download button on every card, downloads the file. Pictures inside an email's text, such as a logo, show in place. The files are fetched from the company mailbox each time someone opens one and are never stored in the app. Whoever can open the email can open its files; enforced on the server, not just by the page.",
+    category: "Day to Day Operations",
+    roles: {
+      admin: full("Can open and download the files on any contact's email."),
+      account_manager: full("Can open and download the files on any contact's email."),
+      developer: none(
+        "The Companies & Contacts page is hidden from this role, and the server refuses the files too.",
+      ),
+      viewer: full(
+        "Can open and download the files on any contact's email, as they can read the email.",
+      ),
+      driver: none("Drivers only have access to the Driver Mobile App."),
+      maintainer: none(MAINTAINER_NO_ACCESS_NOTE),
+      accountant: full("Can open and download the files on any contact's email."),
+    },
+  },
+  {
     label: "Calls and Texts from Allô",
     description:
       "Calls and texts in a contact's Activities, which shows All (emails, calls and texts together, newest first) or one kind at a time. A quote's Messages tab, also on the accountant's invoice page, is the same timeline for one of the quote's contacts (a button each for main and finance), plus the quote's internal chat as read-only rows in All and in full under Internal; there it shows everything with that person, not only what is about the quote. Calls and texts list every Allô call and text with the contact's phone number, newest first, so every contact sharing an office number sees that number's history. A call opens to its AI summary, its recording and its transcript; a text shows its pictures when clicked. Recordings and pictures are fetched from Allô when opened, never stored. Read-only: calls and texts are made in Allô, and the app only copies them in. Enforced on the server and by the database, not just by the page.",

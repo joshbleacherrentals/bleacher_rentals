@@ -104,6 +104,7 @@ describe("buildPendingEmail", () => {
       email_message_uuid: "m-1",
       body_text: "Sounds good.\n\nTalk soon,\nJosh",
       body_html: null,
+      attachments_listed: 1,
     });
   });
 
