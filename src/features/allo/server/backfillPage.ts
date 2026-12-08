@@ -15,8 +15,14 @@ import {
 
 /** Items per Allô search. Allô allows 100; 50 keeps a page of new calls well within 10 seconds. */
 export const BACKFILL_PAGE_SIZE = 50;
-/** Calls fetched from Allô at once: about 14 a second, under Allô's 20 reads a second. */
+/** Calls fetched from Allô at once. */
 const DETAIL_CONCURRENCY = 10;
+/**
+ * At most one call fetch starts this often: about 14 a second, under Allô's 20 a second, leaving
+ * room for the webhook on the same key. Concurrency alone is not enough: close to Allô (on Vercel)
+ * each fetch is quick, and 10 at a time went past 20 a second.
+ */
+export const DETAIL_START_INTERVAL_MS = 70;
 
 export type BackfillDeps = {
   /** POST /v2/api/conversations/items/search. */
@@ -31,6 +37,8 @@ export type BackfillDeps = {
   /** Upserts the rows on allo_id and the attachments on (communication, file name). */
   save: (rows: { row: AlloCommunicationRow; attachments: AlloAttachmentRow[] }[]) => Promise<void>;
   now: () => string;
+  /** Waits; tests pass one that does not. Defaults to setTimeout. */
+  sleep?: (ms: number) => Promise<void>;
 };
 
 export type BackfillPageResult = {
@@ -57,9 +65,16 @@ export async function backfillPage(page: number, deps: BackfillDeps): Promise<Ba
 
   // Search results carry no summary or transcript, so each new call is fetched on its own. A
   // text is complete in the search result.
-  const full = await mapLimit(missing, DETAIL_CONCURRENCY, (item) =>
-    item.type === "CALL" ? deps.getItem(item.id as string) : Promise.resolve(item),
-  );
+  const calls = missing.filter((item) => item.type === "CALL");
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const start = Date.now();
+  const fetched = await mapLimit(calls, DETAIL_CONCURRENCY, async (item, i) => {
+    const delay = start + i * DETAIL_START_INTERVAL_MS - Date.now();
+    if (delay > 0) await sleep(delay);
+    return deps.getItem(item.id as string);
+  });
+  const byId = new Map(calls.map((item, i) => [item.id, fetched[i]]));
+  const full = missing.map((item) => byId.get(item.id) ?? item);
 
   const now = deps.now();
   const rows = full
@@ -83,14 +98,14 @@ export async function backfillPage(page: number, deps: BackfillDeps): Promise<Ba
 async function mapLimit<T, R>(
   items: T[],
   limit: number,
-  fn: (item: T) => Promise<R>,
+  fn: (item: T, index: number) => Promise<R>,
 ): Promise<R[]> {
   const out: R[] = new Array(items.length);
   let next = 0;
   const worker = async () => {
     while (next < items.length) {
       const i = next++;
-      out[i] = await fn(items[i]);
+      out[i] = await fn(items[i], i);
     }
   };
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
