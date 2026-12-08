@@ -3,8 +3,9 @@ import type { RoiRange } from "./gpsCosts";
 
 /**
  * How the numbers of the ROI tab look, on the screen and in the file.
- * docs/specs/accountant-roi-05-tab.md §2.1 (Rounding); D15, D16 and D23 of the plan. The money,
- * rates and days of the modals (docs/specs/accountant-roi-07-breakdown.md §2.1, D39) are at the end.
+ * docs/specs/accountant-roi-05-tab.md §2.1 (Rounding); D15, D16 and D23 of the plan, and
+ * docs/specs/accountant-roi-09-currency-switch.md §1 (R31) for the symbol of the shown currency. The
+ * money and days of the modals (docs/specs/accountant-roi-07-breakdown.md §2.1, D39) are at the end.
  *
  * Everything is worked out exactly and rounded only here. A value is rounded half away from zero
  * (`Intl.NumberFormat` does this by default): to whole dollars, or to two decimals for a percent.
@@ -32,10 +33,12 @@ function wholeDollars(cents: number, format: Intl.NumberFormat): { sign: string;
   return { sign: cents < 0 && digits !== "0" ? "-" : "", digits };
 }
 
-/** "$3,895", "-$1,234", "$0". */
-export function formatDollars(cents: number): string {
+const CURRENCY_SIGN: Record<Currency, string> = { USD: "$", CAD: "C$" };
+
+/** "$3,895", "-$1,234", "$0" in USD; "C$3,895", "-C$1,234", "C$0" in CAD (D52). */
+export function formatDollars(cents: number, currency: Currency): string {
   const { sign, digits } = wholeDollars(cents, WHOLE);
-  return `${sign}$${digits}`;
+  return `${sign}${CURRENCY_SIGN[currency]}${digits}`;
 }
 
 /** "380.86%", "-100.00%", or the dash when there is no number. */
@@ -58,13 +61,6 @@ const CENTS = new Intl.NumberFormat("en-US", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
-const RATE = new Intl.NumberFormat("en-US", {
-  minimumFractionDigits: 4,
-  maximumFractionDigits: 4,
-  useGrouping: false,
-});
-
-const CURRENCY_SIGN: Record<Currency, string> = { USD: "$", CAD: "C$" };
 
 /**
  * Dollars and cents of the modals (D39): "$1,947.50", "-$600.00", "C$1,947.50". A value that rounds
@@ -74,11 +70,6 @@ export function formatMoney(cents: number, currency: Currency): string {
   const digits = CENTS.format(Math.abs(cents) / 100);
   const sign = cents < 0 && digits !== "0.00" ? "-" : "";
   return `${sign}${CURRENCY_SIGN[currency]}${digits}`;
-}
-
-/** A rate of the modals: "0.7400". */
-export function formatRate(rate: number): string {
-  return RATE.format(rate);
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

@@ -5,6 +5,7 @@ import { DateTime } from "luxon";
 import { useRegisterCsvExport } from "@/components/csvExport/CsvExport";
 import { AuditRangeControls } from "@/features/accountantAudit/components/AuditRangeControls";
 import { KPI_TIMEZONE } from "@/features/accountantKpi/utils/collectionDays";
+import { useRoiCurrency } from "../hooks/useRoiCurrency";
 import { useRoiData } from "../hooks/useRoiData";
 import { useRoiRange } from "../hooks/useRoiRange";
 import type { RoiRowNumbers } from "../utils/roiNumbers";
@@ -18,17 +19,15 @@ import {
   type RoiSortKey,
 } from "../utils/roiSort";
 import { RoiBreakdownModal } from "./RoiBreakdownModal";
+import { RoiCurrencyToggle } from "./RoiCurrencyToggle";
 import { RoiTable } from "./RoiTable";
 
 // The texts of the (i) are in spec §3 and live beside the table that draws them (RoiTable.tsx);
 // they are exported from here too, where the spec has them.
 export { COSTS_HINT, MARGIN_HINT, PROFIT_HINT, REVENUE_HINT, ROI_HINT } from "./RoiTable";
 
-/** D20, D22: the line under the range row when an amount was converted with the fixed rate. */
-export function rateNote(count: number): string {
-  const amounts = count === 1 ? "1 amount in CAD was" : `${count} amounts in CAD were`;
-  return `${amounts} converted at the fixed rate 1 USD = 1.37 CAD because the exchange rates are not available.`;
-}
+/** D55: the line under the range row, always there: every amount is converted at the fixed rate. */
+const RATE_LINE = "Amounts are converted at the fixed rate 1 USD = 1.37 CAD.";
 
 /** The modal that is open: which bleacher, and which number of it (spec 07, §2.5). */
 type OpenBreakdown = { bleacherId: string; number: number | null; kind: RoiBreakdownKind };
@@ -46,22 +45,25 @@ function Message({ children }: { children: string }) {
 }
 
 /**
- * The body of the ROI tab: the range row with its caption, the note about the rate, and the table.
- * It reads the range from the URL (`useRoiRange`) and the numbers from the local database
- * (`useRoiData`), keeps the sort in its own state (D25: not in the URL) and registers the CSV with
- * the page's Export to CSV button. While anything loads it shows `Loading...`, never zeros.
+ * The body of the ROI tab: the range row with the USD / CAD switch and the caption, the line about the
+ * rate, and the table. It reads the range and the currency from the URL (`useRoiRange`,
+ * `useRoiCurrency`) and the numbers from the local database (`useRoiData`), keeps the sort in its own
+ * state (D25: not in the URL) and registers the CSV, named for its currency, with the page's Export
+ * to CSV button. While anything loads it shows `Loading...`, never zeros.
  * A click on the Revenue or the Costs of a row opens a modal of that number, which is this tab's
  * state: it is given the data of the numbers, and another tab of the page unmounts it with the rest.
- * docs/specs/accountant-roi-05-tab.md §1 and §2.1 (D13 to D25), and
- * docs/specs/accountant-roi-07-breakdown.md §2.5.
+ * docs/specs/accountant-roi-05-tab.md §1 and §2.1 (D13 to D25),
+ * docs/specs/accountant-roi-07-breakdown.md §2.5, and
+ * docs/specs/accountant-roi-09-currency-switch.md §2.3 (D50 to D55).
  */
 export function RoiTab() {
   const { range, setRange, isInverted } = useRoiRange();
+  const { currency, setCurrency } = useRoiCurrency();
 
   // The range object is new on every render; the numbers are worked out again only when a date changes.
   const { from, to } = range;
   const stableRange = useMemo(() => ({ from, to }), [from, to]);
-  const { numbers, breakdown, isLoading, error } = useRoiData(stableRange);
+  const { numbers, breakdown, isLoading, error } = useRoiData(stableRange, currency);
 
   // Today as a Toronto day, so that the presets agree with the days of the numbers (§1.1); taken
   // once, so a tab left open past midnight keeps its day until it is reloaded (§5).
@@ -90,6 +92,7 @@ export function RoiTab() {
     "roi",
     getCsv,
     isInverted || isLoading || !!error || sortedRows.length === 0,
+    currency.toLowerCase(), // D53: roi-2026-12-08-usd.csv, roi-2026-12-08-cad.csv
   );
 
   let body;
@@ -107,24 +110,31 @@ export function RoiTab() {
       </div>
     );
   } else {
-    body = <RoiTable rows={sortedRows} sort={sort} onSort={handleSort} onOpen={handleOpen} />;
+    body = (
+      <RoiTable
+        rows={sortedRows}
+        sort={sort}
+        onSort={handleSort}
+        onOpen={handleOpen}
+        currency={currency}
+      />
+    );
   }
-
-  const fallbackCount = !isInverted && !error && !isLoading ? (numbers?.fallbackCount ?? 0) : 0;
 
   return (
     <div data-testid="roi-tab" className="mt-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <AuditRangeControls range={range} onChange={setRange} today={today} />
+        <div className="flex flex-wrap items-center gap-3">
+          <AuditRangeControls range={range} onChange={setRange} today={today} />
+          <RoiCurrencyToggle value={currency} onChange={setCurrency} />
+        </div>
         <div data-testid="roi-currency-caption" className="text-xs text-gray-500">
-          All amounts are in USD.
+          All amounts are in {currency}.
         </div>
       </div>
-      {fallbackCount > 0 && (
-        <p data-testid="roi-note" className="mt-3 text-xs text-gray-500">
-          {rateNote(fallbackCount)}
-        </p>
-      )}
+      <p data-testid="roi-rate-note" className="mt-3 text-xs text-gray-500">
+        {RATE_LINE}
+      </p>
       <div className="mt-4">{body}</div>
       {open && (
         <RoiBreakdownModal

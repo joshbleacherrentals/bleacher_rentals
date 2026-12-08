@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  ROI_CURRENCY_PARAM,
   ROI_FROM_PARAM,
   ROI_OPENING_RANGE,
   ROI_TO_PARAM,
+  parseRoiCurrency,
   parseRoiRange,
+  withRoiCurrency,
   withRoiRange,
 } from "./roiRange";
 
@@ -130,6 +133,103 @@ describe("withRoiRange", () => {
     ]) {
       const next = new URLSearchParams(withRoiRange(params(""), range));
       expect(parseRoiRange(next).range).toEqual(range);
+    }
+  });
+});
+
+// docs/specs/accountant-roi-09-currency-switch.md §2.1 and §3 (E45, D51): the shown currency lives in
+// the URL as `roicur`, next to the range.
+describe("the currency parameter (D51)", () => {
+  it("is roicur", () => {
+    expect(ROI_CURRENCY_PARAM).toBe("roicur");
+  });
+});
+
+describe("parseRoiCurrency", () => {
+  it("no parameter is USD", () => {
+    expect(parseRoiCurrency(params("tab=roi"))).toBe("USD");
+    expect(parseRoiCurrency(params(""))).toBe("USD");
+  });
+
+  it("roicur=cad is CAD, in any case", () => {
+    expect(parseRoiCurrency(params("roicur=cad"))).toBe("CAD");
+    expect(parseRoiCurrency(params("roicur=CAD"))).toBe("CAD");
+    expect(parseRoiCurrency(params("roicur=Cad"))).toBe("CAD");
+  });
+
+  it("roicur=usd is USD", () => {
+    expect(parseRoiCurrency(params("roicur=usd"))).toBe("USD");
+    expect(parseRoiCurrency(params("roicur=USD"))).toBe("USD");
+  });
+
+  it("an empty value, another currency and nonsense are USD", () => {
+    expect(parseRoiCurrency(params("roicur="))).toBe("USD");
+    expect(parseRoiCurrency(params("roicur=eur"))).toBe("USD");
+    expect(parseRoiCurrency(params("roicur=canadian"))).toBe("USD");
+    expect(parseRoiCurrency(params("roicur=%20cad"))).toBe("USD");
+  });
+
+  it("is read next to the range, and the range does not read it", () => {
+    const search = params("tab=roi&roifrom=2026-11-01&roito=2026-11-30&roicur=cad");
+    expect(parseRoiCurrency(search)).toBe("CAD");
+    expect(parseRoiRange(search).range).toEqual({ from: "2026-11-01", to: "2026-11-30" });
+  });
+});
+
+describe("withRoiCurrency", () => {
+  it("writes roicur=cad and roicur=usd", () => {
+    expect(new URLSearchParams(withRoiCurrency(params("tab=roi"), "CAD")).get("roicur")).toBe(
+      "cad",
+    );
+    expect(new URLSearchParams(withRoiCurrency(params("tab=roi"), "USD")).get("roicur")).toBe(
+      "usd",
+    );
+  });
+
+  it("E45: writing CAD to ?tab=roi&roifrom=&roito= gives tab=roi&roifrom=&roito=&roicur=cad", () => {
+    expect(withRoiCurrency(params("tab=roi&roifrom=&roito="), "CAD")).toBe(
+      "tab=roi&roifrom=&roito=&roicur=cad",
+    );
+  });
+
+  it("changes an existing value instead of adding a second one", () => {
+    const next = new URLSearchParams(withRoiCurrency(params("tab=roi&roicur=cad"), "USD"));
+    expect(next.getAll("roicur")).toEqual(["usd"]);
+  });
+
+  it("keeps every other parameter, the range and the other tabs' ranges included", () => {
+    const next = new URLSearchParams(
+      withRoiCurrency(
+        params("tab=roi&roifrom=2026-11-01&roito=&kfrom=2026-09-01&from=2026-01-01&apage=3"),
+        "CAD",
+      ),
+    );
+    expect(next.get("roifrom")).toBe("2026-11-01");
+    expect(next.get("roito")).toBe("");
+    expect(next.get("kfrom")).toBe("2026-09-01");
+    expect(next.get("from")).toBe("2026-01-01");
+    expect(next.get("apage")).toBe("3");
+  });
+
+  it("does not change the URLSearchParams it is given", () => {
+    const current = params("tab=roi");
+    withRoiCurrency(current, "CAD");
+    expect(current.toString()).toBe("tab=roi");
+  });
+
+  it("a change of the range keeps roicur", () => {
+    const next = new URLSearchParams(
+      withRoiRange(params("tab=roi&roicur=cad"), { from: "2026-10-01", to: "2026-10-31" }),
+    );
+    expect(next.get("roicur")).toBe("cad");
+    expect(parseRoiCurrency(next)).toBe("CAD");
+  });
+
+  it("round-trips through parseRoiCurrency", () => {
+    for (const currency of ["USD", "CAD"] as const) {
+      expect(parseRoiCurrency(new URLSearchParams(withRoiCurrency(params(""), currency)))).toBe(
+        currency,
+      );
     }
   });
 });

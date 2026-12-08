@@ -2,13 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { toEarnings, type RoiEarningRow } from "../utils/bleacherEarnings";
 import type { RoiBleacher, RoiRange } from "../utils/gpsCosts";
+import { FIXED_RATES } from "../utils/roiCurrency";
 import type { RoiCost } from "../utils/trackerCosts";
 
-// docs/specs/accountant-roi-04-numbers.md §2.3 and §5. This project has no DOM test environment, so
-// the hook is rendered to a string. The two data hooks and the converter are replaced by fakes: the
-// data hooks are the subject of specs 02 and 03 and the converter of Dashboard & Analytics, each
-// tested on its own. A fake records how it was called, which is how "a new range does not call the
-// data hooks again" is checked: they take no range, and the converter gets the same pair.
+// docs/specs/accountant-roi-04-numbers.md §2.3 and §5, changed by
+// docs/specs/accountant-roi-09-currency-switch.md §2.1, §2.5 and §5 (D54): the shown currency, and no
+// exchange-rate service: every conversion is the fixed 1 USD = 1.37 CAD. This project has no DOM test
+// environment, so the hook is rendered to a string. The two data hooks and the converter are replaced
+// by fakes: the data hooks are the subject of specs 02 and 03 and the converter of Dashboard &
+// Analytics, each tested on its own. A fake records how it was called, which is how "a new range does
+// not call the data hooks again" is checked, and how "the converter is never asked" is.
 
 type RevenueResult = {
   earnings: ReturnType<typeof toEarnings> | undefined;
@@ -74,10 +77,8 @@ const EARNING_ROWS: RoiEarningRow[] = [
     bleacherId: "B1",
     eventId: "E1",
     eventName: "Spring Fair",
-    paymentId: "p1",
     day: "2026-11-03",
     currency: "CAD",
-    paymentCents: 100_000,
     cents: 100_000,
   },
 ];
@@ -120,11 +121,12 @@ function setConverter(patch: Partial<ConverterResult> = {}) {
 }
 
 let seen: ReturnType<typeof useRoiData> | null = null;
-function Probe({ range }: { range: RoiRange }) {
-  seen = useRoiData(range);
+function Probe({ range, currency }: { range: RoiRange; currency: "USD" | "CAD" }) {
+  seen = useRoiData(range, currency);
   return null;
 }
-const render = (range: RoiRange) => renderToStaticMarkup(<Probe range={range} />);
+const render = (range: RoiRange, currency: "USD" | "CAD" = "USD") =>
+  renderToStaticMarkup(<Probe range={range} currency={currency} />);
 
 beforeEach(() => {
   // 2026-12-01 17:00 UTC is noon on Dec 1 in Toronto.
@@ -144,7 +146,7 @@ afterEach(() => {
 });
 
 describe("useRoiData: the numbers", () => {
-  it("gives the numbers of the range once the data and the rates are there", () => {
+  it("gives the numbers of the range once the data is there", () => {
     render(NOV);
     expect(seen!.isLoading).toBe(false);
     expect(seen!.error).toBeUndefined();
@@ -153,7 +155,7 @@ describe("useRoiData: the numbers", () => {
     const row = seen!.numbers!.rows[0];
     expect(row.bleacherId).toBe("B1");
     expect(row.bleacherNumber).toBe(1);
-    expect(row.revenueCents).toBeCloseTo(73_000, 6); // C$1,000.00 at the test rate 0.73
+    expect(row.revenueCents).toBeCloseTo(100_000 / 1.37, 6); // C$1,000.00 at the fixed rate
     expect(row.costsCents).toBe(30_000);
     expect(seen!.numbers!.fallbackCount).toBe(0);
   });
@@ -172,12 +174,14 @@ describe("useRoiData: the numbers", () => {
 });
 
 describe("useRoiData: loading", () => {
-  it("is loading while the converter has no rate and a request is open", () => {
-    setConverter({ status: "loading", rateFor: () => null });
-    render(NOV);
-    expect(seen!.isLoading).toBe(true);
-    expect(seen!.numbers).toBeUndefined();
-    expect(seen!.error).toBeUndefined();
+  it("never waits for a converter, whatever status it has (D54)", () => {
+    for (const status of ["loading", "ready", "idle", "unavailable"] as const) {
+      setConverter({ status, rateFor: () => null });
+      render(NOV);
+      expect(seen!.isLoading, status).toBe(false);
+      expect(seen!.numbers, status).toBeDefined();
+      expect(seen!.error).toBeUndefined();
+    }
   });
 
   it("is loading while the revenue data loads", () => {
@@ -193,92 +197,97 @@ describe("useRoiData: loading", () => {
     expect(seen!.isLoading).toBe(true);
     expect(seen!.numbers).toBeUndefined();
   });
-
-  it("is not loading when the converter is ready, idle or unavailable", () => {
-    for (const status of ["ready", "idle", "unavailable"] as const) {
-      setConverter({ status });
-      render(NOV);
-      expect(seen!.isLoading).toBe(false);
-      expect(seen!.numbers).toBeDefined();
-    }
-  });
 });
 
-describe("useRoiData: the rate service", () => {
-  // D20
-  it("uses 1.37 when the converter is unavailable, and counts it", () => {
-    setConverter({ status: "unavailable", rateFor: () => null });
+describe("useRoiData: one fixed rate, no rate service (D54)", () => {
+  it("does not call the converter at all", () => {
     render(NOV);
-    expect(seen!.isLoading).toBe(false);
-    expect(seen!.error).toBeUndefined(); // the service never gives an error (§2.3, 6)
+    render(ALL_TIME, "CAD");
+    expect(fakes.converterCalls).toEqual([]);
+  });
+
+  it("converts at 1.37 whatever the converter would have said, and counts no fallback", () => {
+    setConverter({ status: "ready", rateFor: () => 0.5 });
+    render(NOV);
     expect(seen!.numbers!.rows[0].revenueCents).toBeCloseTo(100_000 / 1.37, 6);
-    expect(seen!.numbers!.fallbackCount).toBe(1);
-  });
-
-  // D22
-  it("uses 1.37 for a day the ready converter has no rate for", () => {
-    setConverter({ status: "ready", rateFor: (day) => (day >= "2026-06-01" ? 0.73 : null) });
-    setRevenue({
-      earnings: [{ bleacherId: "B1", day: "2026-03-07", currency: "CAD", cents: 13_700 }],
-    });
-    render(ALL_TIME);
-    expect(seen!.numbers!.rows[0].revenueCents).toBe(10_000);
-    expect(seen!.numbers!.fallbackCount).toBe(1);
-  });
-
-  it("asks the converter for the oldest CAD day and today, taken from both lists", () => {
-    setRevenue({
-      earnings: [{ bleacherId: "B1", day: "2026-05-02", currency: "CAD", cents: 100 }],
-    });
-    setCost({
-      costs: [
-        {
-          bleacherId: "B1",
-          day: "2026-03-07",
-          currency: "CAD",
-          cents: 100,
-          kind: "tracker",
-          sourceId: "T1",
-        },
-        {
-          bleacherId: "B1",
-          day: "2026-01-02",
-          currency: "USD",
-          cents: 100,
-          kind: "tracker",
-          sourceId: "T2",
-        },
-      ],
-    });
-    render(NOV);
-    expect(fakes.converterCalls.at(-1)).toEqual({
-      oldestCadDay: "2026-03-07",
-      today: "2026-12-01",
-    });
-  });
-
-  it("asks nothing with no CAD amount: the converter gets no day", () => {
-    setConverter({ status: "idle", rateFor: () => null });
-    setRevenue({
-      earnings: [{ bleacherId: "B1", day: "2026-11-03", currency: "USD", cents: 50_000 }],
-    });
-    render(NOV);
-    expect(fakes.converterCalls.at(-1)).toEqual({ oldestCadDay: null, today: "2026-12-01" });
-    expect(seen!.isLoading).toBe(false);
-    expect(seen!.numbers!.rows[0].revenueCents).toBe(50_000);
     expect(seen!.numbers!.fallbackCount).toBe(0);
   });
 
-  it("asks nothing while the data is still loading", () => {
-    setRevenue({ earnings: undefined, earningRows: undefined, isLoading: true });
-    setCost({ costs: undefined, bleachers: undefined, labels: undefined, isLoading: true });
+  it("converts a CAD amount of any day with the same rate, an old one too", () => {
+    setRevenue({
+      earnings: [
+        { bleacherId: "B1", day: "2026-03-07", currency: "CAD", cents: 13_700 },
+        { bleacherId: "B1", day: "2027-03-01", currency: "CAD", cents: 13_700 },
+      ],
+    });
+    render(ALL_TIME);
+    expect(seen!.numbers!.rows[0].revenueCents).toBeCloseTo(20_000, 6);
+    expect(seen!.numbers!.fallbackCount).toBe(0);
+  });
+
+  it("holds FIXED_RATES in the breakdown, the same rate for any day", () => {
     render(NOV);
-    expect(fakes.converterCalls.at(-1)).toEqual({ oldestCadDay: null, today: "2026-12-01" });
+    expect(seen!.breakdown!.rates.rateFor("2026-11-03")).toBe(FIXED_RATES.rateFor("2026-11-03"));
+    expect(seen!.breakdown!.rates.rateFor("1999-01-01")).toBe(
+      seen!.breakdown!.rates.rateFor("2099-12-31"),
+    );
+  });
+});
+
+describe("useRoiData: the shown currency (D50)", () => {
+  it("in USD the numbers are in USD: C$1,000.00 is $729.93 and the USD cost stays", () => {
+    render(NOV, "USD");
+    const row = seen!.numbers!.rows[0];
+    expect(row.revenueCents).toBeCloseTo(100_000 / 1.37, 6);
+    expect(row.costsCents).toBe(30_000);
+  });
+
+  it("in CAD the numbers are in CAD: the CAD revenue stays, the USD cost is multiplied by 1.37", () => {
+    render(NOV, "CAD");
+    const row = seen!.numbers!.rows[0];
+    expect(row.revenueCents).toBe(100_000);
+    expect(row.costsCents).toBeCloseTo(41_100, 6);
+  });
+
+  it("ROI and Margin are the same in both currencies", () => {
+    render(NOV, "USD");
+    const usd = seen!.numbers!.rows[0];
+    render(NOV, "CAD");
+    const cad = seen!.numbers!.rows[0];
+    expect(cad.roi).toBeCloseTo(usd.roi!, 9);
+    expect(cad.margin).toBeCloseTo(usd.margin!, 9);
+  });
+
+  it("hands the currency to the breakdown, so the modal and the cell agree", () => {
+    render(NOV, "CAD");
+    expect(seen!.breakdown!.currency).toBe("CAD");
+    render(NOV, "USD");
+    expect(seen!.breakdown!.currency).toBe("USD");
+  });
+
+  it("a switch does not call the data hooks with anything, and keeps their data", () => {
+    render(NOV, "USD");
+    const first = seen!.breakdown!;
+    render(NOV, "CAD");
+    const second = seen!.breakdown!;
+    expect(fakes.revenueCalls.every((args) => args.length === 0)).toBe(true);
+    expect(fakes.costCalls.every((args) => args.length === 0)).toBe(true);
+    expect(second.earningRows).toBe(first.earningRows);
+    expect(second.costs).toBe(first.costs);
+  });
+
+  it("GPS is converted: 2 days are 2 x 12,000 / 365 cents in USD and 1.37 times that in CAD", () => {
+    setCost({ bleachers: [bleacher("B1", 1, "2026-11-29T15:00:00.000Z")], costs: [] });
+    setRevenue({ earnings: [] });
+    render(ALL_TIME, "USD");
+    expect(seen!.numbers!.rows[0].costsCents).toBeCloseTo((12_000 / 365) * 3, 6);
+    render(ALL_TIME, "CAD");
+    expect(seen!.numbers!.rows[0].costsCents).toBeCloseTo((12_000 / 365) * 3 * 1.37, 6);
   });
 });
 
 describe("useRoiData: a new range", () => {
-  it("does not call the data hooks with a range, and does not change what the converter is asked", () => {
+  it("does not call the data hooks with a range", () => {
     setRevenue({
       earnings: [
         { bleacherId: "B1", day: "2026-05-02", currency: "CAD", cents: 100 },
@@ -287,15 +296,10 @@ describe("useRoiData: a new range", () => {
     });
     render(NOV);
     const first = seen!.numbers;
-    const askedFirst = fakes.converterCalls.at(-1);
 
     render(DEC);
     const second = seen!.numbers;
-    const askedSecond = fakes.converterCalls.at(-1);
 
-    // The oldest CAD day is over every amount, whatever the range, so the service is not asked again.
-    expect(askedFirst).toEqual({ oldestCadDay: "2026-05-02", today: "2026-12-01" });
-    expect(askedSecond).toEqual(askedFirst);
     // The data hooks have no range to depend on.
     expect(fakes.revenueCalls.every((args) => args.length === 0)).toBe(true);
     expect(fakes.costCalls.every((args) => args.length === 0)).toBe(true);
@@ -310,9 +314,7 @@ describe("useRoiData: today", () => {
     vi.setSystemTime(new Date("2026-12-01T03:00:00.000Z"));
     setCost({ bleachers: [bleacher("B1", 1, "2026-11-29T15:00:00.000Z")] });
     setRevenue({ earnings: [] });
-    setConverter({ status: "idle", rateFor: () => null });
     render(ALL_TIME);
-    expect(fakes.converterCalls.at(-1)).toMatchObject({ today: "2026-11-30" });
     // GPS: Nov 29 and Nov 30 are 2 days (not 3), at 12,000 / 365 cents a day.
     expect(seen!.numbers!.rows[0].costsCents).toBeCloseTo((12_000 / 365) * 2 + 30_000, 6);
   });
@@ -373,10 +375,6 @@ describe("useRoiData: the breakdown (spec 07)", () => {
       () => setCost({ costs: undefined, bleachers: undefined, labels: undefined, isLoading: true }),
     ],
     [
-      "the converter has no rate and a request is open",
-      () => setConverter({ status: "loading", rateFor: () => null }),
-    ],
-    [
       "the revenue data failed",
       () => setRevenue({ earnings: undefined, earningRows: undefined, error: new Error("x") }),
     ],
@@ -414,15 +412,6 @@ describe("useRoiData: the breakdown (spec 07)", () => {
     expect(seen!.breakdown!.range).toEqual(ALL_TIME);
   });
 
-  it("holds the same rateFor as the numbers were worked out with", () => {
-    const rateFor = (day: string) => (day === "2026-11-03" ? 0.5 : null);
-    setConverter({ status: "ready", rateFor });
-    render(NOV);
-    expect(seen!.breakdown!.rates.rateFor).toBe(rateFor);
-    // C$1,000.00 at 0.50: the number of the table and the rate in the breakdown are the same one.
-    expect(seen!.numbers!.rows[0].revenueCents).toBeCloseTo(50_000, 6);
-  });
-
   it("is the same data, so a new range changes only the range", () => {
     render(NOV);
     const first = seen!.breakdown!;
@@ -433,12 +422,5 @@ describe("useRoiData: the breakdown (spec 07)", () => {
     expect(second.labels).toBe(first.labels);
     expect(second.range).toEqual(DEC);
     expect(first.range).toEqual(NOV);
-  });
-
-  it("is still there for a converter that is unavailable: the fixed rate is the rate", () => {
-    setConverter({ status: "unavailable", rateFor: () => null });
-    render(NOV);
-    expect(seen!.breakdown).toBeDefined();
-    expect(seen!.breakdown!.rates.rateFor("2026-11-03")).toBeNull();
   });
 });
