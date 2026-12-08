@@ -23,7 +23,7 @@ export function SegmentedTabs<T extends string>({
     <div
       role="tablist"
       aria-label={label}
-      className="inline-flex overflow-hidden rounded border border-gray-300 bg-gray-100"
+      className="inline-flex overflow-hidden rounded-md border border-gray-300 bg-gray-100"
     >
       {options.map((option) => {
         const selected = option.value === value;
