@@ -40,6 +40,7 @@ import { NewMessagesDivider } from "./NewMessagesDivider";
 import { ScrollToBottomButton } from "./ScrollToBottomButton";
 
 import { cn } from "@/lib/utils";
+import { MessageBubble } from "@/components/MessageBubble";
 
 type Props = {
   eventUuid: string;
@@ -569,33 +570,26 @@ export function EventInternalChat({
               return (
                 <div key={msg.id} id={`event-msg-${msg.id}`}>
                   {showDivider && <NewMessagesDivider />}
-                  <div className={`flex gap-2 ${isMe ? "flex-row-reverse" : "flex-row"}`}>
-                    <div
-                      className="size-7 rounded-full flex items-center justify-center text-xs font-medium text-white flex-shrink-0"
-                      style={{ backgroundColor: isMe ? "#4a90d9" : "#6b7280" }}
-                    >
-                      {initials(user)}
-                    </div>
-
-                    <div className={`max-w-[80%] ${isMe ? "items-end" : "items-start"}`}>
-                      <div
-                        className={`flex items-baseline gap-2 mb-0.5 ${isMe ? "flex-row-reverse" : ""}`}
-                      >
-                        <span className="text-xs font-medium text-gray-700">
-                          {isMe ? "You" : displayName(user)}
-                        </span>
-                        <span className="text-[10px] text-gray-400">
-                          {new Date(msg.created_at).toLocaleString(undefined, {
-                            month: "short",
-                            day: "numeric",
-                            hour: "numeric",
-                            minute: "2-digit",
-                          })}
-                        </span>
-                        {msg.edited_at && (
-                          <span className="text-[10px] text-gray-400 italic">edited</span>
-                        )}
-                      </div>
+                  <MessageBubble
+                    mine={isMe}
+                    initials={initials(user)}
+                    name={isMe ? "You" : displayName(user)}
+                    time={new Date(msg.created_at).toLocaleString(undefined, {
+                      month: "short",
+                      day: "numeric",
+                      hour: "numeric",
+                      minute: "2-digit",
+                    })}
+                    meta={
+                      msg.edited_at && (
+                        <span className="text-[10px] text-gray-400 italic">edited</span>
+                      )
+                    }
+                    highlight={showMentionHighlight}
+                    bubbleClassName={`${editingMessageId === msg.id ? "ring-2 ring-blue-400" : ""} ${
+                      isHighlighted ? "ring-2 ring-amber-400 transition-shadow duration-300" : ""
+                    }`}
+                    wrapBubble={(bubble) => (
                       <EventMessageContextMenu
                         isOwnMessage={isMe}
                         messageBody={msg.body}
@@ -605,49 +599,11 @@ export function EventInternalChat({
                           isMe ? () => setReadReceiptsDialog(readReceipts) : undefined
                         }
                       >
-                        <div
-                          className={`px-3 py-2 rounded-lg text-sm whitespace-pre-wrap cursor-default ${
-                            editingMessageId === msg.id ? "ring-2 ring-blue-400" : ""
-                          } ${
-                            isHighlighted
-                              ? "ring-2 ring-amber-400 transition-shadow duration-300"
-                              : ""
-                          } ${
-                            isMe
-                              ? "bg-blue-100 text-gray-900 rounded-tr-none"
-                              : showMentionHighlight
-                                ? "bg-amber-50 text-gray-900 rounded-tl-none ring-2 ring-amber-300"
-                                : "bg-gray-100 text-gray-900 rounded-tl-none"
-                          }`}
-                        >
-                          {msg.reply_to_message_id && (
-                            <EventMessageReplyQuote
-                              authorName={
-                                parentMessage
-                                  ? parentMessage.user_uuid === userUuid
-                                    ? "You"
-                                    : displayName(userMap.get(parentMessage.user_uuid))
-                                  : "Deleted message"
-                              }
-                              bodyPreview={
-                                parentMessage ? replyQuotePreview(parentMessage.body) : ""
-                              }
-                              isOwnBubble={isMe}
-                              onJump={() => {
-                                if (msg.reply_to_message_id) {
-                                  jumpToMessage(msg.reply_to_message_id);
-                                }
-                              }}
-                            />
-                          )}
-                          <EventMessageBody
-                            body={msg.body}
-                            members={mentionableMembers}
-                            currentUserUuid={userUuid}
-                          />
-                        </div>
+                        {bubble}
                       </EventMessageContextMenu>
-                      {isMe && (
+                    )}
+                    footer={
+                      isMe && (
                         <div className="flex items-center gap-1 mt-0.5 justify-end">
                           {readByOthers.length > 0 ? (
                             <span className="text-[10px] text-blue-500 flex items-center gap-0.5">
@@ -661,9 +617,33 @@ export function EventInternalChat({
                             </span>
                           )}
                         </div>
-                      )}
-                    </div>
-                  </div>
+                      )
+                    }
+                  >
+                    {msg.reply_to_message_id && (
+                      <EventMessageReplyQuote
+                        authorName={
+                          parentMessage
+                            ? parentMessage.user_uuid === userUuid
+                              ? "You"
+                              : displayName(userMap.get(parentMessage.user_uuid))
+                            : "Deleted message"
+                        }
+                        bodyPreview={parentMessage ? replyQuotePreview(parentMessage.body) : ""}
+                        isOwnBubble={isMe}
+                        onJump={() => {
+                          if (msg.reply_to_message_id) {
+                            jumpToMessage(msg.reply_to_message_id);
+                          }
+                        }}
+                      />
+                    )}
+                    <EventMessageBody
+                      body={msg.body}
+                      members={mentionableMembers}
+                      currentUserUuid={userUuid}
+                    />
+                  </MessageBubble>
                 </div>
               );
             })

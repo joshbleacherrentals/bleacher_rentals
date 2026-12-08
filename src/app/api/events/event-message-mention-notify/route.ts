@@ -68,7 +68,7 @@ export async function POST(req: NextRequest) {
   }
 
   const eventName = event.event_name?.trim() || "Untitled event";
-  const chatLink = `${appUrl}/quotes-bookings/${eventUuid}?tab=messages`;
+  const chatLink = `${appUrl}/quotes-bookings/${eventUuid}?tab=messages&activity=internal`;
 
   const { data: users, error: usersErr } = await supabase
     .from("Users")

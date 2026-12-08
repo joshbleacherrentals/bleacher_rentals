@@ -28,7 +28,7 @@ test.describe("Internal chat (account manager)", () => {
   test("S7: the chat bell is in the header, and the Messages tab shows the chat", async ({
     page,
   }) => {
-    await page.goto(`/quotes-bookings/${QUOTE}?tab=messages`);
+    await page.goto(`/quotes-bookings/${QUOTE}?tab=messages&activity=internal`);
 
     await expect(page.getByRole("button", { name: /^Chat notifications/ })).toBeVisible({
       timeout: 60_000,
