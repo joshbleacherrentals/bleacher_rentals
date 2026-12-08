@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 
 // Seeded in supabase/seed.sql: a booked quote.
 const QUOTE = "85b35a1c-8992-41c5-b051-409f33ee7fc5";
-const MESSAGES = `/quotes-bookings/${QUOTE}?tab=messages`;
+const MESSAGES = `/quotes-bookings/${QUOTE}?tab=messages&activity=internal`;
 
 /**
  * The accountant in the internal chat

@@ -96,7 +96,7 @@ test.describe("Quotes & Bookings (accountant)", () => {
   // docs/specs/accountant-quotes-11 the accountant uses the chat: the Join button, or the menu once joined.
   // What they can do in it is in src/features/eventChat/e2e/accountantChat.accountant.spec.ts.
   test("S4: Messages — the chat, not the text for roles without it", async ({ page }) => {
-    await page.goto(`${CARD}?tab=messages`);
+    await page.goto(`${CARD}?tab=messages&activity=internal`);
     await expect(
       page
         .getByRole("button", { name: "Join chat" })
