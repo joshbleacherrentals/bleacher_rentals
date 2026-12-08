@@ -1187,6 +1187,46 @@ const Contacts = new Table(ContactsCols, {
   indexes: { company_uuid: ["company_uuid"], default_venue_uuid: ["default_venue_uuid"] },
 });
 
+// Calls and texts from Allô, written only by the server (see 20261207120000). Read-only here.
+const AlloCommunicationsCols = {
+  created_at: column.text,
+  updated_at: column.text,
+  allo_id: column.text,
+  kind: column.text,
+  direction: column.text,
+  occurred_at: column.text,
+  allo_line_e164: column.text,
+  counterparty_e164: column.text,
+  handled_by_allo_user_id: column.text,
+  handled_by_name: column.text,
+  handled_by_email: column.text,
+  call_result: column.text,
+  duration_seconds: column.integer,
+  recording_duration_seconds: column.integer,
+  summary: column.text,
+  transcript: column.text, // jsonb, arrives as JSON text
+  recording_storage_path: column.text,
+  content: column.text,
+  sms_status: column.text,
+  message_type: column.text,
+  raw: column.text, // jsonb, arrives as JSON text
+} satisfies PowerSyncColsFor<"AlloCommunications">;
+const AlloCommunications = new Table(AlloCommunicationsCols, {
+  indexes: { counterparty: ["counterparty_e164", "occurred_at"] },
+});
+
+const AlloCommunicationAttachmentsCols = {
+  created_at: column.text,
+  allo_communication_uuid: column.text,
+  file_name: column.text,
+  content_type: column.text,
+  file_size_bytes: column.integer,
+  storage_path: column.text,
+} satisfies PowerSyncColsFor<"AlloCommunicationAttachments">;
+const AlloCommunicationAttachments = new Table(AlloCommunicationAttachmentsCols, {
+  indexes: { allo_communication_uuid: ["allo_communication_uuid"] },
+});
+
 const EmailMessagesCols = {
   created_at: column.text,
   mailbox: column.text,
@@ -1708,6 +1748,8 @@ export const AppSchema = new Schema({
   BleacherTypes,
   Companies,
   Contacts,
+  AlloCommunications,
+  AlloCommunicationAttachments,
   EmailMessages,
   ContactEmailMessages,
   EmailMessageDetails,
@@ -1799,6 +1841,8 @@ export type BleacherModelsRecord = PowerSyncDB["BleacherModels"];
 export type BleacherTypesRecord = PowerSyncDB["BleacherTypes"];
 export type CompaniesRecord = PowerSyncDB["Companies"];
 export type ContactsRecord = PowerSyncDB["Contacts"];
+export type AlloCommunicationsRecord = PowerSyncDB["AlloCommunications"];
+export type AlloCommunicationAttachmentsRecord = PowerSyncDB["AlloCommunicationAttachments"];
 export type EventAttachmentsRecord = PowerSyncDB["EventAttachments"];
 export type EventChangeLogRecord = PowerSyncDB["EventChangeLog"];
 export type EventLineItemsRecord = PowerSyncDB["EventLineItems"];

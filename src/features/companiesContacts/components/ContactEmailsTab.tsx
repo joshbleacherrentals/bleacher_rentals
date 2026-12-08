@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { FillScreenScroll } from "@/components/FillScreenScroll";
 import { Loader2, SquarePen } from "lucide-react";
 import { useContactEmailMessages } from "../hooks/useContactEmailMessages";
 import { useEmailSendBlock } from "../hooks/useEmailSendBlock";
@@ -76,7 +77,7 @@ function ContactEmailsList({
 
   if (emails.length > 0) {
     return (
-      <div>
+      <FillScreenScroll>
         <ul className="divide-y divide-gray-100">
           {emails.map((email) => (
             <EmailRow
@@ -110,7 +111,7 @@ function ContactEmailsList({
             </button>
           )}
         </div>
-      </div>
+      </FillScreenScroll>
     );
   }
 
