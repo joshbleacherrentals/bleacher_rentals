@@ -2,16 +2,21 @@ import type { Currency } from "@/features/quotesAndBookings/types/quoteTypes";
 import type { RoiEarningRow } from "./bleacherEarnings";
 import { gpsCents, gpsPeriod, type RoiBleacher, type RoiRange } from "./gpsCosts";
 import { UNKNOWN_DRIVER, UNNAMED_REPAIR } from "./roiCostLabels";
-import { toUsdCents, usdRate, type RoiRates } from "./roiCurrency";
+import { toShownCents, type RoiRates } from "./roiCurrency";
 import { inRange } from "./roiNumbers";
 import type { RoiCost } from "./trackerCosts";
 
 /**
  * The rows of the Revenue and Costs modals: what a number of the table is made of.
- * docs/specs/accountant-roi-07-breakdown.md §1 (R14 to R20) and §2.1; D32 to D45 of the plan.
+ * docs/specs/accountant-roi-07-breakdown.md §1 (R14 to R20) and §2.1; D32 to D45 of the plan; a
+ * Revenue row is an event on its start date (docs/specs/accountant-roi-08-revenue-by-event-start.md
+ * §2.5, which replaces D33 and D37).
+ *
+ * docs/specs/accountant-roi-09-currency-switch.md §2.1 and §2.4: the amounts are in the shown currency,
+ * USD or CAD, at the fixed rate, and a row has no rate of its own any more.
  *
  * The lists hold exactly the items the numbers of the table are made of, for the same range, the same
- * day rules and the same USD conversion (`toUsdCents`). The total of a list is the number of the cell
+ * day rules and the same conversion (`toShownCents`). The total of a list is the number of the cell
  * (R19): it is summed in the order the table sums, which is the order the rows came in, and only then
  * are the rows sorted for the screen, so the two agree to the last float digit and not just to a cent.
  * Nothing is rounded here. Pure: no clock (the caller passes `today`), no I/O, no mutation of the
@@ -21,15 +26,13 @@ import type { RoiCost } from "./trackerCosts";
 export type RoiBreakdownKind = "revenue" | "costs";
 
 export type RoiRevenueLine = {
-  key: string; // the payment id; unique within one bleacher
+  key: string; // the event id; unique within one bleacher
   eventName: string;
-  day: string;
+  day: string; // the start date of the event
   currency: Currency;
-  paymentCents: number; // in `currency`
   earnedCents: number; // in `currency`
-  rate: number | null; // USD per CAD; null for a USD row
+  shownCents: number; // in the shown currency; exact, not rounded
   usedFallback: boolean;
-  usdCents: number; // exact, not rounded
 };
 
 export type RoiCostLine = {
@@ -40,12 +43,11 @@ export type RoiCostLine = {
   description: string;
   currency: Currency;
   amountCents: number; // in `currency`
-  rate: number | null;
+  shownCents: number; // in the shown currency; exact, not rounded
   usedFallback: boolean;
-  usdCents: number;
 };
 
-export type RoiBreakdown<Line> = { lines: Line[]; totalUsdCents: number; hasFallback: boolean };
+export type RoiBreakdown<Line> = { lines: Line[]; totalCents: number; hasFallback: boolean };
 
 export const UNTITLED_EVENT = "Untitled event";
 
@@ -69,46 +71,45 @@ export function revenueBreakdown(input: {
   rows: readonly RoiEarningRow[];
   range: RoiRange;
   rates: Pick<RoiRates, "rateFor">;
+  currency: Currency; // the shown currency (R27)
 }): RoiBreakdown<RoiRevenueLine> {
-  const { bleacherId, rows, range, rates } = input;
+  const { bleacherId, rows, range, rates, currency } = input;
 
   const lines: RoiRevenueLine[] = [];
-  let totalUsdCents = 0;
+  let totalCents = 0;
   let hasFallback = false;
 
   for (const row of rows) {
     if (row.bleacherId !== bleacherId || !inRange(row.day, range)) continue;
 
-    const { usdCents, usedFallback } = toUsdCents(
+    // The money is `toShownCents`, the table's own conversion, so the total is the cell's.
+    const { cents: shownCents, usedFallback } = toShownCents(
       { day: row.day, currency: row.currency, cents: row.cents },
+      currency,
       rates,
     );
-    // The rate on show is the rate of the day; the money is `toUsdCents`, so it is the table's.
-    const { rate } = usdRate(row.day, row.currency, rates);
 
-    totalUsdCents += usdCents;
+    totalCents += shownCents;
     if (usedFallback) hasFallback = true;
     lines.push({
-      key: row.paymentId,
+      key: row.eventId,
       eventName: row.eventName?.trim() || UNTITLED_EVENT,
       day: row.day,
       currency: row.currency,
-      paymentCents: row.paymentCents,
       earnedCents: row.cents,
-      rate,
+      shownCents,
       usedFallback,
-      usdCents,
     });
   }
 
-  // R18: the day, latest first; on one day the event name, then the payment.
+  // R18: the start day, latest first; on one day the event name, then the event id.
   lines.sort(
     (a, b) =>
       compareDayDescending(a.day, b.day) ||
       compareName(a.eventName, b.eventName) ||
       compareText(a.key, b.key),
   );
-  return { lines, totalUsdCents, hasFallback };
+  return { lines, totalCents, hasFallback };
 }
 
 function compareCostLines(a: RoiCostLine, b: RoiCostLine): number {
@@ -132,31 +133,31 @@ export function costBreakdown(input: {
   range: RoiRange;
   today: string;
   rates: Pick<RoiRates, "rateFor">;
+  currency: Currency; // the shown currency (R27)
 }): RoiBreakdown<RoiCostLine> {
-  const { bleacher, costs, labels, range, today, rates } = input;
+  const { bleacher, costs, labels, range, today, rates, currency } = input;
 
   const lines: RoiCostLine[] = [];
   // D44: the services of one repair on this bleacher are one row; the row of a repair is kept here.
   const repairLines = new Map<string, RoiCostLine>();
-  let totalUsdCents = 0;
+  let totalCents = 0;
   let hasFallback = false;
 
   for (const cost of costs) {
     if (cost.bleacherId !== bleacher.id || !inRange(cost.day, range)) continue;
 
-    const { usdCents, usedFallback } = toUsdCents(cost, rates);
+    const { cents: shownCents, usedFallback } = toShownCents(cost, currency, rates);
     // The total adds each service on its own, as the table does, whether or not the row is shared.
-    totalUsdCents += usdCents;
+    totalCents += shownCents;
     if (usedFallback) hasFallback = true;
 
     const repairLine = cost.kind === "repair" ? repairLines.get(cost.sourceId) : undefined;
     if (repairLine) {
       repairLine.amountCents += cost.cents;
-      repairLine.usdCents += usdCents;
+      repairLine.shownCents += shownCents;
       continue;
     }
 
-    const { rate } = usdRate(cost.day, cost.currency, rates);
     const line: RoiCostLine = {
       key: cost.sourceId,
       kind: cost.kind,
@@ -166,19 +167,21 @@ export function costBreakdown(input: {
         labels.get(cost.sourceId) ?? (cost.kind === "repair" ? UNNAMED_REPAIR : UNKNOWN_DRIVER),
       currency: cost.currency,
       amountCents: cost.cents,
-      rate,
+      shownCents,
       usedFallback,
-      usdCents,
     };
     lines.push(line);
     if (cost.kind === "repair") repairLines.set(cost.sourceId, line);
   }
 
-  // D45: GPS is a row only when it has days, in USD, with the days it counts from.
+  // D45: GPS is a row only when it has days, with the days it counts from. It is a USD amount (R29),
+  // converted like the rest.
   const period = gpsPeriod(bleacher, range, today);
   if (period) {
-    const usdCents = gpsCents(bleacher, range, today);
-    totalUsdCents += usdCents;
+    const gpsUsdCents = gpsCents(bleacher, range, today);
+    const gps = toShownCents({ day: today, currency: "USD", cents: gpsUsdCents }, currency, rates);
+    totalCents += gps.cents;
+    if (gps.usedFallback) hasFallback = true;
     lines.push({
       key: "gps",
       kind: "gps",
@@ -186,13 +189,12 @@ export function costBreakdown(input: {
       period: { start: period.start, end: period.end },
       description: `GPS · ${period.days} ${period.days === 1 ? "day" : "days"}`,
       currency: "USD",
-      amountCents: usdCents,
-      rate: null,
-      usedFallback: false,
-      usdCents,
+      amountCents: gpsUsdCents,
+      shownCents: gps.cents,
+      usedFallback: gps.usedFallback,
     });
   }
 
   lines.sort(compareCostLines);
-  return { lines, totalUsdCents, hasFallback };
+  return { lines, totalCents, hasFallback };
 }

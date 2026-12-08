@@ -2,6 +2,7 @@
 
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { InfoTooltip } from "@/components/InfoTooltip";
+import type { Currency } from "@/features/quotesAndBookings/types/quoteTypes";
 import type { RoiBreakdownKind } from "../utils/roiBreakdown";
 import { DASH, formatDollars, formatPercent } from "../utils/roiFormat";
 import type { RoiRowNumbers } from "../utils/roiNumbers";
@@ -14,7 +15,7 @@ import type { RoiSort, RoiSortKey } from "../utils/roiSort";
  * the tab that holds it.
  */
 export const REVENUE_HINT =
-  "Money received in the range from bookings that are booked or have unsigned changes, shared over the bleachers of each booking. A payment earns each bleacher the price of its type after the discount, times the part of the booking total, with tax, that the payment is. So tax is never revenue, and a booking that is half paid is half earned. A booking with no line items has no prices: its contract amount without tax is shared equally over all the bleachers attached to it, deleted ones included, and earned the same way as it is paid. A refund or a deleted payment lowers it.";
+  "What the bookings are expected to bring, counted in full on the day each booking starts. Every booking that is booked or has unsigned changes counts, whether it has been paid or not; payments are not used. Each bleacher of a booking earns the price of its type after the discount, without tax. A booking with no line items has no prices: its contract amount without tax is shared equally over all the bleachers attached to it, deleted ones included.";
 
 export const COSTS_HINT =
   "Completed work trackers of the bleacher by the day of the trip (the driver's pay, or worked out from the driver's rate and the distance or drive time when the tracker has none), repairs by their start date, and GPS: $120 a year for each bleacher with a GPS tracker, for the days of the range up to today.";
@@ -31,6 +32,8 @@ export type RoiTableProps = {
   onSort: (key: RoiSortKey) => void;
   /** A click on the Revenue or the Costs of a row: the tab opens the modal of that number (D32). */
   onOpen: (row: RoiRowNumbers, kind: RoiBreakdownKind) => void;
+  /** The shown currency: the amounts are written with `$` in USD and `C$` in CAD (D52). */
+  currency: Currency;
 };
 
 type Align = "left" | "right";
@@ -140,7 +143,7 @@ function SortHeader({
  * docs/specs/accountant-roi-05-tab.md §1.2, §1.3 and §2.1, and
  * docs/specs/accountant-roi-07-breakdown.md §2.4.
  */
-export function RoiTable({ rows, sort, onSort, onOpen }: RoiTableProps) {
+export function RoiTable({ rows, sort, onSort, onOpen, currency }: RoiTableProps) {
   return (
     <div
       data-testid="roi-table"
@@ -176,16 +179,16 @@ export function RoiTable({ rows, sort, onSort, onOpen }: RoiTableProps) {
                 </td>
                 <td className={`${NUMBER_CELL} ${tone(sort, "revenue")}`}>
                   <OpenButton testId="roi-open-revenue" onClick={() => onOpen(row, "revenue")}>
-                    {formatDollars(row.revenueCents)}
+                    {formatDollars(row.revenueCents, currency)}
                   </OpenButton>
                 </td>
                 <td className={`${NUMBER_CELL} ${tone(sort, "costs")}`}>
                   <OpenButton testId="roi-open-costs" onClick={() => onOpen(row, "costs")}>
-                    {formatDollars(row.costsCents)}
+                    {formatDollars(row.costsCents, currency)}
                   </OpenButton>
                 </td>
                 <td className={`${NUMBER_CELL} ${tone(sort, "profit")}`}>
-                  {formatDollars(row.profitCents)}
+                  {formatDollars(row.profitCents, currency)}
                 </td>
                 <td className={`${NUMBER_CELL} ${tone(sort, "roi")}`}>{formatPercent(row.roi)}</td>
                 <td className={`${NUMBER_CELL} ${tone(sort, "margin")}`}>

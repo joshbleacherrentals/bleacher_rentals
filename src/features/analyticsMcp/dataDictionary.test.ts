@@ -59,7 +59,7 @@ describe("BUSINESS_RULES", () => {
   });
 
   // docs/specs/accountant-roi-05-tab.md §6: staff ask Claude about the ROI tab's numbers.
-  it("explains the Bleacher ROI: which events and payments make revenue, how costs are worked out, USD, ROI and margin and when they are empty", () => {
+  it("explains the Bleacher ROI: which events make revenue and on which day, how costs are worked out, USD, ROI and margin and when they are empty", () => {
     const rule = BUSINESS_RULES.find((r) => r.topic === "Bleacher ROI (Accountant ROI tab)");
     expect(rule).toBeDefined();
     for (const part of [
@@ -67,9 +67,9 @@ describe("BUSINESS_RULES", () => {
       "booked",
       "unsigned_changes",
       "PaymentHistory",
-      "succeeded",
-      "deleted_at IS NULL",
-      "paid_at",
+      "paid in full",
+      "Events.event_start",
+      "an All time range includes it",
       "America/Toronto",
       "tax",
       "discount",
@@ -83,6 +83,13 @@ describe("BUSINESS_RULES", () => {
       "linxup_device_id",
       "$120 a year",
       "1.37",
+      "roicur",
+      "in USD or in CAD",
+      "divided by 1.37",
+      "multiplied by 1.37",
+      "no longer asks the Frankfurter",
+      "Addresses.state_province",
+      "Canadian province or territory",
       "USD",
       "ROI",
       "margin",
@@ -92,6 +99,7 @@ describe("BUSINESS_RULES", () => {
     }
     for (const file of [
       "src/features/accountantRoi/utils/bleacherEarnings.ts",
+      "src/features/accountantRoi/utils/roiEventCurrency.ts",
       "src/features/accountantRoi/utils/trackerCosts.ts",
       "src/features/accountantRoi/utils/repairCosts.ts",
       "src/features/accountantRoi/utils/gpsCosts.ts",
@@ -103,7 +111,7 @@ describe("BUSINESS_RULES", () => {
 
   // docs/specs/accountant-roi-06-events-without-lines.md §6 (D26 to D29): the rule of an event with
   // no line items.
-  it("explains the Bleacher ROI of an event with no line items: the contract amount without tax, shared equally over all attached bleachers, earned as payments arrive", () => {
+  it("explains the Bleacher ROI of an event with no line items: the contract amount without tax, shared equally over all attached bleachers, earned in full on the start date", () => {
     const rule = BUSINESS_RULES.find((r) => r.topic === "Bleacher ROI (Accountant ROI tab)");
     expect(rule).toBeDefined();
     for (const part of [
@@ -117,7 +125,7 @@ describe("BUSINESS_RULES", () => {
       "BleacherEvents",
       "deleted bleachers included",
       "goes to nobody",
-      "as the payments arrive",
+      "in full on the start date",
       "earns nothing",
     ]) {
       expect(rule!.rule, part).toContain(part);

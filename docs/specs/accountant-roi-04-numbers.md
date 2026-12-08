@@ -1,6 +1,9 @@
 # Accountant ROI 04: revenue, costs, profit, ROI and margin of a range
 
-Status: **WRITTEN 2026-12-01, awaiting "Approved".** 0 open decisions; D15, D20 and D22 are the
+Status: **APPROVED and IMPLEMENTED 2026-12-01; the exchange-rate rules (D20 the rate of the day, D22
+the rate of a day with no rate) were REPLACED on 2026-12-08 by
+[spec 09](accountant-roi-09-currency-switch.md): every amount is converted at the fixed rate 1 USD
+= 1.37 CAD and the rate service is not called.** 0 open decisions; D15, D20 and D22 are the
 user's answers. Build order: **04 of 05**. Needs: [spec 02](accountant-roi-02-revenue.md) and
 [spec 03](accountant-roi-03-costs.md). Needed by: spec 05. Plan:
 [accountant-roi-plan.md](accountant-roi-plan.md). Branch: `q4-sprint-4-finance`.

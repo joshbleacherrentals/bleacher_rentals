@@ -239,13 +239,13 @@ imports from it.
 
 - **Titles:** `Bleacher`, `Revenue`, `Costs`, `Profit`, `ROI`, `Margin`.
 - **Caption:** `All amounts are in USD.`
-- **Revenue (i):** "Money received in the range from bookings that are booked or have unsigned
-  changes, shared over the bleachers of each booking. A payment earns each bleacher the price of
-  its type after the discount, times the part of the booking total, with tax, that the payment is.
-  So tax is never revenue, and a booking that is half paid is half earned. A booking with no line
-  items has no prices: its contract amount without tax is shared equally over all the bleachers
-  attached to it, deleted ones included, and earned the same way as it is paid. A refund or a
-  deleted payment lowers it."
+- **Revenue (i):** "What the bookings are expected to bring, counted in full on the day each booking
+  starts. Every booking that is booked or has unsigned changes counts, whether it has been paid or
+  not; payments are not used. Each bleacher of a booking earns the price of its type after the
+  discount, without tax. A booking with no line items has no prices: its contract amount without
+  tax is shared equally over all the bleachers attached to it, deleted ones included." (Replaced
+  on 2026-12-08 by [spec 08](accountant-roi-08-revenue-by-event-start.md) §2.4; the text of
+  [spec 06](accountant-roi-06-events-without-lines.md) §2.4 is the older one.)
 - **Costs (i):** "Completed work trackers of the bleacher by the day of the trip (the driver's pay,
   or worked out from the driver's rate and the distance or drive time when the tracker has none),
   repairs by their start date, and GPS: $120 a year for each bleacher with a GPS tracker, for the

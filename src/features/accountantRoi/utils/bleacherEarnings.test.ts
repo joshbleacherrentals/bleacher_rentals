@@ -12,14 +12,16 @@ import {
   type RoiEventRow,
 } from "./bleacherEarnings";
 import type { RoiLineRow } from "./eventPrices";
-import type { RoiPaymentRow } from "./paymentShares";
 
-// docs/specs/accountant-roi-02-revenue.md §1 (R1, R4, R7) and §3 (E5 to E7), and
-// docs/specs/accountant-roi-06-events-without-lines.md §1 and §3 (E19 to E26). Cents everywhere.
+// docs/specs/accountant-roi-08-revenue-by-event-start.md §1 (R22 to R26) and §3 (E27 to E39), which
+// replace the payment tests of specs 02 and 06: no payment is read, every event of R1 is paid in
+// full, and each live bleacher earns its whole amount on the start date of the event. Cents.
 
 const T15 = "type-15-row";
 const T10 = "type-10-row";
 const T7 = "type-7-row";
+
+const START = "2026-11-10";
 
 const usd = (): Currency => "USD";
 
@@ -27,6 +29,8 @@ function event(id: string, overrides: Partial<RoiEventRow> = {}): RoiEventRow {
   return {
     id,
     event_name: null,
+    event_start: START,
+    address_state_province: null,
     sales_office_uuid: null,
     tax_percent: null,
     tax_amount_cents: null,
@@ -61,45 +65,13 @@ function attachedCount(eventUuid: string | null, count: number): RoiAttachedCoun
   return { event_uuid: eventUuid, attached_count: count };
 }
 
-function payment(
-  id: string,
-  eventUuid: string,
-  amountCents: number,
-  paidAt: string,
-  overrides: Partial<RoiPaymentRow> = {},
-): RoiPaymentRow {
-  return {
-    id,
-    event_uuid: eventUuid,
-    installment_id: null,
-    amount_cents: amountCents,
-    currency: "USD",
-    status: "succeeded",
-    paid_at: paidAt,
-    created_at: paidAt,
-    deleted_at: null,
-    ...overrides,
-  };
-}
-
-/**
- * Every `sources` this file builds, in the order the tests build them: the last test of the file
- * checks R21 on all of them (it relies on the file running in order, so run the whole file).
- */
-const BUILT: RevenueSources[] = [];
-
-const sources = (parts: Partial<RevenueSources>): RevenueSources => {
-  const built: RevenueSources = {
-    events: [],
-    lines: [],
-    assigned: [],
-    payments: [],
-    attachedCounts: [],
-    ...parts,
-  };
-  BUILT.push(built);
-  return built;
-};
+const sources = (parts: Partial<RevenueSources>): RevenueSources => ({
+  events: [],
+  lines: [],
+  assigned: [],
+  attachedCounts: [],
+  ...parts,
+});
 
 /** The event of the request: 4,100 x 2, 3,100 x 5, 2,200 x 4, a 5% discount, 8% tax. */
 const E1_LINES = (eventUuid: string): RoiLineRow[] => [
@@ -111,52 +83,96 @@ const E1_LINES = (eventUuid: string): RoiLineRow[] => [
 const E1_EVENT = (id: string, overrides: Partial<RoiEventRow> = {}) =>
   event(id, { tax_percent: 8, ...overrides });
 
-describe("bleacherEarnings", () => {
-  it("E5: one 15-row bleacher of the request's event earns on each payment, a refund earns less than 0", () => {
+const byBleacher = (earnings: readonly RoiEarning[]) =>
+  Object.fromEntries(earnings.map((e) => [e.bleacherId, e.cents]));
+
+describe("bleacherEarnings: an event with lines earns its full price on its start date (D46)", () => {
+  it("E27: the three bleachers of the request's event earn 3,895, 2,945 and 2,090, on the day it starts, with no payment", () => {
+    const earnings = bleacherEarnings(
+      sources({
+        events: [E1_EVENT("E1", { event_start: "2026-11-10" })],
+        lines: E1_LINES("E1"),
+        assigned: [
+          assigned("E1", "B15", T15),
+          assigned("E1", "B10", T10),
+          assigned("E1", "B7", T7),
+        ],
+      }),
+      usd,
+    );
+    expect(earnings).toEqual([
+      { bleacherId: "B15", day: "2026-11-10", currency: "USD", cents: 389_500 },
+      { bleacherId: "B10", day: "2026-11-10", currency: "USD", cents: 294_500 },
+      { bleacherId: "B7", day: "2026-11-10", currency: "USD", cents: 209_000 },
+    ]);
+    expect(earnings.reduce((sum, e) => sum + e.cents, 0)).toBeCloseTo(893_000, 6);
+  });
+
+  it("E28: payments do not matter: the earnings are exactly those of E27 even when a payment is given", () => {
+    const base = sources({
+      events: [E1_EVENT("E1")],
+      lines: E1_LINES("E1"),
+      assigned: [assigned("E1", "B15", T15), assigned("E1", "B10", T10), assigned("E1", "B7", T7)],
+    });
+    const withPayments = {
+      ...base,
+      payments: [
+        { id: "p1", event_uuid: "E1", amount_cents: 1_667_250, status: "succeeded" },
+        { id: "p2", event_uuid: "E1", amount_cents: 99, status: "succeeded", deleted_at: "x" },
+        { id: "p3", event_uuid: "E1", amount_cents: -500_000, status: "succeeded" },
+      ],
+    } as unknown as RevenueSources;
+    expect(bleacherEarnings(withPayments, usd)).toEqual(bleacherEarnings(base, usd));
+  });
+
+  it("E29: a discount by amount takes its percent off every price", () => {
+    // The same lines with a discount line of -90,000: d = 0.02769231.
     const earnings = bleacherEarnings(
       sources({
         events: [E1_EVENT("E1")],
-        lines: E1_LINES("E1"),
-        assigned: [assigned("E1", "B15", T15)],
-        payments: [
-          payment("p1", "E1", 1_667_250, "2026-03-10T15:00:00.000Z"),
-          payment("p2", "E1", 1_667_250, "2026-04-10T15:00:00.000Z"),
-          payment("p3", "E1", 100_000, "2026-05-10T15:00:00.000Z"),
-          payment("p4", "E1", -500_000, "2026-06-10T15:00:00.000Z"),
+        lines: [
+          line("E1", T15, 2, 410_000),
+          line("E1", T10, 5, 310_000),
+          line("E1", T7, 4, 220_000),
+          line("E1", null, 1, -90_000),
+        ],
+        assigned: [
+          assigned("E1", "B15", T15),
+          assigned("E1", "B10", T10),
+          assigned("E1", "B7", T7),
         ],
       }),
       usd,
     );
-    // The overpayment earns 0 and is left out.
-    expect(earnings.map((e) => [e.bleacherId, e.day, e.currency])).toEqual([
-      ["B15", "2026-03-10", "USD"],
-      ["B15", "2026-04-10", "USD"],
-      ["B15", "2026-06-10", "USD"],
-    ]);
-    expect(earnings[0].cents).toBeCloseTo(194_750, 6);
-    expect(earnings[1].cents).toBeCloseTo(194_750, 6);
-    expect(earnings[2].cents).toBeCloseTo(-46_723.65, 2);
+    const cents = byBleacher(earnings);
+    expect(cents.B15).toBeCloseTo(398_646.15, 2);
+    expect(cents.B10).toBeCloseTo(301_415.38, 2);
+    expect(cents.B7).toBeCloseTo(213_907.69, 2);
+    expect(earnings.reduce((sum, e) => sum + e.cents, 0)).toBeCloseTo(913_969.23, 2);
   });
 
-  it("E6 (D4): a bleacher earns the price of its type; a type with no line earns nothing", () => {
-    // 10 Row x 2 at 3,100 and 7 Row x 1 at 2,200: G = 8,400, paid in full, no discount, no tax.
+  it("the tax is never revenue: the price is the line price, whatever the tax of the event", () => {
     const earnings = bleacherEarnings(
       sources({
-        events: [event("E6")],
-        lines: [line("E6", T10, 2, 310_000), line("E6", T7, 1, 220_000)],
-        assigned: [
-          assigned("E6", "B10", T10),
-          assigned("E6", "B7", T7),
-          assigned("E6", "B15", T15),
-        ],
-        payments: [payment("p1", "E6", 840_000, "2026-03-10T15:00:00.000Z")],
+        events: [event("E", { tax_percent: 13 })],
+        lines: [line("E", T10, 1, 100_000)],
+        assigned: [assigned("E", "B10", T10)],
       }),
       usd,
     );
-    const byBleacher = Object.fromEntries(earnings.map((e) => [e.bleacherId, e.cents]));
-    expect(byBleacher).toEqual({ B10: 310_000, B7: 220_000 });
-    // 5,300 of the lines' 8,400 reach a bleacher; the share of the missing second 10-row goes to nobody.
-    expect(earnings.reduce((sum, e) => sum + e.cents, 0)).toBe(530_000);
+    expect(earnings).toEqual([{ bleacherId: "B10", day: START, currency: "USD", cents: 100_000 }]);
+  });
+
+  it("D3: two lines of one type with different prices give the average", () => {
+    const earnings = bleacherEarnings(
+      sources({
+        events: [event("E")],
+        lines: [line("E", T10, 2, 310_000), line("E", T10, 1, 280_000)],
+        assigned: [assigned("E", "B10", T10)],
+      }),
+      usd,
+    );
+    expect(earnings[0].cents).toBeCloseTo(300_000, 6);
   });
 
   it("D4: a second bleacher of a type whose line is for one earns the price as well", () => {
@@ -165,7 +181,6 @@ describe("bleacherEarnings", () => {
         events: [event("E")],
         lines: [line("E", T10, 1, 310_000)],
         assigned: [assigned("E", "B10a", T10), assigned("E", "B10b", T10)],
-        payments: [payment("p1", "E", 310_000, "2026-03-10T15:00:00.000Z")],
       }),
       usd,
     );
@@ -175,46 +190,111 @@ describe("bleacherEarnings", () => {
     ]);
   });
 
-  it("E7 (R7): a bleacher listed twice in one event earns once", () => {
+  it("E33 (D4): a bleacher of a type with no line, or with no type, earns nothing", () => {
     const earnings = bleacherEarnings(
       sources({
         events: [event("E")],
-        lines: [line("E", T10, 1, 310_000)],
-        assigned: [assigned("E", "B10", T10), assigned("E", "B10", T10)],
-        payments: [payment("p1", "E", 310_000, "2026-03-10T15:00:00.000Z")],
+        lines: [line("E", T10, 2, 310_000), line("E", T7, 1, 220_000)],
+        assigned: [
+          assigned("E", "B10", T10),
+          assigned("E", "B7", T7),
+          assigned("E", "B15", T15),
+          assigned("E", "B-untyped", null),
+        ],
       }),
       usd,
     );
-    expect(earnings).toEqual([
-      { bleacherId: "B10", day: "2026-03-10", currency: "USD", cents: 310_000 },
-    ]);
+    expect(byBleacher(earnings)).toEqual({ B10: 310_000, B7: 220_000 });
   });
 
-  it("E7 (R7): a deleted bleacher is not in the assigned rows, so it earns nothing", () => {
-    // The query leaves it out; the live bleacher is the only one assigned.
+  it("E33: an event with no bleacher line, only services, earns nothing", () => {
+    const earnings = bleacherEarnings(
+      sources({
+        events: [event("E")],
+        lines: [line("E", null, 1, 100_000)],
+        assigned: [assigned("E", "B10", T10)],
+        attachedCounts: [attachedCount("E", 1)],
+        // The contract amount must not be used when the event has a line of any kind.
+      }),
+      usd,
+    );
+    expect(earnings).toEqual([]);
+  });
+
+  it("E33: an event with lines and no bleacher attached earns nothing", () => {
+    expect(
+      bleacherEarnings(
+        sources({ events: [event("E")], lines: [line("E", T10, 1, 310_000)], assigned: [] }),
+        usd,
+      ),
+    ).toEqual([]);
+  });
+
+  it("E33: lines that add up to 0 earn nothing", () => {
+    expect(
+      bleacherEarnings(
+        sources({
+          events: [event("E")],
+          lines: [line("E", T10, 1, 310_000), line("E", null, 1, -310_000)],
+          assigned: [assigned("E", "B10", T10)],
+        }),
+        usd,
+      ),
+    ).toEqual([]);
+  });
+
+  it("a deleted bleacher is not in the assigned rows, so it earns nothing, and the live one is not changed", () => {
     const earnings = bleacherEarnings(
       sources({
         events: [event("E")],
         lines: [line("E", T10, 2, 310_000)],
         assigned: [assigned("E", "B10-live", T10)],
-        payments: [payment("p1", "E", 620_000, "2026-03-10T15:00:00.000Z")],
       }),
       usd,
     );
-    expect(earnings.map((e) => e.bleacherId)).toEqual(["B10-live"]);
+    expect(earnings.map((e) => [e.bleacherId, e.cents])).toEqual([["B10-live", 310_000]]);
   });
 
-  it("a bleacher with no type earns nothing", () => {
+  it("E39: a bleacher listed twice in one event earns once", () => {
     const earnings = bleacherEarnings(
       sources({
         events: [event("E")],
         lines: [line("E", T10, 1, 310_000)],
-        assigned: [assigned("E", "B-untyped", null), assigned("E", "B10", T10)],
-        payments: [payment("p1", "E", 310_000, "2026-03-10T15:00:00.000Z")],
+        assigned: [assigned("E", "B10", T10), assigned("E", "B10", T10)],
       }),
       usd,
     );
-    expect(earnings.map((e) => e.bleacherId)).toEqual(["B10"]);
+    expect(earnings).toEqual([{ bleacherId: "B10", day: START, currency: "USD", cents: 310_000 }]);
+  });
+
+  it("E39: a bleacher on two events earns from each, on the start date of each", () => {
+    const earnings = bleacherEarnings(
+      sources({
+        events: [
+          event("E-a", { event_start: "2026-03-10" }),
+          event("E-b", { event_start: "2026-04-20" }),
+        ],
+        lines: [line("E-a", T10, 1, 310_000), line("E-b", T10, 1, 280_000)],
+        assigned: [assigned("E-a", "B10", T10), assigned("E-b", "B10", T10)],
+      }),
+      usd,
+    );
+    expect(earnings).toEqual([
+      { bleacherId: "B10", day: "2026-03-10", currency: "USD", cents: 310_000 },
+      { bleacherId: "B10", day: "2026-04-20", currency: "USD", cents: 280_000 },
+    ]);
+  });
+
+  it("the lines and the bleachers of another event are not the event's", () => {
+    const earnings = bleacherEarnings(
+      sources({
+        events: [event("E-a"), event("E-b")],
+        lines: [line("E-a", T10, 1, 310_000), line("E-b", T7, 1, 220_000)],
+        assigned: [assigned("E-a", "B10", T10), assigned("E-b", "B7", T7)],
+      }),
+      usd,
+    );
+    expect(byBleacher(earnings)).toEqual({ B10: 310_000, B7: 220_000 });
   });
 
   it("an event not in `events` (lost, deleted, not booked) earns nothing", () => {
@@ -224,293 +304,178 @@ describe("bleacherEarnings", () => {
         events: [],
         lines: [line("GONE", T10, 1, 310_000)],
         assigned: [assigned("GONE", "B10", T10)],
-        payments: [payment("p1", "GONE", 310_000, "2026-03-10T15:00:00.000Z")],
       }),
       usd,
     );
     expect(earnings).toEqual([]);
   });
+});
 
-  it("an event with no lines (G = 0) earns nothing, however many payments", () => {
-    const earnings = bleacherEarnings(
+describe("bleacherEarnings: the day is the start date of the event (R22)", () => {
+  const earnedOn = (start: string | null) =>
+    bleacherEarnings(
       sources({
-        events: [event("E")],
-        lines: [],
-        assigned: [assigned("E", "B10", T10)],
-        payments: [payment("p1", "E", 310_000, "2026-03-10T15:00:00.000Z")],
-      }),
-      usd,
-    );
-    expect(earnings).toEqual([]);
-  });
-
-  it("lines that add up to 0 earn nothing", () => {
-    const earnings = bleacherEarnings(
-      sources({
-        events: [event("E")],
-        lines: [line("E", T10, 1, 310_000), line("E", null, 1, -310_000)],
-        assigned: [assigned("E", "B10", T10)],
-        payments: [payment("p1", "E", 310_000, "2026-03-10T15:00:00.000Z")],
-      }),
-      usd,
-    );
-    expect(earnings).toEqual([]);
-  });
-
-  it("an event with no bleacher line earns nothing, whatever was paid", () => {
-    const earnings = bleacherEarnings(
-      sources({
-        events: [event("E")],
-        lines: [line("E", null, 1, 100_000)],
-        assigned: [assigned("E", "B10", T10)],
-        payments: [payment("p1", "E", 100_000, "2026-03-10T15:00:00.000Z")],
-      }),
-      usd,
-    );
-    expect(earnings).toEqual([]);
-  });
-
-  it("an event with no bleacher assigned earns nothing: the money goes to nobody", () => {
-    const earnings = bleacherEarnings(
-      sources({
-        events: [event("E")],
-        lines: [line("E", T10, 1, 310_000)],
-        assigned: [],
-        payments: [payment("p1", "E", 310_000, "2026-03-10T15:00:00.000Z")],
-      }),
-      usd,
-    );
-    expect(earnings).toEqual([]);
-  });
-
-  it("an event with no counted payment earns nothing", () => {
-    const earnings = bleacherEarnings(
-      sources({
-        events: [event("E")],
+        events: [event("E", { event_start: start })],
         lines: [line("E", T10, 1, 310_000)],
         assigned: [assigned("E", "B10", T10)],
-        payments: [
-          payment("deleted", "E", 310_000, "2026-03-10T15:00:00.000Z", {
-            deleted_at: "2026-03-11T10:00:00.000Z",
-          }),
-        ],
+      }),
+      usd,
+    ).map((e) => e.day);
+
+  it("is the date as it is stored", () => {
+    expect(earnedOn("2026-11-10")).toEqual(["2026-11-10"]);
+  });
+
+  it("E34 (D47): an event that has not started earns on its start date, however far in the future", () => {
+    expect(earnedOn("2027-03-01")).toEqual(["2027-03-01"]);
+    expect(earnedOn("2099-12-31")).toEqual(["2099-12-31"]);
+  });
+
+  it("a date with a time after it is the date: no time zone moves it", () => {
+    expect(earnedOn("2026-11-10T00:00:00.000Z")).toEqual(["2026-11-10"]);
+    expect(earnedOn("2026-11-10 00:00:00")).toEqual(["2026-11-10"]);
+  });
+
+  it.each([null, "", "   ", "not a date", "2026-13-40", "10/11/2026"])(
+    "E38: %j is no readable start date, so the event earns nothing",
+    (start) => {
+      expect(earnedOn(start)).toEqual([]);
+    },
+  );
+
+  it("an event with no start date has no row either, not even a row of 0", () => {
+    const rows = bleacherEarningRows(
+      sources({
+        events: [event("E", { event_start: null })],
+        lines: [line("E", T10, 1, 310_000)],
+        assigned: [assigned("E", "B10", T10)],
       }),
       usd,
     );
-    expect(earnings).toEqual([]);
+    expect(rows).toEqual([]);
   });
 
-  it("a deleted payment takes its earnings back at once", () => {
-    const base = sources({
-      events: [event("E")],
-      lines: [line("E", T10, 1, 310_000)],
-      assigned: [assigned("E", "B10", T10)],
-    });
-    const live = bleacherEarnings(
-      {
-        ...base,
-        payments: [payment("p1", "E", 310_000, "2026-03-10T15:00:00.000Z")],
-      },
-      usd,
-    );
-    const deleted = bleacherEarnings(
-      {
-        ...base,
-        payments: [
-          payment("p1", "E", 310_000, "2026-03-10T15:00:00.000Z", {
-            deleted_at: "2026-03-11T10:00:00.000Z",
-          }),
-        ],
-      },
-      usd,
-    );
-    expect(live).toHaveLength(1);
-    expect(deleted).toEqual([]);
-  });
-
-  it("two events sharing a bleacher: it earns from each, on the days of each", () => {
+  it("only the event without a date is dropped: its neighbour still earns", () => {
     const earnings = bleacherEarnings(
       sources({
-        events: [event("E-a"), event("E-b")],
-        lines: [line("E-a", T10, 1, 310_000), line("E-b", T10, 1, 280_000)],
-        assigned: [assigned("E-a", "B10", T10), assigned("E-b", "B10", T10)],
-        payments: [
-          payment("pa", "E-a", 310_000, "2026-03-10T15:00:00.000Z"),
-          payment("pb", "E-b", 140_000, "2026-04-10T15:00:00.000Z"),
-        ],
+        events: [event("E-none", { event_start: null }), event("E-ok")],
+        lines: [line("E-none", T10, 1, 310_000), line("E-ok", T10, 1, 100_000)],
+        assigned: [assigned("E-none", "B10", T10), assigned("E-ok", "B10", T10)],
       }),
       usd,
     );
-    expect(earnings).toHaveLength(2);
-    expect(earnings[0]).toMatchObject({ bleacherId: "B10", day: "2026-03-10", cents: 310_000 });
-    expect(earnings[1]).toMatchObject({ bleacherId: "B10", day: "2026-04-10" });
-    expect(earnings[1].cents).toBeCloseTo(140_000, 6);
+    expect(earnings).toEqual([{ bleacherId: "B10", day: START, currency: "USD", cents: 100_000 }]);
   });
+});
 
-  it("a payment of another event does not count", () => {
-    const earnings = bleacherEarnings(
-      sources({
-        events: [event("E-a"), event("E-b")],
-        lines: [line("E-a", T10, 1, 310_000), line("E-b", T7, 1, 220_000)],
-        assigned: [assigned("E-a", "B10", T10), assigned("E-b", "B7", T7)],
-        payments: [payment("pa", "E-a", 310_000, "2026-03-10T15:00:00.000Z")],
-      }),
-      usd,
-    );
-    expect(earnings.map((e) => e.bleacherId)).toEqual(["B10"]);
-  });
-
-  it("Canadian and US events side by side: each earning has the currency of its event, and each event counts only its own currency", () => {
+describe("bleacherEarnings: the currency of each earning (R25)", () => {
+  it("is what `currencyOf` says of the event, for each event on its own", () => {
     const currencyOf = (e: RoiEventRow): Currency =>
       e.sales_office_uuid === "office-ca" ? "CAD" : "USD";
     const earnings = bleacherEarnings(
       sources({
         events: [
-          event("E-ca", { sales_office_uuid: "office-ca", tax_percent: 13 }),
+          event("E-ca", { sales_office_uuid: "office-ca" }),
           event("E-us", { sales_office_uuid: "office-us" }),
         ],
         lines: [line("E-ca", T10, 1, 100_000), line("E-us", T7, 1, 220_000)],
         assigned: [assigned("E-ca", "B-ca", T10), assigned("E-us", "B-us", T7)],
-        payments: [
-          // G of the Canadian event is 113,000: half paid, in CAD. The USD payment does not count.
-          payment("ca-ok", "E-ca", 56_500, "2026-03-10T15:00:00.000Z", { currency: "CAD" }),
-          payment("ca-wrong", "E-ca", 56_500, "2026-03-11T15:00:00.000Z", { currency: "USD" }),
-          // The US event is paid in full in USD; its CAD payment does not count.
-          payment("us-ok", "E-us", 220_000, "2026-03-12T15:00:00.000Z", { currency: "USD" }),
-          payment("us-wrong", "E-us", 220_000, "2026-03-13T15:00:00.000Z", { currency: "CAD" }),
-        ],
       }),
       currencyOf,
     );
-    expect(earnings).toHaveLength(2);
-    expect(earnings[0]).toMatchObject({ bleacherId: "B-ca", day: "2026-03-10", currency: "CAD" });
-    expect(earnings[0].cents).toBeCloseTo(50_000, 6);
-    expect(earnings[1]).toEqual({
-      bleacherId: "B-us",
-      day: "2026-03-12",
-      currency: "USD",
-      cents: 220_000,
-    } satisfies RoiEarning);
+    expect(earnings).toEqual([
+      { bleacherId: "B-ca", day: START, currency: "CAD", cents: 100_000 },
+      { bleacherId: "B-us", day: START, currency: "USD", cents: 220_000 },
+    ]);
   });
 
-  it("uses the tax of the event, so the tax is never revenue", () => {
-    // Half of G is paid; G includes 13% tax: the bleacher earns half of its price, not half of G.
-    const earnings = bleacherEarnings(
+  it("is asked of the whole event row, so the province of its address can decide", () => {
+    const seen: (string | null)[] = [];
+    bleacherEarnings(
       sources({
-        events: [event("E", { tax_percent: 13 })],
+        events: [event("E", { address_state_province: "Ontario" })],
         lines: [line("E", T10, 1, 100_000)],
         assigned: [assigned("E", "B10", T10)],
-        payments: [payment("p1", "E", 56_500, "2026-03-10T15:00:00.000Z")],
       }),
-      usd,
+      (e) => {
+        seen.push(e.address_state_province);
+        return "CAD";
+      },
     );
-    expect(earnings).toHaveLength(1);
-    expect(earnings[0].cents).toBeCloseTo(50_000, 6);
-  });
-
-  it("does not change the rows it is given", () => {
-    const input = sources({
-      events: [E1_EVENT("E1")],
-      lines: E1_LINES("E1"),
-      assigned: [assigned("E1", "B15", T15)],
-      payments: [
-        payment("p2", "E1", 1_667_250, "2026-04-10T15:00:00.000Z"),
-        payment("p1", "E1", 1_667_250, "2026-03-10T15:00:00.000Z"),
-      ],
-    });
-    const before = JSON.stringify(input);
-    bleacherEarnings(input, usd);
-    expect(JSON.stringify(input)).toBe(before);
+    expect(seen.length).toBeGreaterThan(0);
+    expect(new Set(seen)).toEqual(new Set(["Ontario"]));
   });
 });
 
-// Spec 06 (D26 to D31): an event with no non-deleted line at all shares its contract amount without
-// tax equally over every bleacher attached to it, deleted ones included, as its payments arrive.
+// Spec 06 (D27 to D29, unchanged) with spec 08's day: an event with no non-deleted line at all
+// shares its contract amount without tax equally over every bleacher attached to it, deleted ones
+// included, and each live bleacher earns its part in full on the start date.
 describe("bleacherEarnings: an event with no line items", () => {
-  const D1 = "2026-03-10T15:00:00.000Z";
-  const D2 = "2026-04-10T15:00:00.000Z";
-  const D3 = "2026-05-10T15:00:00.000Z";
   const forBleacher = (earnings: RoiEarning[], bleacherId: string) =>
     earnings.filter((e) => e.bleacherId === bleacherId);
 
-  it("E19 (D26 to D28): three bleachers share the whole amount equally, as the payments arrive, and the money stops at 100%", () => {
+  it("three bleachers share the whole amount equally, whatever their type, in full on the start date", () => {
     const earnings = bleacherEarnings(
       sources({
-        events: [event("E19", { contract_revenue_cents: 3_070_000 })],
+        events: [event("E19", { contract_revenue_cents: 3_070_000, event_start: "2026-12-20" })],
         assigned: [
-          // The type is not used: any type, and none, earns the same part.
           assigned("E19", "B1", T10),
           assigned("E19", "B2", T7),
           assigned("E19", "B3", null),
         ],
         attachedCounts: [attachedCount("E19", 3)],
-        payments: [
-          payment("p1", "E19", 1_000_000, D1),
-          payment("p2", "E19", 2_070_000, D2),
-          payment("p3", "E19", 50_000, D3),
-        ],
       }),
       usd,
     );
-    // The third payment is over the total and earns nothing, so it is left out: 2 per bleacher.
-    expect(earnings).toHaveLength(6);
-    for (const id of ["B1", "B2", "B3"]) {
-      const own = forBleacher(earnings, id);
-      expect(own.map((e) => [e.day, e.currency])).toEqual([
-        ["2026-03-10", "USD"],
-        ["2026-04-10", "USD"],
-      ]);
-      expect(own[0].cents).toBeCloseTo(333_333.33, 2);
-      expect(own[1].cents).toBeCloseTo(690_000, 2);
+    expect(earnings).toHaveLength(3);
+    for (const e of earnings) {
+      expect(e.day).toBe("2026-12-20");
+      expect(e.currency).toBe("USD");
+      expect(e.cents).toBeCloseTo(1_023_333.33, 2);
     }
     expect(earnings.reduce((sum, e) => sum + e.cents, 0)).toBeCloseTo(3_070_000, 4);
   });
 
-  it("E20 (tax): the part is the amount without the tax, and half of the total paid earns half of it", () => {
+  it("E30 (tax): the part is the amount without the tax", () => {
     const earnings = bleacherEarnings(
       sources({
-        events: [event("E20", { contract_revenue_cents: 3_334_500, tax_amount_cents: 247_000 })],
+        events: [event("E30", { contract_revenue_cents: 3_334_500, tax_amount_cents: 247_000 })],
         assigned: [
-          assigned("E20", "B1", T10),
-          assigned("E20", "B2", T10),
-          assigned("E20", "B3", T10),
+          assigned("E30", "B1", T10),
+          assigned("E30", "B2", T10),
+          assigned("E30", "B3", T10),
         ],
-        attachedCounts: [attachedCount("E20", 3)],
-        // 1,667,250 is half of G = 3,334,500.
-        payments: [payment("p1", "E20", 1_667_250, D1)],
+        attachedCounts: [attachedCount("E30", 3)],
       }),
       usd,
     );
-    // A = 3,087,500; each of three parts is 1,029,166.67; half of it is 514,583.33.
+    // A = 3,087,500; each of three parts is 1,029,166.67.
     expect(earnings).toHaveLength(3);
-    for (const e of earnings) expect(e.cents).toBeCloseTo(514_583.33, 2);
+    for (const e of earnings) expect(e.cents).toBeCloseTo(1_029_166.67, 2);
   });
 
-  it("E21 (tax by percent): with no tax amount the tax is backed out of the total with the percent", () => {
+  it("E31 (tax by percent): with no tax amount the tax is backed out of the total with the percent", () => {
     const earnings = bleacherEarnings(
       sources({
-        events: [event("E21", { contract_revenue_cents: 1_130_000, tax_percent: 13 })],
-        assigned: [assigned("E21", "B1", T10), assigned("E21", "B2", T10)],
-        attachedCounts: [attachedCount("E21", 2)],
-        payments: [payment("p1", "E21", 1_130_000, D1)],
+        events: [event("E31", { contract_revenue_cents: 1_130_000, tax_percent: 13 })],
+        assigned: [assigned("E31", "B1", T10), assigned("E31", "B2", T10)],
+        attachedCounts: [attachedCount("E31", 2)],
       }),
       usd,
     );
-    // The tax is 130,000 and A = 1,000,000: two bleachers paid in full earn 500,000 each.
     expect(earnings.map((e) => [e.bleacherId, e.cents])).toEqual([
       ["B1", 500_000],
       ["B2", 500_000],
     ]);
   });
 
-  it("E22 (D29): a deleted attached bleacher keeps its part, and the part goes to nobody", () => {
+  it("E32 (D29): a deleted attached bleacher keeps its part, and the part goes to nobody", () => {
     const earnings = bleacherEarnings(
       sources({
-        events: [event("E22", { contract_revenue_cents: 3_000_000 })],
+        events: [event("E32", { contract_revenue_cents: 3_000_000 })],
         // The assigned query leaves the deleted bleacher out; the count includes it.
-        assigned: [assigned("E22", "B1", T10), assigned("E22", "B2", T10)],
-        attachedCounts: [attachedCount("E22", 3)],
-        payments: [payment("p1", "E22", 3_000_000, D1)],
+        assigned: [assigned("E32", "B1", T10), assigned("E32", "B2", T10)],
+        attachedCounts: [attachedCount("E32", 3)],
       }),
       usd,
     );
@@ -521,68 +486,39 @@ describe("bleacherEarnings: an event with no line items", () => {
     ]);
   });
 
-  it("E23: a refund earns a negative amount, and the share goes 1.0 then 0.8", () => {
+  it("an event with one service line is not an event with no line items: it earns nothing, as before", () => {
     const earnings = bleacherEarnings(
       sources({
-        events: [event("E23", { contract_revenue_cents: 3_000_000 })],
-        assigned: [
-          assigned("E23", "B1", T10),
-          assigned("E23", "B2", T10),
-          assigned("E23", "B3", T10),
-        ],
-        attachedCounts: [attachedCount("E23", 3)],
-        payments: [payment("p1", "E23", 3_000_000, D1), payment("p2", "E23", -600_000, D2)],
-      }),
-      usd,
-    );
-    expect(earnings).toHaveLength(6);
-    for (const id of ["B1", "B2", "B3"]) {
-      const own = forBleacher(earnings, id);
-      expect(own[0].cents).toBeCloseTo(1_000_000, 4);
-      expect(own[1].cents).toBeCloseTo(-200_000, 4);
-      expect(own[1].day).toBe("2026-04-10");
-    }
-  });
-
-  it("E24: an event with one service line is not an event with no line items, and earns nothing as before", () => {
-    const earnings = bleacherEarnings(
-      sources({
-        events: [event("E24", { contract_revenue_cents: 3_000_000 })],
-        lines: [line("E24", null, 1, 100_000)],
-        assigned: [assigned("E24", "B1", T10)],
-        attachedCounts: [attachedCount("E24", 1)],
-        payments: [payment("p1", "E24", 100_000, D1)],
+        events: [event("E", { contract_revenue_cents: 3_000_000 })],
+        lines: [line("E", null, 1, 100_000)],
+        assigned: [assigned("E", "B1", T10)],
+        attachedCounts: [attachedCount("E", 1)],
       }),
       usd,
     );
     expect(earnings).toEqual([]);
   });
 
-  it("with a bleacher line the event follows spec 02 and its contract amount is not used", () => {
-    // A line was added later: the event leaves the no-line rule at once (§4).
+  it("with a bleacher line the event follows its lines and its contract amount is not used", () => {
     const earnings = bleacherEarnings(
       sources({
         events: [event("E", { contract_revenue_cents: 3_000_000 })],
         lines: [line("E", T10, 1, 100_000)],
         assigned: [assigned("E", "B10", T10), assigned("E", "B7", T7)],
         attachedCounts: [attachedCount("E", 2)],
-        payments: [payment("p1", "E", 100_000, D1)],
       }),
       usd,
     );
-    expect(earnings).toEqual([
-      { bleacherId: "B10", day: "2026-03-10", currency: "USD", cents: 100_000 },
-    ]);
+    expect(earnings).toEqual([{ bleacherId: "B10", day: START, currency: "USD", cents: 100_000 }]);
   });
 
-  describe("E25: nothing to share", () => {
+  describe("E33: nothing to share", () => {
     const base = (over: Partial<RoiEventRow>, parts: Partial<RevenueSources> = {}) =>
       bleacherEarnings(
         sources({
           events: [event("E", over)],
           assigned: [assigned("E", "B1", T10), assigned("E", "B2", T10)],
           attachedCounts: [attachedCount("E", 2)],
-          payments: [payment("p1", "E", 500_000, D1)],
           ...parts,
         }),
         usd,
@@ -591,8 +527,8 @@ describe("bleacherEarnings: an event with no line items", () => {
     it.each([
       ["empty", null],
       ["0", 0],
-      ["negative", -500_000],
-    ])("a contract amount that is %s earns nothing, whatever was paid", (_label, amount) => {
+      ["1 or less (negative)", -500_000],
+    ])("a contract amount that is %s earns nothing", (_label, amount) => {
       expect(base({ contract_revenue_cents: amount })).toEqual([]);
     });
 
@@ -615,61 +551,24 @@ describe("bleacherEarnings: an event with no line items", () => {
     });
   });
 
-  describe("E26 (D30): the currency is the event's, as before", () => {
-    const currencyOf = (e: RoiEventRow): Currency =>
-      e.sales_office_uuid === "office-ca" ? "CAD" : "USD";
-    const run = (office: string | null) =>
-      bleacherEarnings(
-        sources({
-          events: [event("E", { sales_office_uuid: office, contract_revenue_cents: 1_000_000 })],
-          assigned: [assigned("E", "B1", T10), assigned("E", "B2", T10)],
-          attachedCounts: [attachedCount("E", 2)],
-          payments: [
-            payment("usd", "E", 500_000, D1, { currency: "USD" }),
-            payment("cad", "E", 500_000, D2, { currency: "CAD" }),
-          ],
-        }),
-        currencyOf,
-      );
-
-    it("an event with no sales office is USD: a USD payment counts and a CAD payment does not", () => {
-      const earnings = run(null);
-      expect(earnings.map((e) => [e.bleacherId, e.day, e.currency, e.cents])).toEqual([
-        ["B1", "2026-03-10", "USD", 250_000],
-        ["B2", "2026-03-10", "USD", 250_000],
-      ]);
-    });
-
-    it("an event of a CAD office is CAD: it is the other way round", () => {
-      const earnings = run("office-ca");
-      expect(earnings.map((e) => [e.bleacherId, e.day, e.currency, e.cents])).toEqual([
-        ["B1", "2026-04-10", "CAD", 250_000],
-        ["B2", "2026-04-10", "CAD", 250_000],
-      ]);
-    });
-  });
-
   it("a bleacher listed twice in one event is one earner, and the count of attached bleachers is the divisor", () => {
     const earnings = bleacherEarnings(
       sources({
         events: [event("E", { contract_revenue_cents: 1_000_000 })],
         assigned: [assigned("E", "B1", T10), assigned("E", "B1", T10)],
         attachedCounts: [attachedCount("E", 1)],
-        payments: [payment("p1", "E", 1_000_000, D1)],
       }),
       usd,
     );
-    expect(earnings).toEqual([
-      { bleacherId: "B1", day: "2026-03-10", currency: "USD", cents: 1_000_000 },
-    ]);
+    expect(earnings).toEqual([{ bleacherId: "B1", day: START, currency: "USD", cents: 1_000_000 }]);
   });
 
   it("two such events share a bleacher: it earns from each, on the days of each", () => {
     const earnings = bleacherEarnings(
       sources({
         events: [
-          event("E-a", { contract_revenue_cents: 1_000_000 }),
-          event("E-b", { contract_revenue_cents: 600_000 }),
+          event("E-a", { contract_revenue_cents: 1_000_000, event_start: "2026-03-10" }),
+          event("E-b", { contract_revenue_cents: 600_000, event_start: "2026-04-10" }),
         ],
         assigned: [
           assigned("E-a", "B1", T10),
@@ -677,35 +576,16 @@ describe("bleacherEarnings: an event with no line items", () => {
           assigned("E-b", "B1", T10),
         ],
         attachedCounts: [attachedCount("E-a", 2), attachedCount("E-b", 1)],
-        payments: [payment("pa", "E-a", 1_000_000, D1), payment("pb", "E-b", 300_000, D2)],
       }),
       usd,
     );
-    // B1 gets 500,000 from E-a on the 10th of March and half of 600,000 from E-b on the 10th of April.
     expect(forBleacher(earnings, "B1").map((e) => [e.day, e.cents])).toEqual([
       ["2026-03-10", 500_000],
-      ["2026-04-10", 300_000],
+      ["2026-04-10", 600_000],
     ]);
     expect(forBleacher(earnings, "B2").map((e) => [e.day, e.cents])).toEqual([
       ["2026-03-10", 500_000],
     ]);
-  });
-
-  it("a payment that is deleted or not succeeded earns nothing", () => {
-    const earnings = bleacherEarnings(
-      sources({
-        events: [event("E", { contract_revenue_cents: 1_000_000 })],
-        assigned: [assigned("E", "B1", T10)],
-        attachedCounts: [attachedCount("E", 1)],
-        payments: [
-          payment("deleted", "E", 1_000_000, D1, { deleted_at: "2026-03-11T10:00:00.000Z" }),
-          payment("pending", "E", 1_000_000, D2, { status: "pending" }),
-          payment("failed", "E", 1_000_000, D3, { status: "failed" }),
-        ],
-      }),
-      usd,
-    );
-    expect(earnings).toEqual([]);
   });
 
   it("the divisor is never below the number of live earners: a count that lags behind is not trusted", () => {
@@ -715,7 +595,6 @@ describe("bleacherEarnings: an event with no line items", () => {
         events: [event("E", { contract_revenue_cents: 1_000_000 })],
         assigned: [assigned("E", "B1", T10), assigned("E", "B2", T10)],
         attachedCounts: [attachedCount("E", 1)],
-        payments: [payment("p1", "E", 1_000_000, D1)],
       }),
       usd,
     );
@@ -728,7 +607,6 @@ describe("bleacherEarnings: an event with no line items", () => {
       sources({
         events: [event("E", { contract_revenue_cents: 1_000_000 })],
         assigned: [assigned("E", "B1", T10), assigned("E", "B2", T10)],
-        payments: [payment("p1", "E", 1_000_000, D1)],
       }),
       usd,
     );
@@ -744,180 +622,130 @@ describe("bleacherEarnings: an event with no line items", () => {
         events: [event("E", { contract_revenue_cents: 1_000_000 })],
         assigned: [assigned("E", "B1", T10)],
         attachedCounts: [attachedCount("OTHER", 9), attachedCount(null, 9), attachedCount("E", 2)],
-        payments: [payment("p1", "E", 1_000_000, D1)],
       }),
       usd,
     );
     expect(earnings.map((e) => [e.bleacherId, e.cents])).toEqual([["B1", 500_000]]);
   });
 
-  it("does not change the rows it is given", () => {
-    const input = sources({
-      events: [event("E", { contract_revenue_cents: 3_070_000 })],
-      assigned: [assigned("E", "B1", T10), assigned("E", "B2", null)],
-      attachedCounts: [attachedCount("E", 3)],
-      payments: [payment("p2", "E", 2_070_000, D2), payment("p1", "E", 1_000_000, D1)],
-    });
-    const before = JSON.stringify(input);
-    bleacherEarnings(input, usd);
-    expect(JSON.stringify(input)).toBe(before);
+  it("an event with no line items and no start date earns nothing", () => {
+    expect(
+      bleacherEarnings(
+        sources({
+          events: [event("E", { contract_revenue_cents: 1_000_000, event_start: null })],
+          assigned: [assigned("E", "B1", T10)],
+          attachedCounts: [attachedCount("E", 1)],
+        }),
+        usd,
+      ),
+    ).toEqual([]);
   });
 });
 
-// docs/specs/accountant-roi-07-breakdown.md §1 (R15, R21) and §3 (B1, B2, B4): the rows behind the
-// modal. A row is one counted payment for one bleacher of its event; a row of 0 is kept (D35), and a
-// payment the numbers do not count is not a row (D37).
-describe("bleacherEarningRows (R15)", () => {
-  const MAR_3 = "2031-03-03T17:00:00.000Z";
-  const APR_9 = "2031-04-09T17:00:00.000Z";
-  const MAY_2 = "2031-05-02T17:00:00.000Z";
-  const JUN_1 = "2031-06-01T17:00:00.000Z";
-
+// The rows behind the modal (spec 07 R15, changed by spec 08 R24): one row for each event and live
+// bleacher, the rows of 0 kept (D35).
+describe("bleacherEarningRows (R24)", () => {
   const rowsOf = (parts: Partial<RevenueSources>, currencyOf: (e: RoiEventRow) => Currency = usd) =>
     bleacherEarningRows(sources(parts), currencyOf);
 
-  /** The event of B1: total with tax 33,345, the 15-row is 3,895. */
-  const b1 = (extra: Partial<RevenueSources> = {}): Partial<RevenueSources> => ({
-    events: [E1_EVENT("E1", { event_name: "Spring Fair" })],
-    lines: E1_LINES("E1"),
-    assigned: [assigned("E1", "B15", T15)],
-    payments: [
-      payment("p1", "E1", 1_667_250, MAR_3),
-      payment("p2", "E1", 1_667_250, APR_9),
-      payment("p3", "E1", 100_000, MAY_2),
-    ],
-    ...extra,
-  });
-
-  it("B1: one row for each payment, the one that came after full payment earns $0", () => {
-    const rows = rowsOf(b1());
+  it("one row for each event and live bleacher, with the event's id and name and the start date", () => {
+    const rows = rowsOf({
+      events: [E1_EVENT("E1", { event_name: "Spring Fair", event_start: "2031-03-03" })],
+      lines: E1_LINES("E1"),
+      assigned: [assigned("E1", "B15", T15), assigned("E1", "B10", T10)],
+    });
     expect(rows).toEqual([
       {
         bleacherId: "B15",
         eventId: "E1",
         eventName: "Spring Fair",
-        paymentId: "p1",
         day: "2031-03-03",
         currency: "USD",
-        paymentCents: 1_667_250,
-        cents: expect.closeTo(194_750, 6),
+        cents: 389_500,
       },
       {
-        bleacherId: "B15",
+        bleacherId: "B10",
         eventId: "E1",
         eventName: "Spring Fair",
-        paymentId: "p2",
-        day: "2031-04-09",
+        day: "2031-03-03",
         currency: "USD",
-        paymentCents: 1_667_250,
-        cents: expect.closeTo(194_750, 6),
-      },
-      {
-        bleacherId: "B15",
-        eventId: "E1",
-        eventName: "Spring Fair",
-        paymentId: "p3",
-        day: "2031-05-02",
-        currency: "USD",
-        paymentCents: 100_000,
-        cents: 0,
+        cents: 294_500,
       },
     ]);
-    expect(rows.reduce((sum, r) => sum + r.cents, 0)).toBeCloseTo(389_500, 6);
   });
 
-  it("B2: a refund is a row with a negative payment and a negative earning", () => {
-    const rows = rowsOf(
-      b1({
-        payments: [
-          payment("p1", "E1", 1_667_250, MAR_3),
-          payment("p2", "E1", 1_667_250, APR_9),
-          payment("p3", "E1", 100_000, MAY_2),
-          payment("p4", "E1", -500_000, JUN_1),
-        ],
-      }),
+  it("has no payment field: a row is an event, not a payment", () => {
+    const [row] = rowsOf({
+      events: [event("E")],
+      lines: [line("E", T10, 1, 310_000)],
+      assigned: [assigned("E", "B10", T10)],
+    });
+    expect(Object.keys(row).sort()).toEqual(
+      ["bleacherId", "cents", "currency", "day", "eventId", "eventName"].sort(),
     );
-    expect(rows).toHaveLength(4);
-    expect(rows[3]).toMatchObject({ paymentId: "p4", day: "2031-06-01", paymentCents: -500_000 });
-    expect(rows[3].cents).toBeCloseTo(-46_723.65, 2);
-    expect(rows.reduce((sum, r) => sum + r.cents, 0)).toBeCloseTo(342_776.35, 2);
   });
 
-  it("B4: a bleacher that earns nothing from the event has a row of $0 for each payment", () => {
-    // 10 Row x 2 at 3,100 and 7 Row x 1 at 2,200 (E6): G = 8,400, paid in full by two payments. The
-    // 15-row has no line of its type.
+  it("carries null for an event with no name", () => {
     const rows = rowsOf({
-      events: [event("E6", { event_name: "Fall Classic" })],
-      lines: [line("E6", T10, 2, 310_000), line("E6", T7, 1, 220_000)],
-      assigned: [assigned("E6", "B15", T15)],
-      payments: [payment("p1", "E6", 420_000, MAR_3), payment("p2", "E6", 420_000, APR_9)],
+      events: [event("E")],
+      lines: [line("E", T10, 1, 310_000)],
+      assigned: [assigned("E", "B10", T10)],
     });
-    expect(rows.map((r) => [r.paymentId, r.paymentCents, r.cents])).toEqual([
-      ["p1", 420_000, 0],
-      ["p2", 420_000, 0],
-    ]);
+    expect(rows.every((r) => r.eventName === null)).toBe(true);
   });
 
-  it("B4: every bleacher of the event gets its own row for the payment, the earners and the one that earns nothing", () => {
-    const rows = rowsOf({
-      events: [event("E6")],
-      lines: [line("E6", T10, 2, 310_000), line("E6", T7, 1, 220_000)],
-      assigned: [assigned("E6", "B10", T10), assigned("E6", "B7", T7), assigned("E6", "B15", T15)],
-      payments: [payment("p1", "E6", 840_000, MAR_3)],
-    });
-    expect(rows.map((r) => [r.bleacherId, r.cents])).toEqual([
-      ["B10", 310_000],
-      ["B7", 220_000],
-      ["B15", 0],
-    ]);
-  });
-
-  describe("a counted payment that earns nothing is a row of 0 (D35)", () => {
+  describe("an event the bleacher is attached to that earns nothing is a row of 0 (D35)", () => {
     it("a bleacher with no type", () => {
       const rows = rowsOf({
         events: [event("E")],
         lines: [line("E", T10, 1, 310_000)],
         assigned: [assigned("E", "B-untyped", null)],
-        payments: [payment("p1", "E", 310_000, MAR_3)],
       });
-      expect(rows.map((r) => [r.bleacherId, r.paymentId, r.cents])).toEqual([
-        ["B-untyped", "p1", 0],
+      expect(rows.map((r) => [r.bleacherId, r.eventId, r.cents])).toEqual([["B-untyped", "E", 0]]);
+    });
+
+    it("a bleacher of a type with no line in the event", () => {
+      const rows = rowsOf({
+        events: [event("E6")],
+        lines: [line("E6", T10, 2, 310_000), line("E6", T7, 1, 220_000)],
+        assigned: [
+          assigned("E6", "B10", T10),
+          assigned("E6", "B7", T7),
+          assigned("E6", "B15", T15),
+        ],
+      });
+      expect(rows.map((r) => [r.bleacherId, r.cents])).toEqual([
+        ["B10", 310_000],
+        ["B7", 220_000],
+        ["B15", 0],
       ]);
     });
 
-    it("an event whose lines add up to 0: nothing to share (R4)", () => {
+    it("an event whose lines add up to 0", () => {
       const rows = rowsOf({
         events: [event("E")],
         lines: [line("E", T10, 1, 310_000), line("E", null, 1, -310_000)],
         assigned: [assigned("E", "B10", T10)],
-        payments: [payment("p1", "E", 310_000, MAR_3)],
       });
-      expect(rows.map((r) => [r.bleacherId, r.paymentId, r.cents])).toEqual([["B10", "p1", 0]]);
+      expect(rows.map((r) => [r.bleacherId, r.cents])).toEqual([["B10", 0]]);
     });
 
-    it("an event with only service lines: no price for any bleacher", () => {
+    it("an event with only service lines", () => {
       const rows = rowsOf({
         events: [event("E")],
         lines: [line("E", null, 1, 100_000)],
         assigned: [assigned("E", "B10", T10)],
-        payments: [payment("p1", "E", 100_000, MAR_3)],
       });
-      expect(rows.map((r) => [r.bleacherId, r.paymentId, r.cents])).toEqual([["B10", "p1", 0]]);
+      expect(rows.map((r) => [r.bleacherId, r.cents])).toEqual([["B10", 0]]);
     });
 
-    it("a payment above 100% of the event", () => {
-      const rows = rowsOf(b1());
-      expect(rows.at(-1)).toMatchObject({ paymentId: "p3", cents: 0 });
-    });
-
-    it("an event with no line items and no contract amount (R4b)", () => {
+    it("an event with no line items and no contract amount", () => {
       const rows = rowsOf({
         events: [event("E", { contract_revenue_cents: null })],
         assigned: [assigned("E", "B10", T10)],
         attachedCounts: [attachedCount("E", 1)],
-        payments: [payment("p1", "E", 100_000, MAR_3)],
       });
-      expect(rows.map((r) => [r.bleacherId, r.paymentId, r.cents])).toEqual([["B10", "p1", 0]]);
+      expect(rows.map((r) => [r.bleacherId, r.cents])).toEqual([["B10", 0]]);
     });
 
     it("an event with no line items and a tax as large as its contract amount", () => {
@@ -925,201 +753,102 @@ describe("bleacherEarningRows (R15)", () => {
         events: [event("E", { contract_revenue_cents: 1_000_000, tax_amount_cents: 1_000_000 })],
         assigned: [assigned("E", "B10", T10)],
         attachedCounts: [attachedCount("E", 1)],
-        payments: [payment("p1", "E", 100_000, MAR_3)],
       });
-      expect(rows.map((r) => [r.paymentId, r.cents])).toEqual([["p1", 0]]);
+      expect(rows.map((r) => [r.bleacherId, r.cents])).toEqual([["B10", 0]]);
     });
 
-    it("a refund on a bleacher that earns nothing is a row of 0, not of -0", () => {
+    it("is 0, not -0", () => {
+      const rows = rowsOf({
+        events: [event("E", { contract_revenue_cents: 0 })],
+        assigned: [assigned("E", "B10", T10)],
+      });
+      expect(rows.map((r) => Object.is(r.cents, 0))).toEqual([true]);
+    });
+  });
+
+  describe("what is not a row", () => {
+    it("an event that is not in `events`", () => {
+      expect(
+        rowsOf({
+          events: [],
+          lines: [line("E", T10, 1, 310_000)],
+          assigned: [assigned("E", "B10", T10)],
+        }),
+      ).toEqual([]);
+    });
+
+    it("a deleted bleacher: it is not in the assigned rows", () => {
       const rows = rowsOf({
         events: [event("E")],
         lines: [line("E", T10, 1, 310_000)],
-        assigned: [assigned("E", "B-untyped", null)],
-        payments: [payment("p1", "E", 310_000, MAR_3), payment("p2", "E", -100_000, APR_9)],
+        assigned: [assigned("E", "B-live", T10)],
       });
-      expect(rows.map((r) => Object.is(r.cents, 0))).toEqual([true, true]);
-    });
-  });
-
-  describe("a payment the numbers do not count is not a row (D37, R5)", () => {
-    const only = (p: ReturnType<typeof payment>) =>
-      rowsOf(b1({ payments: [payment("ok", "E1", 1_667_250, MAR_3), p] })).map((r) => r.paymentId);
-
-    it("a deleted payment", () => {
-      expect(
-        only(payment("x", "E1", 1_000, APR_9, { deleted_at: "2031-04-10T10:00:00.000Z" })),
-      ).toEqual(["ok"]);
-    });
-
-    it.each(["pending", "failed", "canceled", "refunded"])("a %s payment", (status) => {
-      expect(only(payment("x", "E1", 1_000, APR_9, { status }))).toEqual(["ok"]);
-    });
-
-    it("a payment in another currency than the event's", () => {
-      expect(only(payment("x", "E1", 1_000, APR_9, { currency: "CAD" }))).toEqual(["ok"]);
-    });
-
-    it("a payment whose day cannot be read", () => {
-      expect(
-        only(payment("x", "E1", 1_000, APR_9, { paid_at: "not a date", created_at: "not a date" })),
-      ).toEqual(["ok"]);
-    });
-
-    it("a payment of another event", () => {
-      expect(only(payment("x", "E-other", 1_000, APR_9))).toEqual(["ok"]);
-    });
-  });
-
-  describe("an event or a bleacher that is not counted has no rows (R20)", () => {
-    it("an event that is not in `events`: not booked, unsigned changes, or deleted", () => {
-      const rows = rowsOf(b1({ events: [] }));
-      expect(rows).toEqual([]);
-    });
-
-    it("a deleted bleacher is not in the assigned rows, so it has no row", () => {
-      const rows = rowsOf(b1({ assigned: [assigned("E1", "B-live", T15)] }));
       expect(new Set(rows.map((r) => r.bleacherId))).toEqual(new Set(["B-live"]));
     });
 
-    it("an event with no live bleacher has no rows: the money goes to nobody", () => {
-      expect(rowsOf(b1({ assigned: [] }))).toEqual([]);
-    });
-
-    it("an event with no counted payment has no rows", () => {
-      expect(rowsOf(b1({ payments: [] }))).toEqual([]);
+    it("an event with no live bleacher", () => {
+      expect(rowsOf({ events: [event("E")], lines: [line("E", T10, 1, 310_000)] })).toEqual([]);
     });
   });
 
-  describe("events with no line items (spec 06)", () => {
-    it("one row for each payment and bleacher, equal parts, and the payment over 100% is a row of 0", () => {
-      const rows = rowsOf({
-        events: [event("E19", { event_name: "No lines", contract_revenue_cents: 3_070_000 })],
-        assigned: [
-          assigned("E19", "B1", T10),
-          assigned("E19", "B2", T7),
-          assigned("E19", "B3", null),
-        ],
-        attachedCounts: [attachedCount("E19", 3)],
-        payments: [
-          payment("p1", "E19", 1_000_000, MAR_3),
-          payment("p2", "E19", 2_070_000, APR_9),
-          payment("p3", "E19", 50_000, MAY_2),
-        ],
-      });
-      expect(rows).toHaveLength(9);
-      expect(rows.filter((r) => r.paymentId === "p3").every((r) => r.cents === 0)).toBe(true);
-      const first = rows.filter((r) => r.paymentId === "p1");
-      expect(first.map((r) => r.bleacherId)).toEqual(["B1", "B2", "B3"]);
-      for (const r of first) {
-        expect(r.cents).toBeCloseTo(333_333.33, 2);
-        expect(r.eventName).toBe("No lines");
-        expect(r.paymentCents).toBe(1_000_000);
-      }
+  it("a bleacher attached twice to one event has one row", () => {
+    const rows = rowsOf({
+      events: [event("E")],
+      lines: [line("E", T10, 1, 310_000)],
+      assigned: [assigned("E", "B10", T10), assigned("E", "B10", T10)],
     });
-
-    it("a deleted attached bleacher keeps its part: its payment rows are not in the live bleachers' rows", () => {
-      const rows = rowsOf({
-        events: [event("E22", { contract_revenue_cents: 3_000_000 })],
-        assigned: [assigned("E22", "B1", T10), assigned("E22", "B2", T10)],
-        attachedCounts: [attachedCount("E22", 3)],
-        payments: [payment("p1", "E22", 3_000_000, MAR_3)],
-      });
-      expect(rows.map((r) => [r.bleacherId, r.cents])).toEqual([
-        ["B1", 1_000_000],
-        ["B2", 1_000_000],
-      ]);
-    });
+    expect(rows).toHaveLength(1);
   });
 
-  describe("the fields of a row", () => {
-    it("carries the event's id and name, and null for an event with no name", () => {
-      const named = rowsOf(b1());
-      expect(named.every((r) => r.eventId === "E1" && r.eventName === "Spring Fair")).toBe(true);
-      const unnamed = rowsOf(b1({ events: [E1_EVENT("E1")] }));
-      expect(unnamed.every((r) => r.eventName === null)).toBe(true);
-    });
-
-    it("carries the payment as it is, in the event's currency, and the Toronto day of its paid_at", () => {
-      const currencyOf = (e: RoiEventRow): Currency =>
-        e.sales_office_uuid === "office-ca" ? "CAD" : "USD";
-      const rows = rowsOf(
-        {
-          events: [event("E", { sales_office_uuid: "office-ca" })],
-          lines: [line("E", T10, 1, 100_000)],
-          assigned: [assigned("E", "B10", T10)],
-          // 03:00 UTC on Nov 10 is still Nov 9 in Toronto (D5).
-          payments: [
-            payment("p1", "E", 100_000, "2031-11-10T03:00:00.000Z", { currency: "CAD" }),
-            payment("usd", "E", 100_000, "2031-11-11T03:00:00.000Z", { currency: "USD" }),
-          ],
-        },
-        currencyOf,
-      );
-      expect(rows).toEqual([
-        {
-          bleacherId: "B10",
-          eventId: "E",
-          eventName: null,
-          paymentId: "p1",
-          day: "2031-11-09",
-          currency: "CAD",
-          paymentCents: 100_000,
-          cents: 100_000,
-        },
-      ]);
-    });
-
-    it("lists the payments in the order they arrived, not the order they were given", () => {
-      const rows = rowsOf(
-        b1({
-          payments: [
-            payment("late", "E1", 1_667_250, APR_9),
-            payment("early", "E1", 1_667_250, MAR_3),
-          ],
-        }),
-      );
-      expect(rows.map((r) => r.paymentId)).toEqual(["early", "late"]);
-    });
-
-    it("lists a bleacher attached twice to one event once for each payment", () => {
-      const rows = rowsOf(
-        b1({ assigned: [assigned("E1", "B15", T15), assigned("E1", "B15", T15)] }),
-      );
-      expect(rows.map((r) => r.paymentId)).toEqual(["p1", "p2", "p3"]);
-    });
+  it("the currency of a row is the event's", () => {
+    const currencyOf = (e: RoiEventRow): Currency =>
+      e.address_state_province === "Ontario" ? "CAD" : "USD";
+    const rows = rowsOf(
+      {
+        events: [event("E", { address_state_province: "Ontario" })],
+        lines: [line("E", T10, 1, 100_000)],
+        assigned: [assigned("E", "B10", T10)],
+      },
+      currencyOf,
+    );
+    expect(rows[0]).toMatchObject({ currency: "CAD", cents: 100_000 });
   });
 
   it("does not change the rows it is given", () => {
-    const input = sources(b1());
+    const input = sources({
+      events: [E1_EVENT("E1")],
+      lines: E1_LINES("E1"),
+      assigned: [assigned("E1", "B15", T15)],
+      attachedCounts: [attachedCount("E1", 1)],
+    });
     const before = JSON.stringify(input);
     bleacherEarningRows(input, usd);
+    bleacherEarnings(input, usd);
     expect(JSON.stringify(input)).toBe(before);
   });
 });
 
-describe("toEarnings (R21)", () => {
+describe("toEarnings", () => {
   const row = (over: Partial<RoiEarningRow>): RoiEarningRow => ({
     bleacherId: "B1",
     eventId: "E",
     eventName: "Event",
-    paymentId: "p",
     day: "2031-03-03",
     currency: "USD",
-    paymentCents: 1_000,
     cents: 500,
     ...over,
   });
 
   it("keeps the rows with cents other than 0, as RoiEarning, in their order", () => {
     const earnings = toEarnings([
-      row({ paymentId: "a", cents: 500, day: "2031-03-03" }),
-      row({ paymentId: "b", cents: 0 }),
-      row({ paymentId: "c", cents: -250, day: "2031-04-04", currency: "CAD", bleacherId: "B2" }),
-      row({ paymentId: "d", cents: -0 }),
+      row({ eventId: "a", cents: 500, day: "2031-03-03" }),
+      row({ eventId: "b", cents: 0 }),
+      row({ eventId: "c", cents: 250, day: "2031-04-04", currency: "CAD", bleacherId: "B2" }),
+      row({ eventId: "d", cents: -0 }),
     ]);
     expect(earnings).toEqual([
       { bleacherId: "B1", day: "2031-03-03", currency: "USD", cents: 500 },
-      { bleacherId: "B2", day: "2031-04-04", currency: "CAD", cents: -250 },
+      { bleacherId: "B2", day: "2031-04-04", currency: "CAD", cents: 250 },
     ]);
   });
 
@@ -1132,28 +861,14 @@ describe("toEarnings (R21)", () => {
     const rows = Object.freeze([Object.freeze(row({})), Object.freeze(row({ cents: 0 }))]);
     expect(() => toEarnings(rows)).not.toThrow();
   });
-});
 
-describe("R21: bleacherEarnings returns what it returned before", () => {
-  const currencyOf = (e: RoiEventRow): Currency =>
-    e.sales_office_uuid === "office-ca" ? "CAD" : "USD";
-
-  it("toEarnings(bleacherEarningRows(x)) equals bleacherEarnings(x) on every sources this file builds", () => {
-    // The tests above built these; a guard against running this test alone.
-    expect(BUILT.length).toBeGreaterThan(20);
-    for (const built of BUILT) {
-      expect(toEarnings(bleacherEarningRows(built, currencyOf))).toEqual(
-        bleacherEarnings(built, currencyOf),
-      );
-    }
-  });
-
-  it("bleacherEarnings leaves out every row of 0 and nothing else", () => {
-    for (const built of BUILT) {
-      const rows = bleacherEarningRows(built, currencyOf);
-      const earnings = bleacherEarnings(built, currencyOf);
-      expect(earnings).toHaveLength(rows.filter((r) => r.cents !== 0).length);
-      expect(earnings.every((e) => e.cents !== 0)).toBe(true);
-    }
+  it("bleacherEarnings is toEarnings of the rows", () => {
+    const src = sources({
+      events: [E1_EVENT("E1")],
+      lines: E1_LINES("E1"),
+      assigned: [assigned("E1", "B15", T15), assigned("E1", "B-none", null)],
+    });
+    expect(bleacherEarnings(src, usd)).toEqual(toEarnings(bleacherEarningRows(src, usd)));
+    expect(bleacherEarnings(src, usd)).toHaveLength(1);
   });
 });
