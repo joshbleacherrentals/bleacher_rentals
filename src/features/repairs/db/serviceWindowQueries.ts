@@ -24,16 +24,22 @@ export type RawServiceBleacherRow = {
   zoneName: string | null;
 };
 
-/** One bleacher with its model number, the name of its type and the name of its current zone. */
+/**
+ * One bleacher with its model, the name of its type and the name of its current zone. The model is
+ * the name of the row of `BleacherModels` that `Bleachers.model_uuid` points to (the card keeps
+ * the label "Model number" and the field `modelNumber`); null when the bleacher has no model or
+ * the model is not on this device (docs/specs/bleacher-models-and-asset-value.md §3.6).
+ */
 export function buildServiceBleacherQuery(bleacherUuid: string) {
   return db
     .selectFrom("Bleachers as b")
+    .leftJoin("BleacherModels as m", "m.id", "b.model_uuid")
     .leftJoin("BleacherTypes as t", "t.id", "b.bleacher_type_uuid")
     .leftJoin("Zones as z", "z.id", "b.zone_uuid")
     .select([
       "b.id as id",
       "b.bleacher_number as bleacherNumber",
-      "b.model_number as modelNumber",
+      "m.name as modelNumber",
       "t.name as typeName",
       "z.display_name as zoneName",
     ])

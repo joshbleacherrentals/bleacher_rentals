@@ -387,16 +387,30 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"Bleachers": {
+                },"BleacherModels": {
                   Row: {
-                    "asset_value_cents": number | null,"bleacher_number": number,"bleacher_rows": number,"bleacher_seats": number,"bleacher_type_uuid": string | null,"created_at": string,"created_by": string | null,"deleted": boolean,"gvwr": number | null,"height_folded_ft": number | null,"hitch_type": string | null,"id": string,"linxup_device_id": string | null,"manufacturer": string | null,"model_number": string | null,"nvis_pdf_path": string | null,"opening_direction": Database["public"]['Enums']["bleacher_opening_dir"] | null,"storage_location_uuid": string | null,"summer_account_manager_uuid": string | null,"summer_home_base_uuid": string | null,"tag_number": string | null,"trailer_height_in": number | null,"trailer_length": number | null,"trailer_length_in": number | null,"updated_at": string | null,"updated_by": string | null,"vin_number": string | null,"winter_account_manager_uuid": string | null,"winter_home_base_uuid": string | null,"zone_uuid": string | null
+                    "created_at": string,"id": string,"name": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "asset_value_cents"?: number | null,"bleacher_number": number,"bleacher_rows": number,"bleacher_seats": number,"bleacher_type_uuid"?: string | null,"created_at"?: string,"created_by"?: string | null,"deleted"?: boolean,"gvwr"?: number | null,"height_folded_ft"?: number | null,"hitch_type"?: string | null,"id"?: string,"linxup_device_id"?: string | null,"manufacturer"?: string | null,"model_number"?: string | null,"nvis_pdf_path"?: string | null,"opening_direction"?: Database["public"]['Enums']["bleacher_opening_dir"] | null,"storage_location_uuid"?: string | null,"summer_account_manager_uuid"?: string | null,"summer_home_base_uuid"?: string | null,"tag_number"?: string | null,"trailer_height_in"?: number | null,"trailer_length"?: number | null,"trailer_length_in"?: number | null,"updated_at"?: string | null,"updated_by"?: string | null,"vin_number"?: string | null,"winter_account_manager_uuid"?: string | null,"winter_home_base_uuid"?: string | null,"zone_uuid"?: string | null
+                    "created_at"?: string,"id"?: string,"name": string
                   }
                   Update: {
-                    "asset_value_cents"?: number | null,"bleacher_number"?: number,"bleacher_rows"?: number,"bleacher_seats"?: number,"bleacher_type_uuid"?: string | null,"created_at"?: string,"created_by"?: string | null,"deleted"?: boolean,"gvwr"?: number | null,"height_folded_ft"?: number | null,"hitch_type"?: string | null,"id"?: string,"linxup_device_id"?: string | null,"manufacturer"?: string | null,"model_number"?: string | null,"nvis_pdf_path"?: string | null,"opening_direction"?: Database["public"]['Enums']["bleacher_opening_dir"] | null,"storage_location_uuid"?: string | null,"summer_account_manager_uuid"?: string | null,"summer_home_base_uuid"?: string | null,"tag_number"?: string | null,"trailer_height_in"?: number | null,"trailer_length"?: number | null,"trailer_length_in"?: number | null,"updated_at"?: string | null,"updated_by"?: string | null,"vin_number"?: string | null,"winter_account_manager_uuid"?: string | null,"winter_home_base_uuid"?: string | null,"zone_uuid"?: string | null
+                    "created_at"?: string,"id"?: string,"name"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"Bleachers": {
+                  Row: {
+                    "asset_value_cents": number | null,"bleacher_number": number,"bleacher_rows": number,"bleacher_seats": number,"bleacher_type_uuid": string | null,"created_at": string,"created_by": string | null,"deleted": boolean,"gvwr": number | null,"height_folded_ft": number | null,"hitch_type": string | null,"id": string,"linxup_device_id": string | null,"manufacturer": string | null,"model_uuid": string | null,"nvis_pdf_path": string | null,"opening_direction": Database["public"]['Enums']["bleacher_opening_dir"] | null,"storage_location_uuid": string | null,"summer_account_manager_uuid": string | null,"summer_home_base_uuid": string | null,"tag_number": string | null,"trailer_height_in": number | null,"trailer_length": number | null,"trailer_length_in": number | null,"updated_at": string | null,"updated_by": string | null,"vin_number": string | null,"winter_account_manager_uuid": string | null,"winter_home_base_uuid": string | null,"zone_uuid": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "asset_value_cents"?: number | null,"bleacher_number": number,"bleacher_rows": number,"bleacher_seats": number,"bleacher_type_uuid"?: string | null,"created_at"?: string,"created_by"?: string | null,"deleted"?: boolean,"gvwr"?: number | null,"height_folded_ft"?: number | null,"hitch_type"?: string | null,"id"?: string,"linxup_device_id"?: string | null,"manufacturer"?: string | null,"model_uuid"?: string | null,"nvis_pdf_path"?: string | null,"opening_direction"?: Database["public"]['Enums']["bleacher_opening_dir"] | null,"storage_location_uuid"?: string | null,"summer_account_manager_uuid"?: string | null,"summer_home_base_uuid"?: string | null,"tag_number"?: string | null,"trailer_height_in"?: number | null,"trailer_length"?: number | null,"trailer_length_in"?: number | null,"updated_at"?: string | null,"updated_by"?: string | null,"vin_number"?: string | null,"winter_account_manager_uuid"?: string | null,"winter_home_base_uuid"?: string | null,"zone_uuid"?: string | null
+                  }
+                  Update: {
+                    "asset_value_cents"?: number | null,"bleacher_number"?: number,"bleacher_rows"?: number,"bleacher_seats"?: number,"bleacher_type_uuid"?: string | null,"created_at"?: string,"created_by"?: string | null,"deleted"?: boolean,"gvwr"?: number | null,"height_folded_ft"?: number | null,"hitch_type"?: string | null,"id"?: string,"linxup_device_id"?: string | null,"manufacturer"?: string | null,"model_uuid"?: string | null,"nvis_pdf_path"?: string | null,"opening_direction"?: Database["public"]['Enums']["bleacher_opening_dir"] | null,"storage_location_uuid"?: string | null,"summer_account_manager_uuid"?: string | null,"summer_home_base_uuid"?: string | null,"tag_number"?: string | null,"trailer_height_in"?: number | null,"trailer_length"?: number | null,"trailer_length_in"?: number | null,"updated_at"?: string | null,"updated_by"?: string | null,"vin_number"?: string | null,"winter_account_manager_uuid"?: string | null,"winter_home_base_uuid"?: string | null,"zone_uuid"?: string | null
                   }
                   Relationships: [
                     {
@@ -404,6 +418,12 @@ isOneToOne: false
       columns: ["bleacher_type_uuid"]
 isOneToOne: false
       referencedRelation: "BleacherTypes"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "Bleachers_model_uuid_fkey"
+      columns: ["model_uuid"]
+isOneToOne: false
+      referencedRelation: "BleacherModels"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "Bleachers_storage_location_uuid_fkey"
@@ -1890,6 +1910,52 @@ isOneToOne: false
       columns: ["user_id"]
 isOneToOne: false
       referencedRelation: "Users"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"PartCategories": {
+                  Row: {
+                    "created_at": string,"id": string,"is_active": boolean,"name": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"is_active"?: boolean,"name": string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"is_active"?: boolean,"name"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"PartsInventory": {
+                  Row: {
+                    "created_at": string,"currency": Database["public"]['Enums']["currency"],"deleted": boolean,"driver_uuid": string | null,"id": string,"notes": string | null,"part_category_uuid": string,"part_description": string | null,"quantity": number,"unit_cost_cents": number | null,"zone_uuid": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"currency"?: Database["public"]['Enums']["currency"],"deleted"?: boolean,"driver_uuid"?: string | null,"id"?: string,"notes"?: string | null,"part_category_uuid": string,"part_description"?: string | null,"quantity": number,"unit_cost_cents"?: number | null,"zone_uuid": string
+                  }
+                  Update: {
+                    "created_at"?: string,"currency"?: Database["public"]['Enums']["currency"],"deleted"?: boolean,"driver_uuid"?: string | null,"id"?: string,"notes"?: string | null,"part_category_uuid"?: string,"part_description"?: string | null,"quantity"?: number,"unit_cost_cents"?: number | null,"zone_uuid"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "PartsInventory_driver_uuid_fkey"
+      columns: ["driver_uuid"]
+isOneToOne: false
+      referencedRelation: "Drivers"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "PartsInventory_part_category_uuid_fkey"
+      columns: ["part_category_uuid"]
+isOneToOne: false
+      referencedRelation: "PartCategories"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "PartsInventory_zone_uuid_fkey"
+      columns: ["zone_uuid"]
+isOneToOne: false
+      referencedRelation: "Zones"
       referencedColumns: ["id"]
     }
                   ]

@@ -21,6 +21,7 @@ import {
 import { setBleacherDeleted, useBleacherByNumber, useBleacherTotalDistance } from "../../db";
 import { useBleacherForm, useStorageLocationOptions } from "../../hooks/useBleacherForm";
 import { BleacherFormFields } from "../BleacherFormFields";
+import { useBleacherModels } from "../../models";
 import { BleacherInspectionSummary } from "@/features/annualInspections/components/BleacherInspectionSummary";
 
 export function SheetEditBleacher() {
@@ -34,6 +35,7 @@ export function SheetEditBleacher() {
   const { bleacherTypes } = useBleacherTypesActive();
   const zones = usePsZones();
   const storageLocations = useStorageLocationOptions();
+  const models = useBleacherModels();
 
   const existing = useBleacherByNumber(editBleacherNumber);
   const { state, setField, isTakenNumber, isLoading, save } = useBleacherForm({ existing });
@@ -107,6 +109,8 @@ export function SheetEditBleacher() {
                 bleacherTypes={bleacherTypes}
                 zones={zones}
                 storageLocations={storageLocations}
+                models={models}
+                canAddModel={canEdit}
                 isTakenNumber={isTakenNumber}
                 numberLoading={isLoading}
                 totalDistanceMeters={totalDistanceMeters}

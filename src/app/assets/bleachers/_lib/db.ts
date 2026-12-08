@@ -27,6 +27,8 @@ type Query = {
   nvis_pdf_path: string | null;
   zone_uuid: string | null;
   zone_name: string | null;
+  model_name: string | null;
+  asset_value_cents: number | null;
 };
 
 // ── List (reactive PowerSync read) ─────────────────────────────────────
@@ -34,6 +36,7 @@ export function useBleachersQuery(showDeleted: boolean = false) {
   let query = db
     .selectFrom("Bleachers as b")
     .leftJoin("Zones as z", "z.id", "b.zone_uuid")
+    .leftJoin("BleacherModels as m", "m.id", "b.model_uuid")
     .select([
       "b.bleacher_number",
       "b.bleacher_rows",
@@ -50,6 +53,10 @@ export function useBleachersQuery(showDeleted: boolean = false) {
       "b.nvis_pdf_path",
       "b.trailer_length_in",
       "b.trailer_height_in",
+      "b.asset_value_cents",
+
+      // the model's name (docs/specs/bleacher-models-and-asset-value.md §3.3)
+      "m.name as model_name",
 
       // zone fields
       "z.id as zone_uuid",
@@ -79,6 +86,8 @@ export function useBleachersQuery(showDeleted: boolean = false) {
     trailerHeightIn: bleacher.trailer_height_in ?? null,
     openingDirection: bleacher.opening_direction ?? null,
     nvisPdfPath: bleacher.nvis_pdf_path ?? null,
+    modelName: bleacher.model_name ?? null,
+    assetValueCents: bleacher.asset_value_cents ?? null,
     zone: {
       zoneUuid: bleacher.zone_uuid ?? "",
       zoneName: bleacher.zone_name ?? "",
@@ -108,6 +117,8 @@ export type EditBleacherRow = {
   linxup_device_id: string | null;
   bleacher_type_uuid: string | null;
   storage_location_uuid: string | null;
+  model_uuid: string | null;
+  asset_value_cents: number | null;
 };
 
 export function useBleacherByNumber(bleacherNumber: number | null): EditBleacherRow | null {
@@ -134,6 +145,8 @@ export function useBleacherByNumber(bleacherNumber: number | null): EditBleacher
           "b.linxup_device_id",
           "b.bleacher_type_uuid",
           "b.storage_location_uuid",
+          "b.model_uuid",
+          "b.asset_value_cents",
         ])
         .where("b.bleacher_number", "=", bleacherNumber ?? -1)
         .limit(1)

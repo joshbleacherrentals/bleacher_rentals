@@ -32,9 +32,9 @@ export const BUSINESS_RULES: BusinessRule[] = [
   },
   {
     topic: "Currency — never add CAD and USD",
-    rule: "There are two currencies, CAD and USD. Never add amounts of different currencies together: report one total per currency. Events has no currency column: an event's currency is decided by its sales office (Ontario office = CAD, Florida office = USD) and is copied onto EventLineItems.currency and PaymentInstallments.currency — use those. Events with no sales_office_uuid are older ones (created before quotes moved into the app); the app treats them as USD, but some are Canadian: check Addresses.state_province and say so. Driver pay is in Drivers.pay_currency. Repairs have MaintenanceEvents.currency. Bleachers.asset_value_cents is always USD.",
+    rule: "There are two currencies, CAD and USD. Never add amounts of different currencies together: report one total per currency. Events has no currency column: an event's currency is decided by its sales office (Ontario office = CAD, Florida office = USD) and is copied onto EventLineItems.currency and PaymentInstallments.currency — use those. Events with no sales_office_uuid are older ones (created before quotes moved into the app); the app treats them as USD, but some are Canadian: check Addresses.state_province and say so. Driver pay is in Drivers.pay_currency. Repairs have MaintenanceEvents.currency. Parts have PartsInventory.currency. Bleachers.asset_value_cents is always USD.",
     source:
-      "src/features/quotesAndBookings/utils/eventCurrency.ts, supabase/migrations/20261030130000_ar_amount_due.sql",
+      "src/features/quotesAndBookings/utils/eventCurrency.ts, supabase/migrations/20261030130000_ar_amount_due.sql, supabase/migrations/20261207140000_parts_inventory_tables.sql",
   },
   {
     topic: "Days and timezone",
@@ -43,7 +43,7 @@ export const BUSINESS_RULES: BusinessRule[] = [
   },
   {
     topic: "Soft deletes",
-    rule: "Most business tables keep deleted rows. Exclude them unless asked: deleted = false on Events, EventLineItems, Bleachers, BleacherTypes, Companies, Contacts, Venues, SalesOffices, EventTypes, Prices, PriceDurations, TermsAndConditions, StorageLocations, DamageReports, MaintenanceEvents, MaintenanceLineItems; deleted_at IS NULL on PaymentHistory, ArEventTasks, StripeConnections, EmailTemplates, Roadmap*; is_deleted = false on WorkTrackerTypes.",
+    rule: "Most business tables keep deleted rows. Exclude them unless asked: deleted = false on Events, EventLineItems, Bleachers, BleacherTypes, Companies, Contacts, Venues, SalesOffices, EventTypes, Prices, PriceDurations, TermsAndConditions, StorageLocations, DamageReports, MaintenanceEvents, MaintenanceLineItems, PartsInventory; deleted_at IS NULL on PaymentHistory, ArEventTasks, StripeConnections, EmailTemplates, Roadmap*; is_deleted = false on WorkTrackerTypes.",
     source: "src/features/scorecard/hooks/ScorecardStatsContext.tsx",
   },
   {
@@ -277,8 +277,16 @@ export const DATA_DICTIONARY: DataDictionary = {
   },
   PriceDurations: { purpose: "Rental-length bands (min_days..max_days) used by Prices." },
   BleacherTypes: {
-    purpose: "Bleacher models (e.g. '10 Row'), used on quotes and prices.",
+    purpose:
+      "Bleacher types (e.g. '10 Row'): the category that quotes and prices use. Not the model code: that is BleacherModels.",
     columns: { description: "Copied into quote line items." },
+  },
+  BleacherModels: {
+    purpose:
+      "Manufacturer model codes of bleachers (TSP15-450, BR7-108). Not the pricing type: that is BleacherTypes.",
+    columns: {
+      name: "Unique ignoring case, spaces and hyphens ('BR7-100' = 'BR-7-100'). Cannot be renamed or removed from the app.",
+    },
   },
   Contacts: {
     purpose: "Customer people; belong to a Company.",
@@ -567,7 +575,8 @@ export const DATA_DICTIONARY: DataDictionary = {
       bleacher_number: "The number people use for a bleacher.",
       zone_uuid: "The zone that owns it (authoritative).",
       deleted: "Soft delete — filter deleted = false.",
-      asset_value_cents: "Asset value, always USD.",
+      model_uuid: "The bleacher's model (BleacherModels.id); null = not set.",
+      asset_value_cents: "Asset value, always USD; null = not set, which is not zero.",
       summer_account_manager_uuid: "Legacy, unused.",
       winter_account_manager_uuid: "Legacy, unused.",
       summer_home_base_uuid: "Legacy label.",
@@ -645,6 +654,24 @@ export const DATA_DICTIONARY: DataDictionary = {
     },
   },
   MaintenancePhotos: { purpose: "Photos of a repair (files, not data)." },
+  PartsInventory: {
+    purpose:
+      "On-hand spare parts: one row is a kind of part held in a zone, by a driver or by nobody. Current stock only, no history. There is no total column: total cost = quantity * unit_cost_cents, empty when the unit cost is empty; sum it per currency.",
+    columns: {
+      unit_cost_cents:
+        "Cost of one piece in the row's currency; null = unknown, which is not zero.",
+      currency: "USD or CAD; never add the two.",
+      driver_uuid: "Who holds the parts (Drivers.id); null = nobody in particular.",
+      deleted: "Exclude deleted = true.",
+    },
+  },
+  PartCategories: {
+    purpose:
+      "Categories of spare parts (Jacks, Tires) that PartsInventory rows are sorted into. Not damage categories: that is DamageCategories.",
+    columns: {
+      name: "Unique ignoring case. Never deleted: is_active = false switches a category off for new rows; old rows keep it. The app adds and renames categories; it never switches one off or deletes it, so is_active is false only where a developer set it.",
+    },
+  },
   Vendors: {
     purpose:
       "Supplier companies: repair shops, parts suppliers, and contractor drivers' companies.",
@@ -701,6 +728,33 @@ export const DATA_DICTIONARY: DataDictionary = {
   EmailTemplateAttachments: { purpose: INTERNAL },
   EmailTriggerBindings: { purpose: "Which automatic emails are on, per sales office." },
   GmailMailboxSync: { purpose: INTERNAL },
+  AlloCommunications: {
+    purpose:
+      "One call or text from Allô, our phone system. Calls and texts share the table; the columns of the other kind are null. Written only by the server, never by the app. There is no link to a contact: a row belongs to whoever has the phone number counterparty_e164.",
+    columns: {
+      kind: "CALL or SMS (an MMS is an SMS whose message_type is MMS). Stored as Allô sends it, in capitals.",
+      direction: "INBOUND or OUTBOUND, in capitals.",
+      occurred_at: "When the call or text happened (UTC instant).",
+      allo_line_e164: "Our Allô line, E.164.",
+      counterparty_e164:
+        "The other party's phone number, E.164 as Allô sends it. A blocked or withheld caller may not have a normal number.",
+      call_result:
+        "Calls only. ANSWERED, VOICEMAIL, RECEIVED (missed), CLOSED (hung up while ringing), BLOCKED, FAILED, FAILED_EXTERNAL, TRANSFERRED_AI, TRANSFERRED_EXTERNAL. Allô may add new values.",
+      duration_seconds: "Calls only.",
+      summary: "Calls only: Allô's AI summary, in Markdown.",
+      transcript: "Calls only: JSON list of { source: USER | EXTERNAL, time, text }.",
+      recording_storage_path:
+        "Calls only: our copy of the recording in private storage (a file, not data). Null until copied.",
+      content: "Texts only: the message text.",
+      sms_status: "Texts only, e.g. DELIVERED.",
+      raw: "Allô's whole item exactly as received.",
+    },
+  },
+  AlloCommunicationAttachments: {
+    purpose:
+      "Files on a text (MMS pictures and the like), one row per file (files, not data). Belongs to AlloCommunications.",
+    columns: { storage_path: "Our copy in private storage. Null until copied." },
+  },
 
   // --- Integrations and internal ---
   QboConnections: {

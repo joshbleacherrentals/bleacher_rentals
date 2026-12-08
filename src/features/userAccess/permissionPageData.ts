@@ -34,7 +34,7 @@ export const ROLE_DESCRIPTIONS: Record<WebRole, string> = {
   driver:
     "Access to the mobile driver app only. Cannot access the web dashboard at all, and has no permissions related to the web dashboard features.",
   maintainer:
-    "Looks after the condition of the fleet. Owns the Annual Inspections queue, and has full access to Damage Reports and Repairs. Can add and edit bleachers and the driver-app documents on the Assets page, and write notes in Dashboard cells, editing only the ones they wrote themselves. Can read the events and work trackers the Dashboard shows but cannot change them. Also has the Vendors page, where they add and edit vendors. Also has the Maintenance Settings page under Configuration, which they share with administrators: its Damage Categories tab, where they add, rename, deactivate and reactivate damage categories (a name is locked once a damage report or repair uses it), and its Budget tab, where they add and edit the yearly maintenance budget. Reads the Dashboard & Analytics page of maintenance figures. No quotes, payments, or team management.",
+    "Looks after the condition of the fleet. Owns the Annual Inspections queue, and has full access to Damage Reports and Repairs. Can add and edit bleachers and the driver-app documents on the Assets page, and write notes in Dashboard cells, editing only the ones they wrote themselves. Can read the events and work trackers the Dashboard shows but cannot change them. Also has the Vendors page, where they add and edit vendors. Also has the Parts Inventory page, where they list, add, change and delete the spare parts drivers hold and create and rename part categories. Also has the Maintenance Settings page under Configuration, which they share with administrators: its Damage Categories tab, where they add, rename, deactivate and reactivate damage categories (a name is locked once a damage report or repair uses it), and its Budget tab, where they add and edit the yearly maintenance budget. Reads the Dashboard & Analytics page of maintenance figures. No quotes, payments, or team management.",
   accountant:
     "For the people who handle finances. Sees every week and every driver on the Work Trackers pages, with each work tracker open for reading only, marks a driver's week Ready for Payment, creates its QuickBooks bill, and records it as Paid or Unpaid. Also has the Accountant page, which lists what each booking still owes on its AR Deposits tab, and Quotes & Bookings, read-only: the list and any quote or booking, plus its Files. On a quote or booking they can change its status and the QuickBooks Invoice Flag, and they can record, edit and delete manual payments, change its payment schedule and the date of its first installment, and create or update a quote's QuickBooks invoice. Also has the internal chat: they join, read and post, but cannot add anyone to a chat or remove anyone from one. Also has Companies & Contacts, where they create, edit and delete companies, contacts and venues. Also has the Team page: they see every team member, edit a driver's payment info and vendor, and manage the vendor companies. Cannot create, edit, delete or release work trackers. Also has the Quote Types page under Configuration, where they choose the QuickBooks Product/Service of each quote type. Also has the Collections tab and the invoice page behind it, where they follow up overdue payments with tasks. Also has the Audit tab of the Accountant page, where they see each driver's totals for a date range and open a driver to read that driver's work trackers with their Paid or Not paid status. Also has the KPI tab of the Accountant page, where they see the average number of days it takes to collect a booking's Deposit and Final Payment for a date range. Also has the ROI tab of the Accountant page, where they see the revenue, costs, profit, ROI and margin of every bleacher for a date range. Also has the Vendors page, where they add, edit, delete and restore vendors. Everything else on the web dashboard is hidden from this role.",
 };
@@ -62,7 +62,7 @@ const custom = (note: string): PermissionAccess => ({ level: "custom", note });
 const none = (note?: string): PermissionAccess => ({ level: "none", note });
 
 const MAINTAINER_NO_ACCESS_NOTE =
-  "Maintainers look after the fleet: inspections, damage reports, repairs and bleachers, plus notes on the Dashboard, the Vendors page and the Maintenance Settings page. Everything else in the web app is hidden from them entirely.";
+  "Maintainers look after the fleet: inspections, damage reports, repairs and bleachers, plus notes on the Dashboard, the Vendors page, the Parts Inventory page and the Maintenance Settings page. Everything else in the web app is hidden from them entirely.";
 
 // docs/specs/accountant-role.md, accountant-work-trackers.md, accountant-quotes-02 and -04: the
 // Accountant has the Work Trackers pages, the driver payment window, the Accountant page and
@@ -76,6 +76,11 @@ const ACCOUNTANT_NO_ACCESS_NOTE =
 // Dashboard & Analytics page.
 const DASHBOARD_ANALYTICS_READ_NOTE =
   "Opens the page and reads every figure on it, vendors and budget included. Nothing on it can be changed.";
+
+// docs/specs/parts-inventory-page.md §7: an administrator and a maintainer may do the same on the
+// Parts Inventory page, so they share one note.
+const PARTS_INVENTORY_NOTE =
+  "Opens the page, adds a part, changes any field of it and deletes it (the row is hidden and only a developer can bring it back). Creates a category from the Category field and renames any category. A category cannot be deleted or switched off from the app.";
 
 // docs/specs/analytics-mcp.md §1 D2: the connector is open to every account that is not deactivated,
 // whatever its role, and it reads the whole database (no per-role or per-owner limit).
@@ -570,6 +575,29 @@ export const PERMISSIONS: PermissionEntry[] = [
       ),
     },
   },
+  // The Parts Inventory page, in the sidebar right after Vendors: opened by an administrator and a
+  // maintainer, nobody else, and both may do everything on it (docs/specs/parts-inventory-page.md).
+  {
+    label: "Parts Inventory",
+    description:
+      "This applies to the Parts Inventory page, in the sidebar right after Vendors. It lists the on-hand spare parts with their driver, zone, category, description, quantity, notes, unit cost and total cost, with a search box and, under the table, a row of totals (the quantity, and the cost apart for each currency). A part is added, changed and deleted in a window; deleting hides the part, and only a developer can bring it back. The Category field of that window creates a category and renames one; a category cannot be deleted or switched off from the app. It is open to administrators and maintainers only.",
+    category: "Day to Day Operations",
+    roles: {
+      admin: full(PARTS_INVENTORY_NOTE),
+      account_manager: none(
+        "The Parts Inventory page is hidden from account managers. It is for administrators and maintainers only.",
+      ),
+      developer: none(
+        "Developers do not have access to the Parts Inventory page. This role is limited to the product roadmap and the Dev Tools.",
+      ),
+      viewer: none("Viewers do not have access to the Parts Inventory page."),
+      driver: none("Drivers only have access to the Driver Mobile App."),
+      maintainer: full(PARTS_INVENTORY_NOTE),
+      accountant: none(
+        "The Parts Inventory page is hidden from accountants. It is for administrators and maintainers only.",
+      ),
+    },
+  },
   {
     label: "Send Emails",
     description:
@@ -932,22 +960,25 @@ export const PERMISSIONS: PermissionEntry[] = [
   // Configuration
   {
     label: "Bleachers",
-    description: "This applies to the Assets page.",
+    description:
+      "This applies to the Assets page. A bleacher has a model, chosen from a list of models, and an asset value in US dollars; everyone who opens the page sees both.",
     category: "Configuration",
     roles: {
-      admin: full("Able to create, update, delete, and edit all bleachers in the assets page."),
+      admin: full(
+        "Able to create, update, delete, and edit all bleachers in the assets page. Also sets a bleacher's model, choosing it from the list or adding a new model to the list, and its asset value. A model cannot be renamed or removed from the app.",
+      ),
       account_manager: read(
-        "Account managers should have view only access to the assets page and should not be able to make changes to the bleachers. they should not be able to create, delete or update. only read.",
+        "Account managers should have view only access to the assets page and should not be able to make changes to the bleachers. they should not be able to create, delete or update. only read. They can see a bleacher's model and asset value but cannot change them or add a model.",
       ),
       developer: none(
         "Unable to even access the pages where they can see bleachers, and developer is only meant to work on the developer roadmap.",
       ),
       viewer: read(
-        "This user will be able to see all the bleachers and every detail but not able to create, edit, or delete any bleachers.",
+        "This user will be able to see all the bleachers and every detail but not able to create, edit, or delete any bleachers. They can see a bleacher's model and asset value but cannot change them or add a model.",
       ),
       driver: none("Drivers only have access to the Driver Mobile App."),
       maintainer: full(
-        "Can add a bleacher, edit any of its details, and delete or restore it, on the Bleachers tab of the Assets page. Sees no add button or editable form on the Other Assets tab — that stays Administrator-only. The Documents tab has its own entry below.",
+        "Can add a bleacher, edit any of its details, and delete or restore it, on the Bleachers tab of the Assets page. Also sets a bleacher's model, choosing it from the list or adding a new model to the list, and its asset value. A model cannot be renamed or removed from the app. Sees no add button or editable form on the Other Assets tab — that stays Administrator-only. The Documents tab has its own entry below.",
       ),
       accountant: none(ACCOUNTANT_NO_ACCESS_NOTE),
     },

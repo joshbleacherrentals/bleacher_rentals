@@ -89,7 +89,7 @@ const BleachersCols = {
   nvis_pdf_path: column.text,
   zone_uuid: column.text,
   storage_location_uuid: column.text,
-  model_number: column.text,
+  model_uuid: column.text,
   asset_value_cents: column.integer,
 } satisfies PowerSyncColsFor<"Bleachers">;
 const Bleachers = new Table(BleachersCols, {
@@ -913,6 +913,29 @@ const MaintenanceBudgetsCols = {
 } satisfies PowerSyncColsFor<"MaintenanceBudgets">;
 const MaintenanceBudgets = new Table(MaintenanceBudgetsCols);
 
+// docs/specs/parts-inventory-tables.md: the categories of spare parts and the on-hand parts.
+// Synced to admin and maintainer only; there is no column for a total (D1).
+const PartCategoriesCols = {
+  created_at: column.text,
+  name: column.text,
+  is_active: column.integer,
+} satisfies PowerSyncColsFor<"PartCategories">;
+const PartCategories = new Table(PartCategoriesCols);
+
+const PartsInventoryCols = {
+  created_at: column.text,
+  zone_uuid: column.text,
+  driver_uuid: column.text,
+  part_category_uuid: column.text,
+  part_description: column.text,
+  quantity: column.integer,
+  unit_cost_cents: column.integer,
+  currency: column.text,
+  notes: column.text,
+  deleted: column.integer,
+} satisfies PowerSyncColsFor<"PartsInventory">;
+const PartsInventory = new Table(PartsInventoryCols);
+
 const DamageCategoriesCols = {
   created_at: column.text,
   name: column.text,
@@ -1112,6 +1135,12 @@ const RoadmapTaskTypingIndicators = new Table(RoadmapTaskTypingIndicatorsCols, {
 // =====================
 // Send Quotes
 // =====================
+const BleacherModelsCols = {
+  created_at: column.text,
+  name: column.text,
+} satisfies PowerSyncColsFor<"BleacherModels">;
+const BleacherModels = new Table(BleacherModelsCols);
+
 const BleacherTypesCols = {
   created_at: column.text,
   created_by_user_uuid: column.text,
@@ -1685,6 +1714,8 @@ export const AppSchema = new Schema({
   MaintenanceEvents,
   MaintenanceLineItems,
   MaintenanceBudgets,
+  PartCategories,
+  PartsInventory,
   BleacherMaintEvents,
   ScorecardTargets,
   Users,
@@ -1713,6 +1744,7 @@ export const AppSchema = new Schema({
   RoadmapTaskTypingIndicators,
   Alerts,
   UserAlerts,
+  BleacherModels,
   BleacherTypes,
   Companies,
   Contacts,
@@ -1786,6 +1818,8 @@ export type DamageReportPhotosRecord = PowerSyncDB["DamageReportPhotos"];
 export type MaintenanceEventsRecord = PowerSyncDB["MaintenanceEvents"];
 export type MaintenanceLineItemsRecord = PowerSyncDB["MaintenanceLineItems"];
 export type MaintenanceBudgetsRecord = PowerSyncDB["MaintenanceBudgets"];
+export type PartCategoriesRecord = PowerSyncDB["PartCategories"];
+export type PartsInventoryRecord = PowerSyncDB["PartsInventory"];
 export type DamageCategoriesRecord = PowerSyncDB["DamageCategories"];
 export type DamageReportCategoriesRecord = PowerSyncDB["DamageReportCategories"];
 export type SubrentalEventsRecord = PowerSyncDB["SubrentalEvents"];
@@ -1803,6 +1837,7 @@ export type RoadmapTaskSubscriptionRecord = PowerSyncDB["RoadmapTaskSubscription
 export type RoadmapTaskMessageRecord = PowerSyncDB["RoadmapTaskMessages"];
 export type RoadmapTaskMessageReadReceiptRecord = PowerSyncDB["RoadmapTaskMessageReadReceipts"];
 export type RoadmapTaskTypingIndicatorRecord = PowerSyncDB["RoadmapTaskTypingIndicators"];
+export type BleacherModelsRecord = PowerSyncDB["BleacherModels"];
 export type BleacherTypesRecord = PowerSyncDB["BleacherTypes"];
 export type CompaniesRecord = PowerSyncDB["Companies"];
 export type ContactsRecord = PowerSyncDB["Contacts"];
