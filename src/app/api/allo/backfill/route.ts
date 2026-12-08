@@ -2,7 +2,7 @@ import { auth } from "@clerk/nextjs/server";
 import { NextResponse, type NextRequest } from "next/server";
 import { alloRequest } from "@/features/allo/server/alloApi";
 import { backfillPage, type BackfillDeps } from "@/features/allo/server/backfillPage";
-import type { AlloItem } from "@/features/allo/logic/toCommunicationRow";
+import { fetchAlloItem, saveAlloCommunications } from "@/features/allo/server/alloStore";
 import { resolveUserAccessForRequest } from "@/features/userAccess/logic/resolveUserAccessForRequest";
 import { createServiceRoleClient } from "@/utils/supabase/server";
 
@@ -37,12 +37,7 @@ export async function POST(req: NextRequest) {
           method: "POST",
           body: search,
         }) as ReturnType<BackfillDeps["search"]>,
-      getItem: async (id) => {
-        const res = (await alloRequest(
-          `/v2/api/conversations/items/${encodeURIComponent(id)}?extend=transcript`,
-        )) as { data: AlloItem };
-        return res.data;
-      },
+      getItem: fetchAlloItem,
       existingIds: async (alloIds) => {
         if (alloIds.length === 0) return new Set();
         const { data, error } = await supabase
@@ -52,28 +47,7 @@ export async function POST(req: NextRequest) {
         if (error) throw new Error(error.message);
         return new Set(data.map((r) => r.allo_id));
       },
-      save: async (rows) => {
-        const { data, error } = await supabase
-          .from("AlloCommunications")
-          .upsert(
-            rows.map((r) => r.row),
-            { onConflict: "allo_id" },
-          )
-          .select("id, allo_id");
-        if (error) throw new Error(error.message);
-        const idOf = new Map(data.map((r) => [r.allo_id, r.id]));
-        const attachments = rows.flatMap((r) =>
-          r.attachments.map((a) => ({
-            ...a,
-            allo_communication_uuid: idOf.get(r.row.allo_id)!,
-          })),
-        );
-        if (attachments.length === 0) return;
-        const { error: attachError } = await supabase
-          .from("AlloCommunicationAttachments")
-          .upsert(attachments, { onConflict: "allo_communication_uuid,file_name" });
-        if (attachError) throw new Error(attachError.message);
-      },
+      save: (rows) => saveAlloCommunications(supabase, rows),
       now: () => new Date().toISOString(),
     };
     return json(await backfillPage(page, deps));
