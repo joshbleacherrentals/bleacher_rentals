@@ -601,7 +601,7 @@ export const PERMISSIONS: PermissionEntry[] = [
   {
     label: "Send Emails",
     description:
-      "Replying to a contact's email from their page (the Compose button on their Emails tab, and the Reply, Reply all and Forward buttons on an email, with their box). The email goes out from your own company mailbox, so it comes from you and nobody can send as someone else. That also means your account's email has to be a @bleacherrentals.com address, whatever your role: without one the buttons are dimmed and say so. Both rules are enforced on the server, not just by the page. In the development environment an email can only go to the addresses on the Allowed Emails list. This is separate from Send To Client, which sends a quote.",
+      "Replying to a contact's email from their page (the Compose button on their Emails tab, also under Emails in a quote's Messages, and the Reply, Reply all and Forward buttons on an email, with their box). The email goes out from your own company mailbox, so it comes from you and nobody can send as someone else. That also means your account's email has to be a @bleacherrentals.com address, whatever your role: without one the buttons are dimmed and say so. Both rules are enforced on the server, not just by the page. In the development environment an email can only go to the addresses on the Allowed Emails list. This is separate from Send To Client, which sends a quote.",
     category: "Day to Day Operations",
     roles: {
       admin: full("Can send a reply to any contact's email, from their own mailbox."),
@@ -640,6 +640,25 @@ export const PERMISSIONS: PermissionEntry[] = [
       driver: none("Drivers only have access to the Driver Mobile App."),
       maintainer: none(MAINTAINER_NO_ACCESS_NOTE),
       accountant: full("Can pull any contact's emails from Gmail, the same as an account manager."),
+    },
+  },
+  {
+    label: "Calls and Texts from Allô",
+    description:
+      "Calls and texts in a contact's Activities, which shows All (emails, calls and texts together, newest first) or one kind at a time. A quote's Messages tab, also on the accountant's invoice page, is the same timeline for one of the quote's contacts (a button each for main and finance), plus the quote's internal chat as read-only rows in All and in full under Internal; there it shows everything with that person, not only what is about the quote. Calls and texts list every Allô call and text with the contact's phone number, newest first, so every contact sharing an office number sees that number's history. A call opens to its AI summary, its recording and its transcript; a text shows its pictures when clicked. Recordings and pictures are fetched from Allô when opened, never stored. Read-only: calls and texts are made in Allô, and the app only copies them in. Enforced on the server and by the database, not just by the page.",
+    category: "Day to Day Operations",
+    roles: {
+      admin: full("Can read every contact's calls and texts and play their recordings."),
+      account_manager: full("Can read every contact's calls and texts and play their recordings."),
+      developer: none(
+        "The Companies & Contacts page is hidden from this role, and the server refuses recordings and pictures.",
+      ),
+      viewer: full(
+        "Can read every contact's calls and texts and play their recordings. Nothing here can be changed by anyone.",
+      ),
+      driver: none("Drivers only have access to the Driver Mobile App."),
+      maintainer: none(MAINTAINER_NO_ACCESS_NOTE),
+      accountant: full("Can read every contact's calls and texts and play their recordings."),
     },
   },
   {
@@ -1473,18 +1492,18 @@ export const PERMISSIONS: PermissionEntry[] = [
   {
     label: "Dev Tools",
     description:
-      "Internal pages under /dev-tools: Sync Health, Performance, Stripe Checkout, Damage Photos, QBO Sales Tax, Allowed Emails, Python Health and Allô Sample. They sit in the Dev Tools section of the sidebar.",
+      "Internal pages under /dev-tools: Sync Health, Performance, Stripe Checkout, Damage Photos, QBO Sales Tax, Allowed Emails, Python Health, Allô Sample and Allô Backfill. They sit in the Dev Tools section of the sidebar.",
     category: "Dev Tools",
     roles: {
       admin: custom(
-        "Can open Stripe Checkout, Damage Photos and QBO Sales Tax by direct link, but the Dev Tools menu is not shown in their sidebar. Sync Health, Performance, Allowed Emails, Python Health and Allô Sample are for developers only.",
+        "Can open Stripe Checkout, Damage Photos and QBO Sales Tax by direct link, but the Dev Tools menu is not shown in their sidebar. Sync Health, Performance, Allowed Emails, Python Health, Allô Sample and Allô Backfill are for developers only.",
       ),
       account_manager: none("Dev Tools are internal pages for developers."),
       developer: full(
-        "Sees the Dev Tools section in the sidebar and can use every page in it, including Sync Health, Performance (the app's startup, connection, sync and local database timings from real sessions) Allowed Emails, Python Health (a button that checks the Python service answers) and Allô Sample (shows the newest calls and texts exactly as Allô returns them, on a developer's own computer only). Stripe Checkout creates real checkout sessions and Damage Photos can delete stored photos.",
+        "Sees the Dev Tools section in the sidebar and can use every page in it, including Sync Health, Performance (the app's startup, connection, sync and local database timings from real sessions) Allowed Emails, Python Health (a button that checks the Python service answers) Allô Sample (shows the newest calls and texts exactly as Allô returns them, on a developer's own computer only) and Allô Backfill (copies every Allô call and text into the database; a rerun adds only what is missing). Stripe Checkout creates real checkout sessions and Damage Photos can delete stored photos.",
       ),
       viewer: custom(
-        "Can open Stripe Checkout, Damage Photos and QBO Sales Tax by direct link, but the Dev Tools menu is not shown in their sidebar. Sync Health, Performance, Allowed Emails, Python Health and Allô Sample are for developers only.",
+        "Can open Stripe Checkout, Damage Photos and QBO Sales Tax by direct link, but the Dev Tools menu is not shown in their sidebar. Sync Health, Performance, Allowed Emails, Python Health, Allô Sample and Allô Backfill are for developers only.",
       ),
       driver: none("Drivers only have access to the Driver Mobile App."),
       maintainer: none(MAINTAINER_NO_ACCESS_NOTE),

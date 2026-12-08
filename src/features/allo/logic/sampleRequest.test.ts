@@ -1,20 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { alloSearchBody, parseAlloSampleRequest, toE164 } from "./sampleRequest";
+import { alloSearchBody, parseAlloSampleRequest } from "./sampleRequest";
 
 const parse = (query: string) => parseAlloSampleRequest(new URLSearchParams(query));
-
-describe("toE164", () => {
-  it.each([
-    ["905-499-3654", "+19054993654"],
-    ["(905) 499 3654", "+19054993654"],
-    ["1 905 499 3654", "+19054993654"],
-    ["+44 20 7946 0958", "+442079460958"],
-  ])("%s → %s", (raw, e164) => expect(toE164(raw)).toBe(e164));
-
-  it.each(["", "499-3654", "+0123456789", "22345678901"])("%s is not a number", (raw) =>
-    expect(toE164(raw)).toBeNull(),
-  );
-});
 
 describe("parseAlloSampleRequest", () => {
   it("defaults to the newest single item of any type", () => {

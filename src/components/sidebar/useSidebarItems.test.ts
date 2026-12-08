@@ -599,6 +599,7 @@ describe("useSidebarItems", () => {
       "/dev-tools/allowed-emails",
       "/dev-tools/python-health",
       "/dev-tools/allo",
+      "/dev-tools/allo-backfill",
     ]);
   });
 
