@@ -295,7 +295,7 @@ export const DATA_DICTIONARY: DataDictionary = {
   Companies: { purpose: "Customer organisations." },
   AlloCommunications: {
     purpose:
-      "Calls and texts from Allô, our phone system: one row per call or SMS/MMS, written only by the server (Allô Backfill in Dev Tools, later the Allô webhook). No link to a contact: match counterparty_e164 to a contact's or company's phone number. Allô's own values are stored as sent, in capitals.",
+      "Calls and texts from Allô, our phone system: one row per call or SMS/MMS, written only by the server: the Allô webhook as calls end and texts are sent or received (and when a call's summary or tags change), and the Allô Backfill in Dev Tools for history. Allô sends no event for other edits or for deletions, so a row can be older than Allô's copy until the Backfill runs, and a call or text deleted in Allô stays here. No link to a contact: match counterparty_e164 to a contact's or company's phone number. Allô's own values are stored as sent, in capitals.",
     columns: {
       allo_id: "Allô's id (cll-… for a call, msg-… for a text). Unique.",
       kind: "CALL or SMS. An MMS is an SMS with message_type MMS. Faxes are not stored.",
