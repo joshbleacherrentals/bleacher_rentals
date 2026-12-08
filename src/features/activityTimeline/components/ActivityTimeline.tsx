@@ -1,6 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { List, Lock, Mail, MessageSquare, Phone, type LucideIcon } from "lucide-react";
+import { SegmentedTabs } from "@/components/SegmentedTabs";
 import { CallsList } from "@/features/allo/components/CallsList";
 import { TextsThread } from "@/features/allo/components/TextsThread";
 import { contactPhoneE164 } from "@/features/allo/logic/phoneE164";
@@ -8,8 +10,17 @@ import { ContactEmailsTab } from "@/features/companiesContacts/components/Contac
 import { useContactsAll } from "@/features/companiesContacts/hooks/useContactsAll";
 import { EventInternalChat } from "@/features/eventChat/components/EventInternalChat";
 import { useQueryChoice } from "@/hooks/useQueryChoice";
-import { FILTER_LABELS, timelineFilters } from "../logic/timeline";
+import { FILTER_LABELS, timelineFilters, type TimelineFilter } from "../logic/timeline";
 import { AllActivityFeed } from "./AllActivityFeed";
+
+/** Each filter's icon, the same as its rows in All. */
+const FILTER_ICONS: Record<TimelineFilter, LucideIcon> = {
+  all: List,
+  emails: Mail,
+  calls: Phone,
+  texts: MessageSquare,
+  internal: Lock,
+};
 
 const EMPTY = "py-8 text-center text-sm text-gray-400";
 
@@ -43,21 +54,16 @@ export function ActivityTimeline({
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Show">
-          {filters.map((f) => (
-            <button
-              key={f}
-              type="button"
-              aria-pressed={f === filter}
-              onClick={() => setFilter(f)}
-              className={`cursor-pointer rounded-full px-3 py-1 text-sm font-medium transition-colors ${
-                f === filter ? "bg-gray-900 text-white" : "text-gray-600 hover:bg-gray-100"
-              }`}
-            >
-              {FILTER_LABELS[f]}
-            </button>
-          ))}
-        </div>
+        <SegmentedTabs
+          label="Show"
+          options={filters.map((f) => ({
+            value: f,
+            label: FILTER_LABELS[f],
+            icon: FILTER_ICONS[f],
+          }))}
+          value={filter}
+          onChange={setFilter}
+        />
         {toolbar && <div className="ml-auto flex flex-wrap gap-1.5">{toolbar}</div>}
       </div>
 

@@ -50,6 +50,7 @@ describe("ActivityTimeline", () => {
     expect(html).toContain('data-testid="all"');
     expect(html).toContain('data-phone="+19055550100"');
     expect(html).not.toContain(">Internal<");
+    expect(html).toContain('aria-selected="true"');
   });
 
   it("adds the quote's chat to All and offers Internal on a quote", () => {
