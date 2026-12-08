@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { BACKFILL_PAGE_SIZE, backfillPage, type BackfillDeps } from "./backfillPage";
+import {
+  BACKFILL_PAGE_SIZE,
+  DETAIL_START_INTERVAL_MS,
+  backfillPage,
+  type BackfillDeps,
+} from "./backfillPage";
 import type { AlloItem } from "../logic/toCommunicationRow";
 
 const base = {
@@ -21,6 +26,7 @@ function deps(items: AlloItem[], have: string[] = [], hasMore = true) {
     existingIds: vi.fn(async (ids: string[]) => new Set(ids.filter((id) => have.includes(id)))),
     save: vi.fn(async (_rows: Parameters<BackfillDeps["save"]>[0]) => {}),
     now: () => "2026-12-07T19:00:00.000Z",
+    sleep: vi.fn(async (_ms: number) => {}),
   } satisfies BackfillDeps;
   return d;
 }
@@ -92,5 +98,23 @@ describe("backfillPage", () => {
     d.getItem.mockRejectedValueOnce(new Error("Allô 429: too many requests"));
     await expect(backfillPage(1, d)).rejects.toThrow("Allô 429");
     expect(d.save).not.toHaveBeenCalled();
+  });
+
+  it("spaces out call fetches so Allô's 20 a second is never reached", async () => {
+    vi.useFakeTimers();
+    try {
+      const d = deps([callStub("cll-1"), sms("msg-1"), callStub("cll-2"), callStub("cll-3")]);
+      await backfillPage(1, d);
+      // Texts need no fetch; the three calls start 0, 1 and 2 intervals in.
+      expect(d.sleep.mock.calls).toEqual([
+        [DETAIL_START_INTERVAL_MS],
+        [2 * DETAIL_START_INTERVAL_MS],
+      ]);
+      expect(1000 / DETAIL_START_INTERVAL_MS).toBeLessThan(20);
+      const saved = d.save.mock.calls[0][0].map((s) => s.row.allo_id);
+      expect(saved).toEqual(["cll-1", "msg-1", "cll-2", "cll-3"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
