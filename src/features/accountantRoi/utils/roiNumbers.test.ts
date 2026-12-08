@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { RoiEarning } from "./bleacherEarnings";
 import type { RoiBleacher, RoiRange } from "./gpsCosts";
+import { FIXED_RATES } from "./roiCurrency";
 import { inRange, percentOf, roiNumbers } from "./roiNumbers";
 import type { RoiCost } from "./trackerCosts";
 
-// docs/specs/accountant-roi-04-numbers.md §3 (E11, E14 to E18) and §5. Every number below is the
-// spec's; the GPS figures come from `gpsCents`, so a change there shows here.
+// docs/specs/accountant-roi-04-numbers.md §3 (E11, E14 to E18) and §5, and
+// docs/specs/accountant-roi-09-currency-switch.md §1 and §3 (E41 to E44) for the shown currency.
+// Every number below is the spec's; the GPS figures come from `gpsCents`, so a change there shows
+// here.
 
 const noRates = { rateFor: () => null };
 const NOV: RoiRange = { from: "2026-11-01", to: "2026-11-30" };
@@ -41,6 +44,7 @@ function numbersOf(
     range: ALL_TIME,
     today: TODAY,
     rates: noRates,
+    currency: "USD",
     ...input,
   });
 }
@@ -476,7 +480,176 @@ describe("roiNumbers: the inputs", () => {
     const earnings = Object.freeze([Object.freeze(earning("B1", "2026-11-03", 1_000, "CAD"))]);
     const costs = Object.freeze([Object.freeze(cost("B1", "2026-11-05", 400))]);
     expect(() =>
-      roiNumbers({ bleachers, earnings, costs, range: NOV, today: TODAY, rates: noRates }),
+      roiNumbers({
+        bleachers,
+        earnings,
+        costs,
+        range: NOV,
+        today: TODAY,
+        rates: noRates,
+        currency: "CAD",
+      }),
     ).not.toThrow();
+  });
+});
+
+// docs/specs/accountant-roi-09-currency-switch.md §1 (R27 to R30) and §3 (E41 to E44): every amount of
+// a row is in the shown currency, at the fixed rate.
+describe("roiNumbers: the shown currency (spec 09)", () => {
+  const withFixed = (
+    currency: "USD" | "CAD",
+    input: Partial<Parameters<typeof roiNumbers>[0]> & { bleachers: readonly RoiBleacher[] },
+  ) => numbersOf({ rates: FIXED_RATES, currency, ...input });
+
+  // E41, E42, E43: a USD event of 389,500 and a CAD event of 137,000; a USD tracker of 30,000, a CAD
+  // repair of 20,000 and 30 days of GPS.
+  const mixed = {
+    bleachers: [{ ...bleacher("B1", 1, true), created_at: "2026-11-01T12:00:00.000Z" }],
+    earnings: [
+      earning("B1", "2026-11-05", 389_500, "USD"),
+      earning("B1", "2026-11-05", 137_000, "CAD"),
+    ],
+    costs: [cost("B1", "2026-11-06", 30_000, "USD"), cost("B1", "2026-11-07", 20_000, "CAD")],
+    range: NOV,
+  };
+  const gps30 = (12_000 / 365) * 30;
+
+  it("E41: revenue in USD is 389,500 + 100,000 and in CAD 533,615 + 137,000", () => {
+    expect(withFixed("USD", mixed).rows[0].revenueCents).toBeCloseTo(489_500, 6);
+    expect(withFixed("CAD", mixed).rows[0].revenueCents).toBeCloseTo(670_615, 6);
+  });
+
+  it("E42: costs in USD are 30,000 + 14,598.54 + GPS and in CAD 41,100 + 20,000 + GPS x 1.37", () => {
+    expect(withFixed("USD", mixed).rows[0].costsCents).toBeCloseTo(
+      30_000 + 20_000 / 1.37 + gps30,
+      6,
+    );
+    expect(withFixed("USD", mixed).rows[0].costsCents).toBeCloseTo(45_584.84, 2);
+    expect(withFixed("CAD", mixed).rows[0].costsCents).toBeCloseTo(
+      30_000 * 1.37 + 20_000 + gps30 * 1.37,
+      6,
+    );
+    expect(withFixed("CAD", mixed).rows[0].costsCents).toBeCloseTo(62_451.23, 2);
+  });
+
+  it("GPS is a USD amount: 30 days in CAD are 986.3014 x 1.37", () => {
+    const only = withFixed("CAD", {
+      bleachers: [{ ...bleacher("B1", 1, true), created_at: "2026-11-01T12:00:00.000Z" }],
+      range: NOV,
+    });
+    expect(only.rows[0].costsCents).toBeCloseTo(gps30 * 1.37, 6);
+    expect(only.rows[0].costsCents).toBeCloseTo(1_351.23, 2);
+    const usd = withFixed("USD", {
+      bleachers: [{ ...bleacher("B1", 1, true), created_at: "2026-11-01T12:00:00.000Z" }],
+      range: NOV,
+    });
+    expect(usd.rows[0].costsCents).toBeCloseTo(gps30, 6);
+  });
+
+  it("E43: Profit, ROI and Margin: 443,915.16 USD or 608,163.77 CAD, 973.82% and 90.69% in both", () => {
+    const usd = withFixed("USD", mixed).rows[0];
+    const cad = withFixed("CAD", mixed).rows[0];
+    expect(usd.profitCents).toBeCloseTo(443_915.16, 2);
+    expect(cad.profitCents).toBeCloseTo(608_163.77, 2);
+    expect(usd.roi).toBeCloseTo(973.82, 2);
+    expect(usd.margin).toBeCloseTo(90.69, 2);
+    expect(cad.roi).toBeCloseTo(usd.roi!, 9);
+    expect(cad.margin).toBeCloseTo(usd.margin!, 9);
+  });
+
+  it("E44: a revenue of 100,000 USD and a cost of 100,000 USD are ROI 0 and Margin 0 in both", () => {
+    const input = {
+      bleachers: [bleacher("B1", 1)],
+      earnings: [earning("B1", "2026-11-05", 100_000)],
+      costs: [cost("B1", "2026-11-25", 100_000)],
+      range: NOV,
+    };
+    for (const currency of ["USD", "CAD"] as const) {
+      const row = withFixed(currency, input).rows[0];
+      expect(row.profitCents).toBeCloseTo(0, 6);
+      expect(row.roi).toBeCloseTo(0, 9);
+      expect(row.margin).toBeCloseTo(0, 9);
+    }
+    expect(withFixed("CAD", input).rows[0].revenueCents).toBeCloseTo(137_000, 6);
+  });
+
+  it("the percents are the same in both currencies whatever the amounts and days", () => {
+    const input = {
+      bleachers: [bleacher("B1", 1)],
+      earnings: [
+        earning("B1", "2026-11-03", 12_345, "USD"),
+        earning("B1", "2026-11-20", 99_999, "CAD"),
+      ],
+      costs: [cost("B1", "2026-11-05", 4_321, "CAD"), cost("B1", "2026-11-25", 777, "USD")],
+      range: NOV,
+    };
+    const usd = withFixed("USD", input).rows[0];
+    const cad = withFixed("CAD", input).rows[0];
+    expect(cad.roi).toBeCloseTo(usd.roi!, 9);
+    expect(cad.margin).toBeCloseTo(usd.margin!, 9);
+    expect(cad.revenueCents / usd.revenueCents).toBeCloseTo(1.37, 9);
+    expect(cad.costsCents / usd.costsCents).toBeCloseTo(1.37, 9);
+  });
+
+  it("a CAD amount is exact in the CAD view: no trip through USD", () => {
+    const { rows } = withFixed("CAD", {
+      bleachers: [bleacher("B1", 1)],
+      earnings: [earning("B1", "2026-11-05", 137_001, "CAD")],
+      range: NOV,
+    });
+    expect(rows[0].revenueCents).toBe(137_001);
+  });
+
+  it("a bleacher with nothing is a row of zeros in CAD too", () => {
+    const { rows } = withFixed("CAD", { bleachers: [bleacher("B1", 12)], range: NOV });
+    expect(rows[0]).toEqual({
+      bleacherId: "B1",
+      bleacherNumber: 12,
+      revenueCents: 0,
+      costsCents: 0,
+      profitCents: 0,
+      roi: null,
+      margin: null,
+    });
+  });
+
+  it("with the fixed rate nothing is a fallback, in either currency", () => {
+    expect(withFixed("USD", mixed).fallbackCount).toBe(0);
+    expect(withFixed("CAD", mixed).fallbackCount).toBe(0);
+  });
+
+  it("with no rate in the CAD view the USD amounts and the GPS are counted as converted with 1.37", () => {
+    // Two USD amounts and the GPS of the one bleacher with a device: 3.
+    const { fallbackCount, rows } = numbersOf({
+      currency: "CAD",
+      ...mixed,
+    });
+    expect(fallbackCount).toBe(3);
+    expect(rows[0].revenueCents).toBeCloseTo(389_500 * 1.37 + 137_000, 6);
+  });
+
+  it("with no rate in the USD view only the CAD amounts are counted, GPS is not", () => {
+    const { fallbackCount } = numbersOf({ currency: "USD", ...mixed });
+    expect(fallbackCount).toBe(2);
+  });
+
+  it("does not count GPS as a fallback when the bleacher has none in the range", () => {
+    const { fallbackCount } = numbersOf({
+      currency: "CAD",
+      bleachers: [{ ...bleacher("B1", 1, true), created_at: "2026-12-20T12:00:00.000Z" }],
+      range: NOV,
+    });
+    expect(fallbackCount).toBe(0);
+  });
+
+  it("an inverted range gives zeros in CAD too, with no fallback counted", () => {
+    const { rows, fallbackCount } = numbersOf({
+      currency: "CAD",
+      ...mixed,
+      range: { from: "2026-11-30", to: "2026-11-01" },
+    });
+    expect(rows[0].revenueCents).toBe(0);
+    expect(rows[0].costsCents).toBe(0);
+    expect(fallbackCount).toBe(0);
   });
 });

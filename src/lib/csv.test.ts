@@ -74,6 +74,18 @@ describe("csvFilename", () => {
       "quotes-bookings-2026-11-13.csv",
     );
   });
+
+  // docs/specs/accountant-roi-09-currency-switch.md §2.1 (D53): a name that carries a suffix.
+  it("puts a suffix after the day: roi-2026-12-08-cad.csv", () => {
+    expect(csvFilename("roi", new Date(2026, 11, 8), "cad")).toBe("roi-2026-12-08-cad.csv");
+    expect(csvFilename("roi", new Date(2026, 11, 8), "usd")).toBe("roi-2026-12-08-usd.csv");
+  });
+
+  it("has no dash and no suffix when none is given, or when it is empty", () => {
+    expect(csvFilename("roi", new Date(2026, 11, 8))).toBe("roi-2026-12-08.csv");
+    expect(csvFilename("roi", new Date(2026, 11, 8), undefined)).toBe("roi-2026-12-08.csv");
+    expect(csvFilename("roi", new Date(2026, 11, 8), "")).toBe("roi-2026-12-08.csv");
+  });
 });
 
 describe("downloadCsv", () => {

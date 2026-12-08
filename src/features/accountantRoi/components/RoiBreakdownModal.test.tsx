@@ -47,17 +47,20 @@ import type { RoiBleacher, RoiRange } from "../utils/gpsCosts";
 import { repairCosts } from "../utils/repairCosts";
 import { roiCostLabels } from "../utils/roiCostLabels";
 import type { RoiBreakdownInputs } from "../hooks/useRoiData";
+import { FIXED_RATES } from "../utils/roiCurrency";
 import { trackerCosts } from "../utils/trackerCosts";
 import { RoiBreakdownModal, type RoiBreakdownModalProps } from "./RoiBreakdownModal";
 
-// docs/specs/accountant-roi-07-breakdown.md §2.4 (the screen), §2.5 (states) and §5.
+// docs/specs/accountant-roi-07-breakdown.md §2.4 (the screen), §2.5 (states) and §5,
+// docs/specs/accountant-roi-08-revenue-by-event-start.md §2.5 (a Revenue row is an event) and
+// docs/specs/accountant-roi-09-currency-switch.md §2.4 and §3 (E48, E49): the shown currency, no Rate
+// column, a line that says the rate is fixed.
 
 const noRates = { rateFor: () => null };
 const TODAY = "2026-12-01";
 const ALL_TIME: RoiRange = { from: null, to: null };
 const NOV: RoiRange = { from: "2026-11-01", to: "2026-11-30" };
-const FIXED_NOTE =
-  "* Converted at the fixed rate 1 USD = 1.37 CAD because the exchange rates are not available.";
+const FIXED_LINE = "Fixed rate: 1 USD = 1.37 CAD.";
 
 const T15 = "type-15-row";
 const T10 = "type-10-row";
@@ -71,47 +74,48 @@ const live = (id: string, over: Partial<RoiBleacher> = {}): RoiBleacher => ({
   ...over,
 });
 
-/** The event of B1: 4,100 x 2, 3,100 x 5, 2,200 x 4, a 5% discount, 8% tax. */
+/**
+ * One bleacher, B15, on three events: the event of the request (4,100 x 2, 3,100 x 5, 2,200 x 4, a 5%
+ * discount: 3,895 on Mar 3), 4,100 on Apr 9 and 1,000 on May 2. No payment anywhere.
+ */
+const eventRow = (
+  id: string,
+  name: string | null,
+  start: string,
+  over: Partial<RoiEventRow> = {},
+) => ({
+  id,
+  event_name: name,
+  event_start: start,
+  address_state_province: null,
+  sales_office_uuid: null,
+  tax_percent: null,
+  tax_amount_cents: null,
+  contract_revenue_cents: null,
+  ...over,
+});
 const b1Sources = (over: Partial<RevenueSources> = {}): RevenueSources => ({
   events: [
-    {
-      id: "E1",
-      event_name: "Spring Fair",
-      sales_office_uuid: null,
-      tax_percent: 8,
-      tax_amount_cents: null,
-      contract_revenue_cents: null,
-    },
+    eventRow("E1", "Spring Fair", "2031-03-03", { tax_percent: 8 }),
+    eventRow("E2", "Summer Cup", "2031-04-09"),
+    eventRow("E3", "Fall Classic", "2031-05-02"),
   ],
   lines: [
     { event_uuid: "E1", bleacher_type_uuid: T15, quantity: 2, value_cents: 410_000 },
     { event_uuid: "E1", bleacher_type_uuid: T10, quantity: 5, value_cents: 310_000 },
     { event_uuid: "E1", bleacher_type_uuid: T7, quantity: 4, value_cents: 220_000 },
     { event_uuid: "E1", bleacher_type_uuid: null, quantity: 1, value_cents: -162_500 },
+    { event_uuid: "E2", bleacher_type_uuid: T15, quantity: 1, value_cents: 410_000 },
+    { event_uuid: "E3", bleacher_type_uuid: T15, quantity: 1, value_cents: 100_000 },
   ],
-  assigned: [{ event_uuid: "E1", bleacher_uuid: "B15", bleacher_type_uuid: T15 }],
-  payments: [
-    pay("p1", 1_667_250, "2031-03-03T17:00:00.000Z"),
-    pay("p2", 1_667_250, "2031-04-09T17:00:00.000Z"),
-    pay("p3", 100_000, "2031-05-02T17:00:00.000Z"),
+  assigned: [
+    { event_uuid: "E1", bleacher_uuid: "B15", bleacher_type_uuid: T15 },
+    { event_uuid: "E2", bleacher_uuid: "B15", bleacher_type_uuid: T15 },
+    { event_uuid: "E3", bleacher_uuid: "B15", bleacher_type_uuid: T15 },
   ],
   attachedCounts: [],
   ...over,
 });
-function pay(id: string, amount: number, paidAt: string, over: Record<string, unknown> = {}) {
-  return {
-    id,
-    event_uuid: "E1",
-    installment_id: null,
-    amount_cents: amount,
-    currency: "USD",
-    status: "succeeded",
-    paid_at: paidAt,
-    created_at: paidAt,
-    deleted_at: null,
-    ...over,
-  };
-}
 const cadOffice = (e: RoiEventRow) => (e.sales_office_uuid === "office-ca" ? "CAD" : "USD");
 
 function inputs(over: Partial<RoiBreakdownInputs> = {}): RoiBreakdownInputs {
@@ -123,6 +127,7 @@ function inputs(over: Partial<RoiBreakdownInputs> = {}): RoiBreakdownInputs {
     range: ALL_TIME,
     today: TODAY,
     rates: noRates,
+    currency: "USD",
     ...over,
   };
 }
@@ -200,6 +205,7 @@ function b5(): RoiBreakdownInputs {
     range: NOV,
     today: TODAY,
     rates: noRates,
+    currency: "USD",
   };
 }
 
@@ -283,107 +289,102 @@ describe("the title and the line under it (§2.4)", () => {
     expect(html).toContain("Bleacher — · Revenue");
   });
 
-  it("the line under it is the range, a middle dot, and the sentence about the rate, for both kinds", () => {
+  it("the line under it is the range, a middle dot, and the sentence that the rate is fixed, for both kinds", () => {
     const range = { from: "2026-10-01", to: "2026-12-31" };
     for (const kind of ["revenue", "costs"] as const) {
       const html = render({ kind, inputs: inputs({ range }) });
-      expect(html).toContain(
-        "Oct 1, 2026 – Dec 31, 2026 · Rate is USD for 1 CAD on the day of the row.",
-      );
+      expect(html).toContain("Oct 1, 2026 – Dec 31, 2026 · Fixed rate: 1 USD = 1.37 CAD.");
     }
   });
 
   it("words the range as the tab does: From, Until and All time", () => {
     const line = (range: RoiRange) =>
       textOf(render({ kind: "revenue", inputs: inputs({ range }) }));
-    expect(line({ from: "2026-10-01", to: null })).toContain("From Oct 1, 2026 · Rate is");
-    expect(line({ from: null, to: "2026-12-31" })).toContain("Until Dec 31, 2026 · Rate is");
-    expect(line(ALL_TIME)).toContain("All time · Rate is");
+    expect(line({ from: "2026-10-01", to: null })).toContain("From Oct 1, 2026 · Fixed rate:");
+    expect(line({ from: null, to: "2026-12-31" })).toContain("Until Dec 31, 2026 · Fixed rate:");
+    expect(line(ALL_TIME)).toContain("All time · Fixed rate:");
   });
 });
 
-describe("the Revenue table (D33, D36, D39)", () => {
-  it("has the columns Event, Paid on, Payment, Earned, Rate, Earned USD, in this order", () => {
+describe("the Revenue table (D33 replaced by spec 08, D56)", () => {
+  it("has the columns Event, Starts on, Earned, Earned USD, in this order: no Payment and no Rate column", () => {
     expect(table(render({ kind: "revenue" })).headings).toEqual([
       "Event",
-      "Paid on",
-      "Payment",
+      "Starts on",
       "Earned",
-      "Rate",
       "Earned USD",
     ]);
   });
 
-  it("B1: three rows, newest first; a USD row has a dash in Earned and Rate", () => {
+  it("three events, newest start first; a USD row has a dash in Earned", () => {
     const { rows } = table(render({ kind: "revenue" }));
     expect(rows).toEqual([
-      ["Spring Fair", "May 2, 2031", "$1,000.00", "—", "—", "$0.00"],
-      ["Spring Fair", "Apr 9, 2031", "$16,672.50", "—", "—", "$1,947.50"],
-      ["Spring Fair", "Mar 3, 2031", "$16,672.50", "—", "—", "$1,947.50"],
+      ["Fall Classic", "May 2, 2031", "—", "$1,000.00"],
+      ["Summer Cup", "Apr 9, 2031", "—", "$4,100.00"],
+      ["Spring Fair", "Mar 3, 2031", "—", "$3,895.00"],
     ]);
   });
 
-  it("B1: the total row says Total, has the USD total in the last column and nothing in the others", () => {
+  it("the total row says Total, has the total in the last column and nothing in the others", () => {
     const html = render({ kind: "revenue" });
-    expect(table(html).totalCells).toEqual(["Total", "", "", "", "", "$3,895.00"]);
+    expect(table(html).totalCells).toEqual(["Total", "", "", "$8,995.00"]);
     expect(element(html, "roi-breakdown-total")).not.toBeNull();
   });
 
-  it("each row has the test id of a row, and there is one for each payment", () => {
+  it("each row has the test id of a row, and there is one for each event", () => {
     expect(render({ kind: "revenue" }).match(/data-testid="roi-breakdown-row"/g)).toHaveLength(3);
   });
 
-  it("B2: a refund is negative, in the payment and in what was earned", () => {
+  it("says nothing about payments anywhere", () => {
+    const html = textOf(render({ kind: "revenue" }));
+    expect(html).not.toMatch(/payment|paid/i);
+  });
+
+  it("an event that has not started yet is a row like any other, with no mark", () => {
     const rows = bleacherEarningRows(
       b1Sources({
-        payments: [...b1Sources().payments, pay("p4", -500_000, "2031-06-01T17:00:00.000Z")],
+        events: [eventRow("E1", "Spring Fair", "2099-03-01", { tax_percent: 8 })],
       }),
       cadOffice,
     );
     const html = render({ kind: "revenue", inputs: inputs({ earningRows: rows }) });
-    const t = table(html);
-    expect(t.rows[0]).toEqual(["Spring Fair", "Jun 1, 2031", "-$5,000.00", "—", "—", "-$467.24"]);
-    expect(t.totalCells?.at(-1)).toBe("$3,427.76");
+    expect(table(html).rows).toEqual([["Spring Fair", "Mar 1, 2099", "—", "$3,895.00"]]);
+    expect(html).not.toContain("*");
   });
 
-  describe("B3: a CAD row", () => {
-    const cad = (rates: RoiBreakdownInputs["rates"]) =>
+  describe("a CAD event in the USD view (D54, D56)", () => {
+    const cad = () =>
       inputs({
         earningRows: bleacherEarningRows(
           b1Sources({
-            events: [{ ...b1Sources().events[0], sales_office_uuid: "office-ca" }],
-            payments: [pay("p1", 1_667_250, "2031-03-03T17:00:00.000Z", { currency: "CAD" })],
+            events: [
+              eventRow("E1", "Spring Fair", "2031-03-03", {
+                tax_percent: 8,
+                sales_office_uuid: "office-ca",
+              }),
+            ],
           }),
           cadOffice,
         ),
-        rates,
       });
 
-    it("shows the payment and the earning in CAD, the rate of the day, and the earning in USD", () => {
-      const html = render({
-        kind: "revenue",
-        inputs: cad({ rateFor: (day) => (day === "2031-03-03" ? 0.74 : null) }),
-      });
-      expect(table(html).rows).toEqual([
-        ["Spring Fair", "Mar 3, 2031", "C$16,672.50", "C$1,947.50", "0.7400", "$1,441.15"],
-      ]);
-      expect(table(html).totalCells?.at(-1)).toBe("$1,441.15");
-      expect(html).not.toContain('data-testid="roi-breakdown-note"');
-      expect(html).not.toContain("*");
+    it("shows the earning in CAD and the earning in USD at the fixed rate: C$3,895.00 is $2,843.07", () => {
+      const html = render({ kind: "revenue", inputs: cad() });
+      expect(table(html).rows).toEqual([["Spring Fair", "Mar 3, 2031", "C$3,895.00", "$2,843.07"]]);
+      expect(table(html).totalCells?.at(-1)).toBe("$2,843.07");
     });
 
-    it("with no rate for the day shows 0.7299*, $1,421.53 and the note about the fixed rate", () => {
-      const html = render({ kind: "revenue", inputs: cad(noRates) });
-      expect(table(html).rows).toEqual([
-        ["Spring Fair", "Mar 3, 2031", "C$16,672.50", "C$1,947.50", "0.7299*", "$1,421.53"],
-      ]);
-      expect(element(html, "roi-breakdown-note")?.text).toBe(FIXED_NOTE);
+    it("has no asterisk and no note about the rate, even though the converter knows nothing", () => {
+      const html = render({ kind: "revenue", inputs: cad() });
+      expect(html).not.toContain("*");
+      expect(html).not.toContain('data-testid="roi-breakdown-note"');
+      expect(html).not.toContain("because the exchange rates are not available");
     });
   });
 
   it("names an event that has no name Untitled event", () => {
     const rows = bleacherEarningRows(
-      b1Sources({ events: [{ ...b1Sources().events[0], event_name: null }] }),
+      b1Sources({ events: [eventRow("E1", null, "2031-03-03", { tax_percent: 8 })] }),
       cadOffice,
     );
     expect(
@@ -398,36 +399,101 @@ describe("the Revenue table (D33, D36, D39)", () => {
     });
     const t = table(html);
     expect(t.rows.map((r) => r[1])).toEqual(["May 2, 2031", "Apr 9, 2031"]);
-    expect(t.totalCells?.at(-1)).toBe("$1,947.50");
+    expect(t.totalCells?.at(-1)).toBe("$5,100.00");
+  });
+});
+
+// docs/specs/accountant-roi-09-currency-switch.md §2.4 and §3 (E48): the same lists in CAD.
+describe("the Revenue table in CAD (D50, D54, D56)", () => {
+  /** A USD event of 389,500 and a CAD event of 137,000, on one date, one bleacher. */
+  const mixed = () =>
+    inputs({
+      currency: "CAD",
+      rates: FIXED_RATES,
+      earningRows: bleacherEarningRows(
+        b1Sources({
+          events: [
+            eventRow("E-usd", "Event A", "2031-03-03"),
+            eventRow("E-cad", "Event B", "2031-03-03", { sales_office_uuid: "office-ca" }),
+          ],
+          lines: [
+            { event_uuid: "E-usd", bleacher_type_uuid: T15, quantity: 1, value_cents: 389_500 },
+            { event_uuid: "E-cad", bleacher_type_uuid: T15, quantity: 1, value_cents: 137_000 },
+          ],
+          assigned: [
+            { event_uuid: "E-usd", bleacher_uuid: "B15", bleacher_type_uuid: T15 },
+            { event_uuid: "E-cad", bleacher_uuid: "B15", bleacher_type_uuid: T15 },
+          ],
+        }),
+        cadOffice,
+      ),
+    });
+
+  it("has the columns Event, Starts on, Earned, Earned CAD", () => {
+    expect(table(render({ kind: "revenue", inputs: mixed() })).headings).toEqual([
+      "Event",
+      "Starts on",
+      "Earned",
+      "Earned CAD",
+    ]);
+  });
+
+  it("E48: the USD event shows $3,895.00 and C$5,336.15, the CAD event a dash and C$1,370.00", () => {
+    const { rows, totalCells } = table(render({ kind: "revenue", inputs: mixed() }));
+    expect(rows).toEqual([
+      ["Event A", "Mar 3, 2031", "$3,895.00", "C$5,336.15"],
+      ["Event B", "Mar 3, 2031", "—", "C$1,370.00"],
+    ]);
+    expect(totalCells).toEqual(["Total", "", "", "C$6,706.15"]);
+  });
+
+  it("E48: in USD, the same data shows a dash and $3,895.00 for the USD event, and C$1,370.00 and $1,000.00", () => {
+    const { rows, totalCells } = table(
+      render({ kind: "revenue", inputs: { ...mixed(), currency: "USD" } }),
+    );
+    expect(rows).toEqual([
+      ["Event A", "Mar 3, 2031", "—", "$3,895.00"],
+      ["Event B", "Mar 3, 2031", "C$1,370.00", "$1,000.00"],
+    ]);
+    expect(totalCells).toEqual(["Total", "", "", "$4,895.00"]);
+  });
+
+  it("has no asterisk and no note in CAD either", () => {
+    const html = render({ kind: "revenue", inputs: mixed() });
+    expect(html).not.toContain("*");
+    expect(html).not.toContain("roi-breakdown-note");
+  });
+
+  it("says that the rate is fixed in CAD too", () => {
+    expect(textOf(render({ kind: "revenue", inputs: mixed() }))).toContain(FIXED_LINE);
   });
 });
 
 describe("the Costs table (D34, D36, D38, D39)", () => {
   const costs = () => render({ kind: "costs", bleacher: { id: "B1", number: 1 }, inputs: b5() });
 
-  it("has the columns Date, Type, Description, Amount, Rate, Amount USD, in this order", () => {
+  it("has the columns Date, Type, Description, Amount, Amount USD, in this order: no Rate column", () => {
     expect(table(costs()).headings).toEqual([
       "Date",
       "Type",
       "Description",
       "Amount",
-      "Rate",
       "Amount USD",
     ]);
   });
 
-  it("B5: the trackers, the repair and last the GPS, with a dash in Amount and Rate for every USD row", () => {
+  it("B5: the trackers, the repair and last the GPS, with a dash in Amount for every USD row", () => {
     expect(table(costs()).rows).toEqual([
-      ["Nov 25, 2026", "Work tracker", "Ada Lovelace", "—", "—", "$0.00"],
-      ["Nov 22, 2026", "Work tracker", "Ada Lovelace", "—", "—", "$560.00"],
-      ["Nov 20, 2026", "Repair", "Brake repair · Acme Welding", "—", "—", "$200.00"],
-      ["Nov 18, 2026", "Work tracker", "Ada Lovelace", "—", "—", "$300.00"],
-      ["Nov 1, 2026 – Nov 30, 2026", "GPS", "GPS · 30 days", "—", "—", "$9.86"],
+      ["Nov 25, 2026", "Work tracker", "Ada Lovelace", "—", "$0.00"],
+      ["Nov 22, 2026", "Work tracker", "Ada Lovelace", "—", "$560.00"],
+      ["Nov 20, 2026", "Repair", "Brake repair · Acme Welding", "—", "$200.00"],
+      ["Nov 18, 2026", "Work tracker", "Ada Lovelace", "—", "$300.00"],
+      ["Nov 1, 2026 – Nov 30, 2026", "GPS", "GPS · 30 days", "—", "$9.86"],
     ]);
   });
 
   it("B5: the total is $1,069.86", () => {
-    expect(table(costs()).totalCells).toEqual(["Total", "", "", "", "", "$1,069.86"]);
+    expect(table(costs()).totalCells).toEqual(["Total", "", "", "", "$1,069.86"]);
   });
 
   it("a repair with no name is Repair, a driver with no name is Unknown driver", () => {
@@ -442,7 +508,7 @@ describe("the Costs table (D34, D36, D38, D39)", () => {
     expect(descriptions).toContain("Unknown driver");
   });
 
-  it("B7: a CAD tracker shows the amount in CAD, 0.7299* and the amount in USD, and the note", () => {
+  it("B7: a CAD tracker shows the amount in CAD and the amount in USD at the fixed rate, and no note", () => {
     const trackers = [
       {
         id: "T1",
@@ -475,12 +541,14 @@ describe("the Costs table (D34, D36, D38, D39)", () => {
         range: ALL_TIME,
         today: TODAY,
         rates: noRates,
+        currency: "USD",
       },
     });
     expect(table(html).rows).toEqual([
-      ["Nov 10, 2026", "Work tracker", "Ada Lovelace", "C$137.00", "0.7299*", "$100.00"],
+      ["Nov 10, 2026", "Work tracker", "Ada Lovelace", "C$137.00", "$100.00"],
     ]);
-    expect(element(html, "roi-breakdown-note")?.text).toBe(FIXED_NOTE);
+    expect(element(html, "roi-breakdown-note")).toBeNull();
+    expect(html).not.toContain("*");
   });
 
   it("a day of GPS is 1 day", () => {
@@ -490,20 +558,107 @@ describe("the Costs table (D34, D36, D38, D39)", () => {
       inputs: { ...b5(), costs: [], range: { from: TODAY, to: TODAY } },
     });
     const rows = table(html).rows;
-    expect(rows).toEqual([["Dec 1, 2026 – Dec 1, 2026", "GPS", "GPS · 1 day", "—", "—", "$0.33"]]);
+    expect(rows).toEqual([["Dec 1, 2026 – Dec 1, 2026", "GPS", "GPS · 1 day", "—", "$0.33"]]);
   });
 });
 
-describe("the note about the fixed rate (§2.4)", () => {
-  it("is not drawn when no row used it, in Revenue or in Costs", () => {
+describe("no note and no asterisk (D56)", () => {
+  it("is not drawn, in Revenue or in Costs, whatever the converter knows", () => {
     expect(render({ kind: "revenue" })).not.toContain("roi-breakdown-note");
     expect(
       render({ kind: "costs", bleacher: { id: "B1", number: 1 }, inputs: b5() }),
     ).not.toContain("roi-breakdown-note");
   });
 
-  it("has no asterisk when no row used it", () => {
+  it("has no asterisk", () => {
     expect(render({ kind: "revenue" })).not.toContain("*");
+    expect(
+      render({ kind: "costs", bleacher: { id: "B1", number: 1 }, inputs: b5() }),
+    ).not.toContain("*");
+  });
+
+  it("the line under the title is the only place the rate is said", () => {
+    for (const kind of ["revenue", "costs"] as const) {
+      const html = textOf(
+        render({
+          kind,
+          inputs: kind === "revenue" ? inputs() : b5(),
+          bleacher: { id: kind === "revenue" ? "B15" : "B1", number: 1 },
+        }),
+      );
+      expect(html.match(/1\.37/g)).toHaveLength(1);
+      expect(html).toContain(FIXED_LINE);
+    }
+  });
+});
+
+// docs/specs/accountant-roi-09-currency-switch.md §2.4 and §3 (E49): the Costs list in CAD.
+describe("the Costs table in CAD (D50, D54, D56)", () => {
+  const costsIn = (currency: "USD" | "CAD") =>
+    render({
+      kind: "costs",
+      bleacher: { id: "B1", number: 1 },
+      inputs: { ...b5(), currency, rates: FIXED_RATES },
+    });
+
+  it("has the columns Date, Type, Description, Amount, Amount CAD", () => {
+    expect(table(costsIn("CAD")).headings).toEqual([
+      "Date",
+      "Type",
+      "Description",
+      "Amount",
+      "Amount CAD",
+    ]);
+  });
+
+  it("a USD tracker shows its own $ amount and the amount in CAD at 1.37", () => {
+    const rows = table(costsIn("CAD")).rows;
+    expect(rows[1]).toEqual([
+      "Nov 22, 2026",
+      "Work tracker",
+      "Ada Lovelace",
+      "$560.00",
+      "C$767.20",
+    ]);
+    expect(rows[3]).toEqual([
+      "Nov 18, 2026",
+      "Work tracker",
+      "Ada Lovelace",
+      "$300.00",
+      "C$411.00",
+    ]);
+  });
+
+  it("E49: the GPS row is a USD amount: $9.86 and C$13.51", () => {
+    const rows = table(costsIn("CAD")).rows;
+    expect(rows.at(-1)).toEqual([
+      "Nov 1, 2026 – Nov 30, 2026",
+      "GPS",
+      "GPS · 30 days",
+      "$9.86",
+      "C$13.51",
+    ]);
+  });
+
+  it("in USD the GPS row has a dash in Amount, as before", () => {
+    expect(table(costsIn("USD")).rows.at(-1)).toEqual([
+      "Nov 1, 2026 – Nov 30, 2026",
+      "GPS",
+      "GPS · 30 days",
+      "—",
+      "$9.86",
+    ]);
+  });
+
+  it("the total is in CAD: 1.37 times the total in USD", () => {
+    const usd = table(costsIn("USD")).totalCells!.at(-1)!;
+    const cad = table(costsIn("CAD")).totalCells!.at(-1)!;
+    expect(usd).toBe("$1,069.86");
+    expect(cad).toBe("C$1,465.71");
+  });
+
+  it("says that the rate is fixed", () => {
+    expect(textOf(costsIn("CAD"))).toContain(FIXED_LINE);
   });
 });
 
@@ -528,7 +683,7 @@ describe("nothing to list (D42, §2.5)", () => {
     });
     expect(element(html, "roi-breakdown-empty")?.text).toBe("Nothing in this period.");
     expect(textOf(html)).toContain("Bleacher 1 · Costs");
-    expect(textOf(html)).toContain("Nov 1, 2026 – Nov 30, 2026 · Rate is USD for 1 CAD");
+    expect(textOf(html)).toContain("Nov 1, 2026 – Nov 30, 2026 · Fixed rate: 1 USD = 1.37 CAD.");
   });
 
   it("B8: a bleacher with a GPS device and nothing else has the GPS row only", () => {

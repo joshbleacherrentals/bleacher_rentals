@@ -1,6 +1,8 @@
 # Accountant ROI 02: what a bleacher earns
 
-Status: **WRITTEN 2026-12-01, awaiting "Approved".** 0 open decisions; D1 to D5 are the user's
+Status: **APPROVED and IMPLEMENTED 2026-12-01; the payment rules (D1 on payments and shares, D5, R4 to
+R6) were REPLACED on 2026-12-08 by [spec 08](accountant-roi-08-revenue-by-event-start.md): no
+payment is read, an event earns on its start date.** 0 open decisions; D1 to D5 are the user's
 answers. Build order: **02 of 05**. Needs: nothing. Needed by: spec 04. Plan:
 [accountant-roi-plan.md](accountant-roi-plan.md). Branch: `q4-sprint-4-finance`.
 Scope: pure functions and one hook that turn events, line items, assigned bleachers and payments

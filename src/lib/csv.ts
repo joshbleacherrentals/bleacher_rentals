@@ -36,9 +36,13 @@ export function buildCsv(
   );
 }
 
-/** Dated, so a second export the same week does not land on the first as "file (1).csv". */
-export function csvFilename(prefix: string, now: Date = new Date()): string {
-  return `${prefix}-${DateTime.fromJSDate(now).toFormat("yyyy-MM-dd")}.csv`;
+/**
+ * Dated, so a second export the same week does not land on the first as "file (1).csv". A tab may
+ * add a suffix after the day (the ROI tab names its currency: `roi-2026-12-08-cad.csv`).
+ */
+export function csvFilename(prefix: string, now: Date = new Date(), suffix?: string): string {
+  const day = DateTime.fromJSDate(now).toFormat("yyyy-MM-dd");
+  return `${prefix}-${day}${suffix ? `-${suffix}` : ""}.csv`;
 }
 
 /** Hands the browser the file through a temporary link, which does not stay on the page. */

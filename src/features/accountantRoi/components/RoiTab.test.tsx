@@ -2,8 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { DateTime } from "luxon";
 
-// docs/specs/accountant-roi-05-tab.md §1.1 to §1.5, §2.1, §3, §5 and §6 (D13 to D25), and
-// docs/specs/accountant-roi-07-breakdown.md §2.5 and §5 (the open modal is the tab's state).
+// docs/specs/accountant-roi-05-tab.md §1.1 to §1.5, §2.1, §3, §5 and §6 (D13 to D25),
+// docs/specs/accountant-roi-07-breakdown.md §2.5 and §5 (the open modal is the tab's state), and
+// docs/specs/accountant-roi-09-currency-switch.md §2.3 and §5 (D50 to D55: the switch, the caption,
+// the standing line about the rate, the file's suffix).
 
 let range: { from: string | null; to: string | null } = { from: null, to: null };
 let isInverted = false;
@@ -15,9 +17,14 @@ let data: {
   error: Error | undefined;
 };
 const dataCalls: { from: string | null; to: string | null }[] = [];
-const csvRegistrations: [string, () => string, boolean][] = [];
+const currencyCalls: ("USD" | "CAD")[] = [];
+let currency: "USD" | "CAD" = "USD";
+const setCurrency = vi.fn();
+const toggleProps: { value: "USD" | "CAD"; onChange: (next: "USD" | "CAD") => void }[] = [];
+const csvRegistrations: [string, () => string, boolean, string | undefined][] = [];
 const controlsProps: { range: unknown; onChange: unknown; today?: DateTime }[] = [];
 const tableProps: {
+  currency?: "USD" | "CAD";
   onSort: (key: RoiSortKey) => void;
   onOpen: (row: RoiRowNumbers, kind: RoiBreakdownKind) => void;
 }[] = [];
@@ -49,15 +56,31 @@ vi.mock("react", async (orig) => {
 vi.mock("../hooks/useRoiRange", () => ({
   useRoiRange: () => ({ range, setRange, isInverted }),
 }));
+vi.mock("../hooks/useRoiCurrency", () => ({
+  useRoiCurrency: () => ({ currency, setCurrency }),
+}));
 vi.mock("../hooks/useRoiData", () => ({
-  useRoiData: (r: { from: string | null; to: string | null }) => {
+  useRoiData: (r: { from: string | null; to: string | null }, c: "USD" | "CAD") => {
     dataCalls.push(r);
+    currencyCalls.push(c);
     return data;
   },
 }));
 vi.mock("@/components/csvExport/CsvExport", () => ({
-  useRegisterCsvExport: (prefix: string, getCsv: () => string, disabled: boolean) => {
-    csvRegistrations.push([prefix, getCsv, disabled]);
+  useRegisterCsvExport: (
+    prefix: string,
+    getCsv: () => string,
+    disabled: boolean,
+    suffix?: string,
+  ) => {
+    csvRegistrations.push([prefix, getCsv, disabled, suffix]);
+  },
+}));
+// The switch has its own test; here only what the tab hands it is recorded.
+vi.mock("./RoiCurrencyToggle", () => ({
+  RoiCurrencyToggle: (props: { value: "USD" | "CAD"; onChange: (next: "USD" | "CAD") => void }) => {
+    toggleProps.push(props);
+    return <div data-testid="roi-currency-toggle" />;
   },
 }));
 vi.mock("@/features/accountantAudit/components/AuditRangeControls", () => ({
@@ -91,15 +114,9 @@ import type { RoiBreakdownKind } from "../utils/roiBreakdown";
 import type { RoiRowNumbers } from "../utils/roiNumbers";
 import { DEFAULT_ROI_SORT, type RoiSort, type RoiSortKey } from "../utils/roiSort";
 import type { RoiBreakdownModalProps } from "./RoiBreakdownModal";
-import {
-  COSTS_HINT,
-  MARGIN_HINT,
-  PROFIT_HINT,
-  REVENUE_HINT,
-  ROI_HINT,
-  RoiTab,
-  rateNote,
-} from "./RoiTab";
+import { COSTS_HINT, MARGIN_HINT, PROFIT_HINT, REVENUE_HINT, ROI_HINT, RoiTab } from "./RoiTab";
+
+const RATE_LINE = "Amounts are converted at the fixed rate 1 USD = 1.37 CAD.";
 
 const row = (
   id: string,
@@ -135,6 +152,7 @@ const BREAKDOWN: RoiBreakdownInputs = {
   range: { from: "2026-11-01", to: "2026-11-30" },
   today: "2026-12-01",
   rates: { rateFor: () => null },
+  currency: "USD",
 };
 
 const render = () => renderToStaticMarkup(<RoiTab />);
@@ -178,6 +196,10 @@ beforeEach(() => {
   currentSort = DEFAULT_ROI_SORT;
   currentOpen = null;
   dataCalls.length = 0;
+  currencyCalls.length = 0;
+  currency = "USD";
+  setCurrency.mockReset();
+  toggleProps.length = 0;
   csvRegistrations.length = 0;
   controlsProps.length = 0;
   tableProps.length = 0;
@@ -191,9 +213,9 @@ beforeEach(() => {
 });
 
 describe("the texts of §3", () => {
-  it("Revenue says which events and payments earn, that tax is not revenue and that a refund lowers it", () => {
+  it("Revenue says that every booking counts in full on its start day, paid or not, and that tax is not revenue", () => {
     expect(REVENUE_HINT).toBe(
-      "Money received in the range from bookings that are booked or have unsigned changes, shared over the bleachers of each booking. A payment earns each bleacher the price of its type after the discount, times the part of the booking total, with tax, that the payment is. So tax is never revenue, and a booking that is half paid is half earned. A booking with no line items has no prices: its contract amount without tax is shared equally over all the bleachers attached to it, deleted ones included, and earned the same way as it is paid. A refund or a deleted payment lowers it.",
+      "What the bookings are expected to bring, counted in full on the day each booking starts. Every booking that is booked or has unsigned changes counts, whether it has been paid or not; payments are not used. Each bleacher of a booking earns the price of its type after the discount, without tax. A booking with no line items has no prices: its contract amount without tax is shared equally over all the bleachers attached to it, deleted ones included.",
     );
   });
 
@@ -208,33 +230,34 @@ describe("the texts of §3", () => {
     expect(ROI_HINT).toBe("Profit divided by Costs, in percent. A dash when Costs are 0.");
     expect(MARGIN_HINT).toBe("Profit divided by Revenue, in percent. A dash when Revenue is 0.");
   });
-
-  it("the note says 1 amount for one and N amounts for several", () => {
-    expect(rateNote(1)).toBe(
-      "1 amount in CAD was converted at the fixed rate 1 USD = 1.37 CAD because the exchange rates are not available.",
-    );
-    expect(rateNote(2)).toBe(
-      "2 amounts in CAD were converted at the fixed rate 1 USD = 1.37 CAD because the exchange rates are not available.",
-    );
-    expect(rateNote(14)).toBe(
-      "14 amounts in CAD were converted at the fixed rate 1 USD = 1.37 CAD because the exchange rates are not available.",
-    );
-  });
 });
 
-describe("the layout (§1.2)", () => {
-  it("is the tab, the range controls, the caption, the note and the table, in this order", () => {
-    data.numbers!.fallbackCount = 3;
+describe("the layout (§1.2, §2.3)", () => {
+  it("is the tab, the range controls, the switch, the caption, the standing line and the table, in this order", () => {
     const html = render();
     expect(html).toContain('data-testid="roi-tab"');
     const controls = html.indexOf('data-testid="audit-range-controls"');
+    const toggle = html.indexOf('data-testid="roi-currency-toggle"');
     const caption = html.indexOf('data-testid="roi-currency-caption"');
-    const note = html.indexOf('data-testid="roi-note"');
+    const note = html.indexOf('data-testid="roi-rate-note"');
     const table = html.indexOf('data-testid="roi-table"');
     expect(controls).toBeGreaterThan(-1);
-    expect(caption).toBeGreaterThan(controls);
+    expect(toggle).toBeGreaterThan(controls);
+    expect(caption).toBeGreaterThan(toggle);
     expect(note).toBeGreaterThan(caption);
     expect(table).toBeGreaterThan(note);
+  });
+
+  it("puts the switch right after the range controls, in one group, and the caption outside it (D50)", () => {
+    const html = render();
+    const between = html.slice(
+      html.indexOf('data-testid="audit-range-controls"'),
+      html.indexOf('data-testid="roi-currency-toggle"'),
+    );
+    // Nothing but the end of the controls lies between the two: no caption, no note, no table.
+    expect(between).not.toContain("roi-currency-caption");
+    expect(between).not.toContain("roi-rate-note");
+    expect(between).not.toContain("roi-table");
   });
 
   it("says All amounts are in USD. in a small grey caption on the range row", () => {
@@ -244,11 +267,18 @@ describe("the layout (§1.2)", () => {
     expect(caption?.attrs).toMatch(/text-(xs|sm)/);
   });
 
+  it("says All amounts are in CAD. when the currency is CAD", () => {
+    currency = "CAD";
+    expect(element(render(), "roi-currency-caption")?.text).toBe("All amounts are in CAD.");
+  });
+
   it("keeps the caption in every state, loading and error included", () => {
     data = { numbers: undefined, breakdown: undefined, isLoading: true, error: undefined };
     expect(element(render(), "roi-currency-caption")?.text).toBe("All amounts are in USD.");
     data = { numbers: undefined, breakdown: undefined, isLoading: false, error: new Error("x") };
     expect(element(render(), "roi-currency-caption")?.text).toBe("All amounts are in USD.");
+    currency = "CAD";
+    expect(element(render(), "roi-currency-caption")?.text).toBe("All amounts are in CAD.");
   });
 
   it("gives the controls the range of the URL, the page's setter and today as a Toronto day (§1.1)", () => {
@@ -271,6 +301,14 @@ describe("the numbers it asks for", () => {
   it("passes All time as it is", () => {
     render();
     expect(dataCalls.at(-1)).toEqual({ from: null, to: null });
+  });
+
+  it("passes the currency of the URL to useRoiData, USD and CAD", () => {
+    render();
+    expect(currencyCalls.at(-1)).toBe("USD");
+    currency = "CAD";
+    render();
+    expect(currencyCalls.at(-1)).toBe("CAD");
   });
 });
 
@@ -372,35 +410,76 @@ describe("the table's order (D14, D24, D25)", () => {
   });
 });
 
-describe("the note about the rate (D20, D22)", () => {
-  it("is not drawn when no amount used the fixed rate", () => {
-    data.numbers!.fallbackCount = 0;
-    expect(render()).not.toContain('data-testid="roi-note"');
+describe("the switch (D50)", () => {
+  it("is given the currency of the URL and the hook's setter", () => {
+    currency = "CAD";
+    render();
+    expect(toggleProps.at(-1)!.value).toBe("CAD");
+    expect(toggleProps.at(-1)!.onChange).toBe(setCurrency);
   });
 
-  it("says 1 amount for one", () => {
-    data.numbers!.fallbackCount = 1;
-    expect(element(render(), "roi-note")?.text).toBe(rateNote(1));
-  });
-
-  it("says N amounts for several", () => {
-    data.numbers!.fallbackCount = 2;
-    expect(element(render(), "roi-note")?.text).toBe(rateNote(2));
-  });
-
-  it("is not drawn while loading, after an error or for an inverted range", () => {
+  it("is there in every state: loading, error and an inverted range too", () => {
     data = { numbers: undefined, breakdown: undefined, isLoading: true, error: undefined };
-    expect(render()).not.toContain("roi-note");
+    expect(render()).toContain('data-testid="roi-currency-toggle"');
     data = { numbers: undefined, breakdown: undefined, isLoading: false, error: new Error("x") };
-    expect(render()).not.toContain("roi-note");
+    expect(render()).toContain('data-testid="roi-currency-toggle"');
     isInverted = true;
-    data = {
-      numbers: { rows: [e11("a", 1)], fallbackCount: 4 },
-      breakdown: BREAKDOWN,
-      isLoading: false,
-      error: undefined,
-    };
-    expect(render()).not.toContain("roi-note");
+    expect(render()).toContain('data-testid="roi-currency-toggle"');
+  });
+
+  it("a click asks the URL hook for the currency, and changes no sort and no range", () => {
+    render();
+    toggleProps.at(-1)!.onChange("CAD");
+    expect(setCurrency).toHaveBeenCalledWith("CAD");
+    expect(setSortSpy).not.toHaveBeenCalled();
+    expect(setRange).not.toHaveBeenCalled();
+  });
+
+  it("hands the table the currency, so it writes $ or C$", () => {
+    render();
+    expect(tableProps.at(-1)!.currency).toBe("USD");
+    currency = "CAD";
+    render();
+    expect(tableProps.at(-1)!.currency).toBe("CAD");
+  });
+
+  it("shows the table in CAD with C$ and in USD with $", () => {
+    expect(render()).toContain("$3,895");
+    expect(render()).not.toContain("C$3,895");
+    currency = "CAD";
+    expect(render()).toContain("C$3,895");
+  });
+});
+
+describe("the standing line about the rate (D55)", () => {
+  it("says the fixed rate, with the test id roi-rate-note", () => {
+    expect(element(render(), "roi-rate-note")?.text).toBe(RATE_LINE);
+  });
+
+  it("is the same line in CAD", () => {
+    currency = "CAD";
+    expect(element(render(), "roi-rate-note")?.text).toBe(RATE_LINE);
+  });
+
+  it("is there while loading, after an error and for an inverted range", () => {
+    data = { numbers: undefined, breakdown: undefined, isLoading: true, error: undefined };
+    expect(element(render(), "roi-rate-note")?.text).toBe(RATE_LINE);
+    data = { numbers: undefined, breakdown: undefined, isLoading: false, error: new Error("x") };
+    expect(element(render(), "roi-rate-note")?.text).toBe(RATE_LINE);
+    isInverted = true;
+    expect(element(render(), "roi-rate-note")?.text).toBe(RATE_LINE);
+  });
+
+  it("is there with no amount converted: it does not hang on the count", () => {
+    data.numbers!.fallbackCount = 0;
+    expect(render()).toContain('data-testid="roi-rate-note"');
+  });
+
+  it("the old note about unavailable rates is gone, however many amounts were converted", () => {
+    data.numbers!.fallbackCount = 3;
+    const html = render();
+    expect(html).not.toContain('data-testid="roi-note"');
+    expect(html).not.toContain("because the exchange rates are not available");
   });
 });
 
@@ -410,6 +489,23 @@ describe("Export to CSV (§1.5, D18)", () => {
     const [prefix, , disabled] = lastCsv();
     expect(prefix).toBe("roi");
     expect(disabled).toBe(false);
+  });
+
+  // D53: the file names its currency.
+  it("names the currency of the table in the suffix: usd, and cad when CAD is shown", () => {
+    render();
+    expect(lastCsv()[3]).toBe("usd");
+    currency = "CAD";
+    render();
+    expect(lastCsv()[3]).toBe("cad");
+  });
+
+  it("registers the suffix also when the file is disabled", () => {
+    data = { numbers: undefined, breakdown: undefined, isLoading: true, error: undefined };
+    currency = "CAD";
+    render();
+    expect(lastCsv()[2]).toBe(true);
+    expect(lastCsv()[3]).toBe("cad");
   });
 
   it("is disabled while loading, whether or not rows are held", () => {
