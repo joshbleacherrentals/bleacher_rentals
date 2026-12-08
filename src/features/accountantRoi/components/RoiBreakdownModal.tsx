@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import type { Currency } from "@/features/quotesAndBookings/types/quoteTypes";
 import type { RoiBreakdownInputs } from "../hooks/useRoiData";
 import {
   costBreakdown,
@@ -17,12 +18,14 @@ import {
   type RoiCostLine,
   type RoiRevenueLine,
 } from "../utils/roiBreakdown";
-import { DASH, formatDay, formatMoney, formatRate, roiRangeLabel } from "../utils/roiFormat";
+import { DASH, formatDay, formatMoney, roiRangeLabel } from "../utils/roiFormat";
 
 /**
  * The window that says what the Revenue or the Costs of a bleacher is made of, for the range of the
- * tab: a list of events, or of work trackers, repairs and GPS days, with one total in USD.
- * docs/specs/accountant-roi-07-breakdown.md §2.4 (the screen) and §2.5 (states); D32 to D45.
+ * tab: a list of events, or of work trackers, repairs and GPS days, with one total in the shown
+ * currency. docs/specs/accountant-roi-07-breakdown.md §2.4 (the screen) and §2.5 (states); D32 to
+ * D45; docs/specs/accountant-roi-09-currency-switch.md §2.4 (D54, D56): amounts in USD or CAD at the
+ * fixed rate, no Rate column, no asterisk, and a line that says the rate is fixed.
  *
  * It reads and asks nothing of its own. `inputs` is the data the numbers of the table were made of
  * (`useRoiData`), so the total of a list is the number of the cell. While the data loads again
@@ -36,30 +39,27 @@ export type RoiBreakdownModalProps = {
   onClose: () => void;
 };
 
-const RATE_SENTENCE = "Rate is USD for 1 CAD on the day of the row.";
-const FIXED_RATE_NOTE =
-  "* Converted at the fixed rate 1 USD = 1.37 CAD because the exchange rates are not available.";
+const RATE_SENTENCE = "Fixed rate: 1 USD = 1.37 CAD.";
 const EMPTY_TEXT = "Nothing in this period.";
 
-const NOTHING: RoiBreakdown<never> = { lines: [], totalUsdCents: 0, hasFallback: false };
+const NOTHING: RoiBreakdown<never> = { lines: [], totalCents: 0, hasFallback: false };
 
 type Column = { label: string; align: "left" | "right" };
 
-const REVENUE_COLUMNS: Column[] = [
+/** The last column is the shown currency (D56: no Rate column). */
+const revenueColumns = (currency: Currency): Column[] => [
   { label: "Event", align: "left" },
   { label: "Starts on", align: "left" },
   { label: "Earned", align: "right" },
-  { label: "Rate", align: "right" },
-  { label: "Earned USD", align: "right" },
+  { label: `Earned ${currency}`, align: "right" },
 ];
 
-const COST_COLUMNS: Column[] = [
+const costColumns = (currency: Currency): Column[] => [
   { label: "Date", align: "left" },
   { label: "Type", align: "left" },
   { label: "Description", align: "left" },
   { label: "Amount", align: "right" },
-  { label: "Rate", align: "right" },
-  { label: "Amount USD", align: "right" },
+  { label: `Amount ${currency}`, align: "right" },
 ];
 
 const COST_TYPE: Record<RoiCostLine["kind"], string> = {
@@ -72,9 +72,9 @@ const HEAD = "px-3 py-2 text-xs font-semibold uppercase tracking-wider text-gray
 const TEXT_CELL = "px-3 py-2 text-sm text-gray-700";
 const NUMBER_CELL = "whitespace-nowrap px-3 py-2 text-right text-sm tabular-nums text-gray-700";
 
-/** A rate with an asterisk when the fixed rate was used; a dash for a USD row, which has none. */
-function rateText(rate: number | null, usedFallback: boolean): string {
-  return rate === null ? DASH : `${formatRate(rate)}${usedFallback ? "*" : ""}`;
+/** A row's own amount when its currency is not the shown one, and a dash when it is (R32). */
+function ownAmountText(cents: number, rowCurrency: Currency, shown: Currency): string {
+  return rowCurrency === shown ? DASH : formatMoney(cents, rowCurrency);
 }
 
 function Cells({ values }: { values: { text: string; align: "left" | "right" }[] }) {
@@ -89,14 +89,16 @@ function Cells({ values }: { values: { text: string; align: "left" | "right" }[]
   );
 }
 
-/** The heading, the rows and the one total row, whose last cell is the USD total (D34, D39). */
+/** The heading, the rows and the one total row, whose last cell is the total in `currency` (D34, D39). */
 function BreakdownTable({
   columns,
-  totalUsdCents,
+  totalCents,
+  currency,
   children,
 }: {
   columns: Column[];
-  totalUsdCents: number;
+  totalCents: number;
+  currency: Currency;
   children: ReactNode;
 }) {
   return (
@@ -121,14 +123,14 @@ function BreakdownTable({
           {columns.slice(1, -1).map((column) => (
             <td key={column.label} />
           ))}
-          <td className={`${NUMBER_CELL} font-semibold`}>{formatMoney(totalUsdCents, "USD")}</td>
+          <td className={`${NUMBER_CELL} font-semibold`}>{formatMoney(totalCents, currency)}</td>
         </tr>
       </tfoot>
     </table>
   );
 }
 
-function RevenueRows({ lines }: { lines: RoiRevenueLine[] }) {
+function RevenueRows({ lines, currency }: { lines: RoiRevenueLine[]; currency: Currency }) {
   return (
     <>
       {lines.map((line) => (
@@ -142,11 +144,10 @@ function RevenueRows({ lines }: { lines: RoiRevenueLine[] }) {
               { text: line.eventName, align: "left" },
               { text: formatDay(line.day), align: "left" },
               {
-                text: line.currency === "USD" ? DASH : formatMoney(line.earnedCents, line.currency),
+                text: ownAmountText(line.earnedCents, line.currency, currency),
                 align: "right",
               },
-              { text: rateText(line.rate, line.usedFallback), align: "right" },
-              { text: formatMoney(line.usdCents, "USD"), align: "right" },
+              { text: formatMoney(line.shownCents, currency), align: "right" },
             ]}
           />
         </tr>
@@ -155,7 +156,7 @@ function RevenueRows({ lines }: { lines: RoiRevenueLine[] }) {
   );
 }
 
-function CostRows({ lines }: { lines: RoiCostLine[] }) {
+function CostRows({ lines, currency }: { lines: RoiCostLine[]; currency: Currency }) {
   return (
     <>
       {lines.map((line) => (
@@ -176,11 +177,10 @@ function CostRows({ lines }: { lines: RoiCostLine[] }) {
               { text: COST_TYPE[line.kind], align: "left" },
               { text: line.description, align: "left" },
               {
-                text: line.currency === "USD" ? DASH : formatMoney(line.amountCents, line.currency),
+                text: ownAmountText(line.amountCents, line.currency, currency),
                 align: "right",
               },
-              { text: rateText(line.rate, line.usedFallback), align: "right" },
-              { text: formatMoney(line.usdCents, "USD"), align: "right" },
+              { text: formatMoney(line.shownCents, currency), align: "right" },
             ]}
           />
         </tr>
@@ -203,6 +203,7 @@ export function RoiBreakdownModal({ bleacher, kind, inputs, onClose }: RoiBreakd
       rows: inputs.earningRows,
       range: inputs.range,
       rates: inputs.rates,
+      currency: inputs.currency,
     });
   }, [inputs, kind, isLive, bleacher.id]);
 
@@ -217,6 +218,7 @@ export function RoiBreakdownModal({ bleacher, kind, inputs, onClose }: RoiBreakd
       range: inputs.range,
       today: inputs.today,
       rates: inputs.rates,
+      currency: inputs.currency,
     });
   }, [inputs, kind, bleacher.id]);
 
@@ -239,18 +241,24 @@ export function RoiBreakdownModal({ bleacher, kind, inputs, onClose }: RoiBreakd
     body = (
       <>
         {revenue ? (
-          <BreakdownTable columns={REVENUE_COLUMNS} totalUsdCents={revenue.totalUsdCents}>
-            <RevenueRows lines={revenue.lines} />
+          <BreakdownTable
+            columns={revenueColumns(inputs.currency)}
+            totalCents={revenue.totalCents}
+            currency={inputs.currency}
+          >
+            <RevenueRows lines={revenue.lines} currency={inputs.currency} />
           </BreakdownTable>
         ) : (
-          <BreakdownTable columns={COST_COLUMNS} totalUsdCents={list.totalUsdCents}>
-            <CostRows lines={(list as RoiBreakdown<RoiCostLine>).lines} />
+          <BreakdownTable
+            columns={costColumns(inputs.currency)}
+            totalCents={list.totalCents}
+            currency={inputs.currency}
+          >
+            <CostRows
+              lines={(list as RoiBreakdown<RoiCostLine>).lines}
+              currency={inputs.currency}
+            />
           </BreakdownTable>
-        )}
-        {list.hasFallback && (
-          <p data-testid="roi-breakdown-note" className="mt-3 text-xs text-gray-500">
-            {FIXED_RATE_NOTE}
-          </p>
         )}
       </>
     );

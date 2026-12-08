@@ -14,6 +14,25 @@ describe("runCsvExport", () => {
     expect(download).toHaveBeenCalledWith("accountant-ar-deposits-2026-11-13.csv", "a,b");
   });
 
+  // docs/specs/accountant-roi-09-currency-switch.md §2.1 (D53): the ROI tab names its currency.
+  it("puts the suffix of the tab after the day, so the ROI file says its currency", async () => {
+    const download = vi.fn();
+    await runCsvExport(
+      { filenamePrefix: "roi", filenameSuffix: "cad", disabled: false, getCsv: () => "a,b" },
+      { download, now: NOW },
+    );
+    expect(download).toHaveBeenCalledWith("roi-2026-11-13-cad.csv", "a,b");
+  });
+
+  it("a tab that gives no suffix keeps its name, as every other tab does", async () => {
+    const download = vi.fn();
+    await runCsvExport(
+      { filenamePrefix: "roi", disabled: false, getCsv: () => "a,b" },
+      { download, now: NOW },
+    );
+    expect(download).toHaveBeenCalledWith("roi-2026-11-13.csv", "a,b");
+  });
+
   it("waits for a tab that has to fetch its rows first", async () => {
     const download = vi.fn();
     await runCsvExport(

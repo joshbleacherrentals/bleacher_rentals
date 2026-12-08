@@ -11,6 +11,7 @@ import { gpsCents, type RoiBleacher, type RoiRange } from "./gpsCosts";
 import { repairCosts, type RoiRepairLineRow, type RoiRepairRow } from "./repairCosts";
 import { costBreakdown, revenueBreakdown } from "./roiBreakdown";
 import { roiCostLabels } from "./roiCostLabels";
+import { FIXED_RATES } from "./roiCurrency";
 import { roiNumbers } from "./roiNumbers";
 import {
   trackerCosts,
@@ -106,49 +107,48 @@ const revenueOf = (
   range: RoiRange = ALL_TIME,
   rates: { rateFor: (day: string) => number | null } = noRates,
   currencyOf: (e: RoiEventRow) => "USD" | "CAD" = cadOffice,
-) => revenueBreakdown({ bleacherId, rows: bleacherEarningRows(src, currencyOf), range, rates });
+  shown: "USD" | "CAD" = "USD",
+) =>
+  revenueBreakdown({
+    bleacherId,
+    rows: bleacherEarningRows(src, currencyOf),
+    range,
+    rates,
+    currency: shown,
+  });
 
 describe("revenueBreakdown: one row for each event, newest start first (D46, §2.5)", () => {
   it("All time: three events, May 2, Apr 9 and Mar 3, each with its full price, a total of $8,995.00", () => {
-    const { lines, totalUsdCents, hasFallback } = revenueOf(threeEvents(), "B15");
+    const { lines, totalCents, hasFallback } = revenueOf(threeEvents(), "B15");
     expect(lines.map((l) => [l.day, l.eventName, l.currency])).toEqual([
       ["2031-05-02", "Fall Classic", "USD"],
       ["2031-04-09", "Summer Cup", "USD"],
       ["2031-03-03", "Spring Fair", "USD"],
     ]);
     expect(lines.map((l) => l.earnedCents)).toEqual([100_000, 410_000, 389_500]);
-    expect(lines.map((l) => l.usdCents)).toEqual([100_000, 410_000, 389_500]);
-    expect(totalUsdCents).toBeCloseTo(899_500, 6);
+    expect(lines.map((l) => l.shownCents)).toEqual([100_000, 410_000, 389_500]);
+    expect(totalCents).toBeCloseTo(899_500, 6);
     expect(hasFallback).toBe(false);
   });
 
   it("a row has the event's name, a key that is its event's id, no rate and no fallback for USD", () => {
     const { lines } = revenueOf(threeEvents(), "B15");
     expect(lines.map((l) => l.key)).toEqual(["E3", "E2", "E1"]);
-    expect(lines.every((l) => l.rate === null && l.usedFallback === false)).toBe(true);
+    expect(lines.every((l) => l.usedFallback === false)).toBe(true);
   });
 
   it("a row has no payment: the payment is gone from the list", () => {
     const { lines } = revenueOf(threeEvents(), "B15");
     expect(Object.keys(lines[0]).sort()).toEqual(
-      [
-        "currency",
-        "day",
-        "earnedCents",
-        "eventName",
-        "key",
-        "rate",
-        "usdCents",
-        "usedFallback",
-      ].sort(),
+      ["currency", "day", "earnedCents", "eventName", "key", "shownCents", "usedFallback"].sort(),
     );
   });
 
   it("in Apr 1 to Jun 30 the rows are May 2 and Apr 9, and the total is $5,100.00", () => {
     const range = { from: "2031-04-01", to: "2031-06-30" };
-    const { lines, totalUsdCents } = revenueOf(threeEvents(), "B15", range);
+    const { lines, totalCents } = revenueOf(threeEvents(), "B15", range);
     expect(lines.map((l) => l.day)).toEqual(["2031-05-02", "2031-04-09"]);
-    expect(totalUsdCents).toBeCloseTo(510_000, 6);
+    expect(totalCents).toBeCloseTo(510_000, 6);
   });
 
   it("an event is in the range by its start date, however far ahead, and not by anything paid", () => {
@@ -181,7 +181,7 @@ describe("revenueBreakdown: CAD in separate columns (D36), the rate of the start
     });
 
   it("with a rate of the day: the earning in CAD, the rate, and the earning in USD", () => {
-    const { lines, totalUsdCents, hasFallback } = revenueOf(
+    const { lines, totalCents, hasFallback } = revenueOf(
       cadSources(),
       "B15",
       ALL_TIME,
@@ -191,20 +191,18 @@ describe("revenueBreakdown: CAD in separate columns (D36), the rate of the start
     expect(lines[0]).toMatchObject({
       currency: "CAD",
       earnedCents: 389_500,
-      rate: 0.74,
       usedFallback: false,
     });
-    expect(lines[0].usdCents).toBeCloseTo(288_230, 6); // $2,882.30
-    expect(totalUsdCents).toBe(lines[0].usdCents);
+    expect(lines[0].shownCents).toBeCloseTo(288_230, 6); // $2,882.30
+    expect(totalCents).toBe(lines[0].shownCents);
     expect(hasFallback).toBe(false);
   });
 
   it("with no rate for the day: 0.7299 with the fixed rate, $2,843.07 and the note", () => {
-    const { lines, totalUsdCents, hasFallback } = revenueOf(cadSources(), "B15", ALL_TIME, noRates);
-    expect(lines[0].rate).toBeCloseTo(0.729927, 6);
+    const { lines, totalCents, hasFallback } = revenueOf(cadSources(), "B15", ALL_TIME, noRates);
     expect(lines[0].usedFallback).toBe(true);
-    expect(lines[0].usdCents).toBeCloseTo(284_306.57, 2); // $2,843.07
-    expect(totalUsdCents).toBe(lines[0].usdCents);
+    expect(lines[0].shownCents).toBeCloseTo(284_306.57, 2); // $2,843.07
+    expect(totalCents).toBe(lines[0].shownCents);
     expect(hasFallback).toBe(true);
   });
 
@@ -227,7 +225,7 @@ describe("revenueBreakdown: CAD in separate columns (D36), the rate of the start
       ALL_TIME,
       flatRate(0.73),
     );
-    expect(lines[0]).toMatchObject({ rate: 0.73, usedFallback: false });
+    expect(lines[0]).toMatchObject({ usedFallback: false });
     expect(hasFallback).toBe(false);
   });
 
@@ -239,8 +237,7 @@ describe("revenueBreakdown: CAD in separate columns (D36), the rate of the start
       assigned: [assigned("E", "B15", T15)],
     });
     const { lines, hasFallback } = revenueOf(src, "B15", ALL_TIME, noRates);
-    expect(lines[0]).toMatchObject({ earnedCents: 0, usdCents: 0, usedFallback: true });
-    expect(lines[0].rate).toBeCloseTo(0.729927, 6);
+    expect(lines[0]).toMatchObject({ earnedCents: 0, shownCents: 0, usedFallback: true });
     expect(hasFallback).toBe(true);
   });
 
@@ -251,7 +248,7 @@ describe("revenueBreakdown: CAD in separate columns (D36), the rate of the start
       assigned: [assigned("E", "B15", T15)],
     });
     const { lines, hasFallback } = revenueOf(src, "B15", ALL_TIME, flatRate(0.74));
-    expect(lines[0]).toMatchObject({ earnedCents: 0, rate: 0.74, usedFallback: false });
+    expect(lines[0]).toMatchObject({ earnedCents: 0, usedFallback: false });
     expect(hasFallback).toBe(false);
   });
 
@@ -263,8 +260,8 @@ describe("revenueBreakdown: CAD in separate columns (D36), the rate of the start
     });
     const byProvince = (e: RoiEventRow) => (e.address_state_province === "Ontario" ? "CAD" : "USD");
     const { lines } = revenueOf(src, "B10", ALL_TIME, flatRate(0.74), byProvince);
-    expect(lines[0]).toMatchObject({ currency: "CAD", earnedCents: 100_000, rate: 0.74 });
-    expect(lines[0].usdCents).toBeCloseTo(74_000, 6);
+    expect(lines[0]).toMatchObject({ currency: "CAD", earnedCents: 100_000 });
+    expect(lines[0].shownCents).toBeCloseTo(74_000, 6);
   });
 });
 
@@ -278,9 +275,9 @@ describe("revenueBreakdown: a bleacher that earns nothing from an event (D35)", 
     });
 
   it("is a row of $0.00 on the start date, and the total is $0.00", () => {
-    const { lines, totalUsdCents } = revenueOf(e6(MAR_3), "B15");
-    expect(lines.map((l) => [l.day, l.earnedCents, l.usdCents])).toEqual([[MAR_3, 0, 0]]);
-    expect(totalUsdCents).toBe(0);
+    const { lines, totalCents } = revenueOf(e6(MAR_3), "B15");
+    expect(lines.map((l) => [l.day, l.earnedCents, l.shownCents])).toEqual([[MAR_3, 0, 0]]);
+    expect(totalCents).toBe(0);
   });
 
   it("a bleacher with no type has a row of $0.00 too", () => {
@@ -430,7 +427,7 @@ describe("revenueBreakdown: names, bleachers and keys", () => {
   it("the total of an empty list is 0 and hasFallback is false", () => {
     expect(revenueOf(sources({}), "B1")).toEqual({
       lines: [],
-      totalUsdCents: 0,
+      totalCents: 0,
       hasFallback: false,
     });
   });
@@ -438,7 +435,13 @@ describe("revenueBreakdown: names, bleachers and keys", () => {
   it("does not change the rows it is given", () => {
     const rows = bleacherEarningRows(threeEvents(), cadOffice);
     const before = JSON.stringify(rows);
-    revenueBreakdown({ bleacherId: "B15", rows, range: ALL_TIME, rates: noRates });
+    revenueBreakdown({
+      bleacherId: "B15",
+      rows,
+      range: ALL_TIME,
+      rates: noRates,
+      currency: "USD",
+    });
     expect(JSON.stringify(rows)).toBe(before);
   });
 });
@@ -526,10 +529,12 @@ function costsOf(
     range?: RoiRange;
     today?: string;
     rates?: { rateFor: (day: string) => number | null };
+    currency?: "USD" | "CAD";
   } = {},
 ) {
   const { costs, labels } = costInputs(c);
   return costBreakdown({
+    currency: options.currency ?? "USD",
     bleacher: options.bleacher ?? bleacher(),
     costs,
     labels,
@@ -566,15 +571,15 @@ describe("costBreakdown: B5, one list in the order of the days, GPS last (D34, D
       ["tracker", "2026-11-18"],
       ["gps", null],
     ]);
-    expect(lines[0].usdCents).toBe(0);
-    expect(lines[1].usdCents).toBeCloseTo(56_000, 6);
-    expect(lines[2].usdCents).toBe(20_000);
-    expect(lines[3].usdCents).toBe(30_000);
-    expect(lines[4].usdCents).toBeCloseTo(986.3, 2);
+    expect(lines[0].shownCents).toBe(0);
+    expect(lines[1].shownCents).toBeCloseTo(56_000, 6);
+    expect(lines[2].shownCents).toBe(20_000);
+    expect(lines[3].shownCents).toBe(30_000);
+    expect(lines[4].shownCents).toBeCloseTo(986.3, 2);
   });
 
   it("the total is $1,069.86", () => {
-    expect(result().totalUsdCents).toBeCloseTo(106_986.3, 2);
+    expect(result().totalCents).toBeCloseTo(106_986.3, 2);
   });
 
   it("the descriptions are the driver's name, the repair's name and vendor, and the days of GPS", () => {
@@ -595,11 +600,10 @@ describe("costBreakdown: B5, one list in the order of the days, GPS last (D34, D
       day: null,
       period: { start: "2026-11-01", end: "2026-11-30" },
       currency: "USD",
-      rate: null,
       usedFallback: false,
     });
-    expect(gps.amountCents).toBe(gps.usdCents);
-    expect(gps.usdCents).toBe(gpsCents(gpsBleacher, NOV, TODAY));
+    expect(gps.amountCents).toBe(gps.shownCents);
+    expect(gps.shownCents).toBe(gpsCents(gpsBleacher, NOV, TODAY));
   });
 
   it("a row of a tracker or a repair has no period, and a key that is its id", () => {
@@ -616,7 +620,7 @@ describe("costBreakdown: B5, one list in the order of the days, GPS last (D34, D
 
 describe("costBreakdown: B6, a repair is one row (D44)", () => {
   it("two services of one repair on this bleacher are one row of $150.00", () => {
-    const { lines, totalUsdCents } = costsOf({
+    const { lines, totalCents } = costsOf({
       repairs: [repair({ id: "R1" })],
       services: [
         service({ labor_cents: 10_000, parts_cents: 0, tax_cents: 0, freight_cents: 0 }),
@@ -628,9 +632,9 @@ describe("costBreakdown: B6, a repair is one row (D44)", () => {
       kind: "repair",
       key: "R1",
       amountCents: 15_000,
-      usdCents: 15_000,
+      shownCents: 15_000,
     });
-    expect(totalUsdCents).toBe(15_000);
+    expect(totalCents).toBe(15_000);
   });
 
   it("a repair with one service here and one on another bleacher is a row of the first service only", () => {
@@ -654,10 +658,10 @@ describe("costBreakdown: B6, a repair is one row (D44)", () => {
       ],
     };
     expect(
-      costsOf(input, { bleacher: bleacher({ id: "B1" }) }).lines.map((l) => l.usdCents),
+      costsOf(input, { bleacher: bleacher({ id: "B1" }) }).lines.map((l) => l.shownCents),
     ).toEqual([10_000]);
     expect(
-      costsOf(input, { bleacher: bleacher({ id: "B2" }) }).lines.map((l) => l.usdCents),
+      costsOf(input, { bleacher: bleacher({ id: "B2" }) }).lines.map((l) => l.shownCents),
     ).toEqual([7_000]);
   });
 
@@ -687,14 +691,14 @@ describe("costBreakdown: B6, a repair is one row (D44)", () => {
       { rates: flatRate(0.74) },
     );
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatchObject({ currency: "CAD", amountCents: 15_000, rate: 0.74 });
-    expect(lines[0].usdCents).toBeCloseTo(11_100, 6);
+    expect(lines[0]).toMatchObject({ currency: "CAD", amountCents: 15_000 });
+    expect(lines[0].shownCents).toBeCloseTo(11_100, 6);
   });
 });
 
 describe("costBreakdown: B7, CAD pay (R17)", () => {
   it("a tracker paid C$137.00 with no rate: C$137.00, 0.7299 with the fixed rate, $100.00", () => {
-    const { lines, hasFallback, totalUsdCents } = costsOf({
+    const { lines, hasFallback, totalCents } = costsOf({
       trackers: [tracker({ pay_cents: 13_700 })],
       drivers: [driver({ pay_currency: "CAD" })],
     });
@@ -703,11 +707,10 @@ describe("costBreakdown: B7, CAD pay (R17)", () => {
       currency: "CAD",
       amountCents: 13_700,
       usedFallback: true,
-      usdCents: 10_000,
+      shownCents: 10_000,
     });
-    expect(lines[0].rate).toBeCloseTo(0.729927, 6);
     expect(hasFallback).toBe(true);
-    expect(totalUsdCents).toBe(10_000);
+    expect(totalCents).toBe(10_000);
   });
 
   it("with the rate of the day: the rate is not marked and there is no note", () => {
@@ -718,8 +721,8 @@ describe("costBreakdown: B7, CAD pay (R17)", () => {
       },
       { rates: rateOn("2026-11-10", 0.74) },
     );
-    expect(lines[0]).toMatchObject({ rate: 0.74, usedFallback: false });
-    expect(lines[0].usdCents).toBeCloseTo(10_138, 6);
+    expect(lines[0]).toMatchObject({ usedFallback: false });
+    expect(lines[0].shownCents).toBeCloseTo(10_138, 6);
     expect(hasFallback).toBe(false);
   });
 
@@ -728,19 +731,19 @@ describe("costBreakdown: B7, CAD pay (R17)", () => {
       trackers: [tracker({ pay_cents: null, distance_meters: null })],
       drivers: [driver({ pay_currency: "CAD" })],
     });
-    expect(lines[0]).toMatchObject({ amountCents: 0, usdCents: 0, usedFallback: true });
+    expect(lines[0]).toMatchObject({ amountCents: 0, shownCents: 0, usedFallback: true });
     expect(hasFallback).toBe(true);
   });
 
   it("a USD row has no rate", () => {
     const { lines } = costsOf({ trackers: [tracker()] });
-    expect(lines[0]).toMatchObject({ currency: "USD", rate: null, usedFallback: false });
+    expect(lines[0]).toMatchObject({ currency: "USD", usedFallback: false });
   });
 });
 
 describe("costBreakdown: B8 and D45, nothing and GPS only", () => {
   it("a bleacher with no tracker, no repair and no GPS device has no row", () => {
-    expect(costsOf({})).toEqual({ lines: [], totalUsdCents: 0, hasFallback: false });
+    expect(costsOf({})).toEqual({ lines: [], totalCents: 0, hasFallback: false });
   });
 
   it("a bleacher with a device and nothing else has the GPS row only", () => {
@@ -749,12 +752,12 @@ describe("costBreakdown: B8 and D45, nothing and GPS only", () => {
   });
 
   it("a range that ends before the bleacher was created has no GPS row", () => {
-    const { lines, totalUsdCents } = costsOf(
+    const { lines, totalCents } = costsOf(
       {},
       { bleacher: gpsBleacher, range: { from: null, to: "2026-10-29" } },
     );
     expect(lines).toEqual([]);
-    expect(totalUsdCents).toBe(0);
+    expect(totalCents).toBe(0);
   });
 
   it("a bleacher with no device has no GPS row, whatever the range", () => {
@@ -879,6 +882,7 @@ describe("costBreakdown: what is not a row (R20)", () => {
       range: ALL_TIME,
       today: TODAY,
       rates: noRates,
+      currency: "USD",
     });
     expect(lines.map((l) => l.description).sort()).toEqual(["Repair", "Unknown driver"]);
   });
@@ -897,6 +901,7 @@ describe("costBreakdown: what is not a row (R20)", () => {
       range: ALL_TIME,
       today: TODAY,
       rates: noRates,
+      currency: "USD",
     });
     expect(JSON.stringify(costs)).toBe(before);
   });
@@ -1083,35 +1088,50 @@ describe("R19: the total of a list is the number of the cell, to the last float 
     },
   ];
 
-  it.each(cases)("$name", ({ revenue, cost, bleacher: b, range, rates }) => {
-    const rows: RoiEarningRow[] = revenue
-      ? bleacherEarningRows(revenue.sources, revenue.currencyOf ?? cadOffice)
-      : [];
-    const { costs, labels } = costInputs(cost ?? {});
+  it.each(cases.flatMap((c) => (["USD", "CAD"] as const).map((currency) => ({ ...c, currency }))))(
+    "$name, shown in $currency",
+    ({ revenue, cost, bleacher: b, range, rates, currency }) => {
+      const rows: RoiEarningRow[] = revenue
+        ? bleacherEarningRows(revenue.sources, revenue.currencyOf ?? cadOffice)
+        : [];
+      const { costs, labels } = costInputs(cost ?? {});
 
-    const numbers = roiNumbers({
-      bleachers: [b],
-      earnings: toEarnings(rows),
-      costs,
-      range,
-      today: TODAY,
-      rates,
-    });
-    const row = numbers.rows[0];
+      const numbers = roiNumbers({
+        bleachers: [b],
+        earnings: toEarnings(rows),
+        costs,
+        range,
+        today: TODAY,
+        rates,
+        currency,
+      });
+      const row = numbers.rows[0];
 
-    const revenueList = revenueBreakdown({ bleacherId: b.id, rows, range, rates });
-    const costList = costBreakdown({ bleacher: b, costs, labels, range, today: TODAY, rates });
+      const revenueList = revenueBreakdown({ bleacherId: b.id, rows, range, rates, currency });
+      const costList = costBreakdown({
+        bleacher: b,
+        costs,
+        labels,
+        range,
+        today: TODAY,
+        rates,
+        currency,
+      });
 
-    // Exactly equal, not close: the same sums in the same order.
-    expect(revenueList.totalUsdCents).toBe(row.revenueCents);
-    expect(costList.totalUsdCents).toBe(row.costsCents);
-    // The rows shown add up to it, within float dust.
-    expect(revenueList.lines.reduce((sum, l) => sum + l.usdCents, 0)).toBeCloseTo(
-      row.revenueCents,
-      6,
-    );
-    expect(costList.lines.reduce((sum, l) => sum + l.usdCents, 0)).toBeCloseTo(row.costsCents, 6);
-  });
+      // Exactly equal, not close: the same sums in the same order.
+      expect(revenueList.totalCents).toBe(row.revenueCents);
+      expect(costList.totalCents).toBe(row.costsCents);
+      // The rows shown add up to it, within float dust.
+      expect(revenueList.lines.reduce((sum, l) => sum + l.shownCents, 0)).toBeCloseTo(
+        row.revenueCents,
+        6,
+      );
+      expect(costList.lines.reduce((sum, l) => sum + l.shownCents, 0)).toBeCloseTo(
+        row.costsCents,
+        6,
+      );
+    },
+  );
 
   it("the number a cell shows is the total of the list rounded to dollars", () => {
     const rows = bleacherEarningRows(
@@ -1129,12 +1149,17 @@ describe("R19: the total of a list is the number of the cell, to the last float 
       range: ALL_TIME,
       today: TODAY,
       rates: noRates,
+      currency: "USD",
     });
-    const list = revenueBreakdown({ bleacherId: "B15", rows, range: ALL_TIME, rates: noRates });
-    expect(Math.round(list.totalUsdCents / 100)).toBe(
-      Math.round(numbers.rows[0].revenueCents / 100),
-    );
-    expect(Math.round(list.totalUsdCents / 100)).toBe(3_895);
+    const list = revenueBreakdown({
+      bleacherId: "B15",
+      rows,
+      range: ALL_TIME,
+      rates: noRates,
+      currency: "USD",
+    });
+    expect(Math.round(list.totalCents / 100)).toBe(Math.round(numbers.rows[0].revenueCents / 100));
+    expect(Math.round(list.totalCents / 100)).toBe(3_895);
   });
 
   it("the cell of B5 is $1,070 and the list adds up to $1,069.86", () => {
@@ -1156,8 +1181,128 @@ describe("R19: the total of a list is the number of the cell, to the last float 
       range: NOV,
       today: TODAY,
       rates: noRates,
+      currency: "USD",
     });
-    expect(Math.round(list.totalUsdCents)).toBe(106_986);
-    expect(Math.round(list.totalUsdCents / 100)).toBe(1_070);
+    expect(Math.round(list.totalCents)).toBe(106_986);
+    expect(Math.round(list.totalCents / 100)).toBe(1_070);
+  });
+});
+
+// docs/specs/accountant-roi-09-currency-switch.md §2.1, §2.4 and §3 (E48, E49): the lists in the shown
+// currency, at the fixed rate. A row keeps its own amount, and the last amount is in the shown one.
+describe("revenueBreakdown and costBreakdown in the shown currency (spec 09)", () => {
+  // E48: a USD event of 389,500 and a CAD event of 137,000, on one date, one bleacher.
+  const twoEvents = () =>
+    sources({
+      events: [
+        event("E-usd", { event_name: "Event A" }),
+        event("E-cad", { event_name: "Event B", sales_office_uuid: "office-ca" }),
+      ],
+      lines: [line("E-usd", T15, 1, 389_500), line("E-cad", T15, 1, 137_000)],
+      assigned: [assigned("E-usd", "B15", T15), assigned("E-cad", "B15", T15)],
+    });
+  const revenueIn = (shown: "USD" | "CAD") =>
+    revenueOf(twoEvents(), "B15", ALL_TIME, FIXED_RATES, cadOffice, shown);
+
+  it("E48: in CAD the USD event is 533,615, the CAD event stays 137,000, the total 670,615", () => {
+    const { lines, totalCents, hasFallback } = revenueIn("CAD");
+    expect(lines.map((l) => [l.key, l.currency, l.earnedCents])).toEqual([
+      ["E-usd", "USD", 389_500],
+      ["E-cad", "CAD", 137_000],
+    ]);
+    expect(lines[0].shownCents).toBeCloseTo(533_615, 6);
+    expect(lines[1].shownCents).toBe(137_000);
+    expect(totalCents).toBeCloseTo(670_615, 6);
+    expect(hasFallback).toBe(false);
+  });
+
+  it("E48: in USD the CAD event is 100,000, the USD event stays 389,500, the total 489,500", () => {
+    const { lines, totalCents } = revenueIn("USD");
+    expect(lines[0].shownCents).toBe(389_500);
+    expect(lines[1].shownCents).toBeCloseTo(100_000, 6);
+    expect(totalCents).toBeCloseTo(489_500, 6);
+  });
+
+  it("a row has no rate: the Rate column is gone, in either currency", () => {
+    for (const shown of ["USD", "CAD"] as const) {
+      for (const line of revenueIn(shown).lines) expect("rate" in line).toBe(false);
+    }
+  });
+
+  it("the rate of the day is not asked: the same amount on two days is the same", () => {
+    const src = sources({
+      events: [
+        event("E1", { event_start: "2031-03-03" }),
+        event("E2", { event_start: "2031-09-09" }),
+      ],
+      lines: [line("E1", T15, 1, 100_000), line("E2", T15, 1, 100_000)],
+      assigned: [assigned("E1", "B15", T15), assigned("E2", "B15", T15)],
+    });
+    const { lines } = revenueOf(src, "B15", ALL_TIME, FIXED_RATES, cadOffice, "CAD");
+    expect(lines[0].shownCents).toBe(lines[1].shownCents);
+  });
+
+  it("costs: a USD tracker is 41,100 in CAD, a CAD repair keeps its 20,000", () => {
+    const input: CostCase = {
+      trackers: [tracker({ id: "T1", pay_cents: 30_000, date: "2026-11-06" })],
+      repairs: [repair({ id: "R1", currency: "CAD", event_start: "2026-11-07" })],
+      services: [service({ labor_cents: 20_000, parts_cents: 0, tax_cents: 0, freight_cents: 0 })],
+    };
+    const { lines, totalCents } = costsOf(input, {
+      rates: FIXED_RATES,
+      currency: "CAD",
+      range: NOV,
+    });
+    const byKey = Object.fromEntries(lines.map((l) => [l.key, l]));
+    expect(byKey.T1).toMatchObject({ currency: "USD", amountCents: 30_000 });
+    expect(byKey.T1.shownCents).toBeCloseTo(41_100, 6);
+    expect(byKey.R1).toMatchObject({ currency: "CAD", amountCents: 20_000, shownCents: 20_000 });
+    expect(totalCents).toBeCloseTo(61_100, 6);
+  });
+
+  it("E49: the GPS row is a USD amount: 986.30 in USD, and 1,351.23 in CAD with its own amount kept", () => {
+    const gps30 = (12_000 / 365) * 30;
+    const usd = costsOf({}, { bleacher: gpsBleacher, range: NOV, rates: FIXED_RATES }).lines;
+    const cad = costsOf(
+      {},
+      { bleacher: gpsBleacher, range: NOV, rates: FIXED_RATES, currency: "CAD" },
+    ).lines;
+    expect(usd).toHaveLength(1);
+    expect(usd[0].shownCents).toBeCloseTo(gps30, 6);
+    expect(cad).toHaveLength(1);
+    expect(cad[0]).toMatchObject({ kind: "gps", currency: "USD" });
+    expect(cad[0].amountCents).toBeCloseTo(gps30, 6);
+    expect(cad[0].shownCents).toBeCloseTo(1_351.23, 2);
+  });
+
+  it("a cost row has no rate either", () => {
+    const { lines } = costsOf(
+      { trackers: [tracker()] },
+      { bleacher: gpsBleacher, range: NOV, rates: FIXED_RATES, currency: "CAD" },
+    );
+    for (const line of lines) expect("rate" in line).toBe(false);
+  });
+
+  it("the total of a CAD list is the number of the cell in CAD, with GPS in it", () => {
+    const { costs, labels } = costInputs({ trackers: [tracker({ pay_cents: 30_000 })] });
+    const list = costBreakdown({
+      bleacher: gpsBleacher,
+      costs,
+      labels,
+      range: NOV,
+      today: TODAY,
+      rates: FIXED_RATES,
+      currency: "CAD",
+    });
+    const numbers = roiNumbers({
+      bleachers: [gpsBleacher],
+      earnings: [],
+      costs,
+      range: NOV,
+      today: TODAY,
+      rates: FIXED_RATES,
+      currency: "CAD",
+    });
+    expect(list.totalCents).toBe(numbers.rows[0].costsCents);
   });
 });

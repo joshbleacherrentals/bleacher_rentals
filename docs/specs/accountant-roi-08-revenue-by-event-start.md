@@ -1,7 +1,8 @@
 # Accountant ROI 08: revenue by the start of the event, not by payments
 
-Status: **APPROVED and IMPLEMENTED 2026-12-08.** 0 open decisions; D46 to D49 are the user's
-answers. Build order: **08**, after specs 01 to 07, which are implemented and committed. It
+Status: **APPROVED and IMPLEMENTED 2026-12-08; D49 (the newest known rate for a future day) was
+REPLACED on 2026-12-08 by [spec 09](accountant-roi-09-currency-switch.md): the rate is 1.37 on every
+day.** 0 open decisions; D46 to D49 are the user's answers. Build order: **08**, after specs 01 to 07, which are implemented and committed. It
 **replaces the payment rules** of spec 02 (D1, D5, R5, R6, R4), of spec 06 (D26, R4b, R6b) and the
 payment rows of spec 07 (D33, D37, R15, R18). Plan: [accountant-roi-plan.md](accountant-roi-plan.md).
 Branch: `q4-sprint-4-finance`.

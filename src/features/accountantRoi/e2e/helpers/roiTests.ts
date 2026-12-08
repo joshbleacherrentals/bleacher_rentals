@@ -1,5 +1,4 @@
 import { test, expect, type Page } from "@playwright/test";
-import { failRates, mockRates } from "../../../dashboardAnalytics/e2e/helpers/analyticsPage";
 import { createRoiFixtures, type RoiBleacher, type RoiFixtures } from "./roiFixtures";
 
 /**
@@ -12,6 +11,10 @@ import { createRoiFixtures, type RoiBleacher, type RoiFixtures } from "./roiFixt
  * event earns its full price on the day it starts, so S5 to S8, S10, S11, S16, S17 and S19 are about
  * a booking and its start day, and S20 and S21 are new (an event that has not started, and the
  * currency of an event with no office).
+ * Since docs/specs/accountant-roi-09-currency-switch.md the tab converts every amount at the fixed rate
+ * 1 USD = 1.37 CAD and asks no exchange-rate service, so no scenario mocks or blocks the service
+ * (S11, S19 and S21 are rewritten), S10 expects the currency in the file name, and S22 to S25 are new
+ * (the USD / CAD switch).
  *
  * The table lists every live bleacher, so a scenario that needs numbers makes a bleacher of its own
  * (./roiFixtures.ts), finds its row by `data-bleacher-number`, and opens the tab on a month of a year
@@ -327,7 +330,7 @@ export function defineRoiTests(role: "accountant" | "admin") {
 
     const { name: fileName, text } = await downloadCsv(page);
     const lines = text.replace("﻿", "").split("\r\n");
-    expect(fileName).toMatch(/^roi-\d{4}-\d{2}-\d{2}\.csv$/);
+    expect(fileName).toMatch(/^roi-\d{4}-\d{2}-\d{2}-usd\.csv$/);
     expect(lines[0]).toBe("Bleacher,Revenue,Costs,Profit,ROI,Margin");
     expect(lines.length - 1).toBe(screenRows);
     // The first row is the largest revenue; a dash (no ROI) is an empty cell; no $ and no %.
@@ -343,7 +346,7 @@ export function defineRoiTests(role: "accountant" | "admin") {
     await expect(exportButton).toBeDisabled();
   });
 
-  test("S11: with the exchange-rate service blocked, a CAD booking is converted at 1.37 and the note says so; with it reachable there is no note", async ({
+  test("S11: a CAD booking is converted at the fixed rate 1.37, and the line under the dates says so, whether or not the rate service is reachable", async ({
     page,
   }) => {
     // C$1,370.00 for an event that starts on a past business day, in a Canadian sales office.
@@ -359,20 +362,19 @@ export function defineRoiTests(role: "accountant" | "admin") {
     });
     const url = roiUrl(startDay, startDay);
 
-    // The service is reachable and says 1 CAD is 0.50 USD: C$1,370.00 is $685, and there is no note.
-    await mockRates(page, 0.5);
-    await page.goto(url);
-    await expectRow(page, bleacher, ["$685", "$0", "$685", DASH, "100.00%"]);
-    await expect(page.getByTestId("roi-note")).toHaveCount(0);
-
-    // The service is blocked: the fixed rate 1 USD = 1.37 CAD makes it $1,000, and the note says so.
-    await page.unroute("https://api.frankfurter.dev/**");
-    await failRates(page);
+    // 1,370 / 1.37 is exactly $1,000, whatever any rate service would say.
     await page.goto(url);
     await expectRow(page, bleacher, ["$1,000", "$0", "$1,000", DASH, "100.00%"]);
-    await expect(page.getByTestId("roi-note")).toHaveText(
-      /^\d+ amounts? in CAD (was|were) converted at the fixed rate 1 USD = 1\.37 CAD because the exchange rates are not available\.$/,
+    await expect(page.getByTestId("roi-rate-note")).toHaveText(
+      "Amounts are converted at the fixed rate 1 USD = 1.37 CAD.",
     );
+    await expect(page.getByTestId("roi-note")).toHaveCount(0);
+
+    // The service is not asked at all: even with it blocked nothing changes.
+    await page.route("https://api.frankfurter.dev/**", (route) => route.abort());
+    await page.goto(url);
+    await expectRow(page, bleacher, ["$1,000", "$0", "$1,000", DASH, "100.00%"]);
+    await expect(page.getByTestId("roi-note")).toHaveCount(0);
   });
 
   test("S12: the (i) of Revenue, Costs, Profit, ROI and Margin shows its text on hover, and Bleacher has none", async ({
@@ -511,7 +513,7 @@ export function defineRoiTests(role: "accountant" | "admin") {
     }
   });
 
-  test("S19: with the exchange-rate service blocked, the Revenue modal of a CAD booking shows C$, the rate with an asterisk and the note", async ({
+  test("S19: the Revenue modal of a CAD booking shows C$ and the amount in USD at the fixed rate, with no Rate column and no note", async ({
     page,
   }) => {
     // The booking of S11: C$1,370.00 for an event starting on a past business day, in a Canadian
@@ -527,7 +529,6 @@ export function defineRoiTests(role: "accountant" | "admin") {
       startDay,
     });
 
-    await failRates(page);
     await page.goto(roiUrl(startDay, startDay));
     await expectRow(page, bleacher, ["$1,000", "$0", "$1,000", DASH, "100.00%"]);
 
@@ -535,20 +536,20 @@ export function defineRoiTests(role: "accountant" | "admin") {
 
     const modal = page.getByTestId("roi-breakdown");
     await expect(modal).toBeVisible(SYNC);
+    await expect(modal.locator("th")).toHaveText(["Event", "Starts on", "Earned", "Earned USD"]);
     const rows = modal.getByTestId("roi-breakdown-row");
     await expect(rows).toHaveCount(1);
-    // 1 / 1.37 is 0.7299, and C$1,370.00 at the fixed rate is $1,000.00.
+    // C$1,370.00 at the fixed rate is $1,000.00.
     await expect(rows.first().locator("td")).toHaveText([
       name("S19"),
       "Nov 10, 2026",
       "C$1,370.00",
-      "0.7299*",
       "$1,000.00",
     ]);
     await expect(modal.getByTestId("roi-breakdown-total")).toContainText("$1,000.00");
-    await expect(modal.getByTestId("roi-breakdown-note")).toHaveText(
-      "* Converted at the fixed rate 1 USD = 1.37 CAD because the exchange rates are not available.",
-    );
+    await expect(modal).toContainText("Fixed rate: 1 USD = 1.37 CAD.");
+    await expect(modal.getByTestId("roi-breakdown-note")).toHaveCount(0);
+    await expect(modal).not.toContainText("*");
   });
 
   // docs/specs/accountant-roi-08-revenue-by-event-start.md §5, S20 (D47): an event that has not
@@ -600,9 +601,8 @@ export function defineRoiTests(role: "accountant" | "admin") {
       startDay,
     });
 
-    // With the exchange-rate service blocked the fixed rate makes C$1,370.00 $1,000.00; had the event
-    // been taken for USD the row would say $1,370.
-    await failRates(page);
+    // The fixed rate makes C$1,370.00 $1,000.00; had the event been taken for USD the row would say
+    // $1,370.
     await page.goto(roiUrl(startDay, startDay));
     await expectRow(page, bleacher, ["$1,000", "$0", "$1,000", DASH, "100.00%"]);
 
@@ -614,8 +614,109 @@ export function defineRoiTests(role: "accountant" | "admin") {
       name("S21"),
       "Nov 10, 2026",
       "C$1,370.00",
-      "0.7299*",
       "$1,000.00",
     ]);
+  });
+
+  // docs/specs/accountant-roi-09-currency-switch.md §5, S22 to S25 (D50 to D53, D55, D56).
+  test("S22: the USD / CAD switch is in the row of the dates, USD is pressed, and a click on CAD flips it, writes roicur=cad and changes the caption", async ({
+    page,
+  }) => {
+    await page.goto(ALL_TIME_URL);
+    const toggle = page.getByTestId("roi-currency-toggle");
+    await expect(toggle).toBeVisible(SYNC);
+
+    // Next to the period select, in the same row, and after it.
+    const period = await page.getByLabel("Period").boundingBox();
+    const box = await toggle.boundingBox();
+    expect(Math.abs(box!.y - period!.y)).toBeLessThan(period!.height);
+    expect(box!.x).toBeGreaterThan(period!.x);
+
+    await expect(page.getByTestId("roi-currency-usd")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("roi-currency-cad")).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByTestId("roi-currency-caption")).toHaveText("All amounts are in USD.");
+    expect(new URL(page.url()).searchParams.has("roicur")).toBe(false);
+    await expect(page.getByTestId("roi-rate-note")).toHaveText(
+      "Amounts are converted at the fixed rate 1 USD = 1.37 CAD.",
+    );
+
+    await page.getByTestId("roi-currency-cad").click();
+
+    await expect(page.getByTestId("roi-currency-cad")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("roi-currency-usd")).toHaveAttribute("aria-pressed", "false");
+    await expect(page).toHaveURL(/[?&]roicur=cad(&|$)/);
+    await expect(page.getByTestId("roi-currency-caption")).toHaveText("All amounts are in CAD.");
+    // The range and the line about the rate are untouched.
+    await expect(page).toHaveURL(/[?&]roifrom=(&|$)/);
+    await expect(page.getByTestId("roi-rate-note")).toBeVisible();
+
+    await page.getByTestId("roi-currency-usd").click();
+    await expect(page).toHaveURL(/[?&]roicur=usd(&|$)/);
+    await expect(page.getByTestId("roi-currency-caption")).toHaveText("All amounts are in USD.");
+  });
+
+  test("S23: a USD booking of $3,895 shows C$5,336 in CAD and $3,895 again after a click back, and a reload keeps CAD", async ({
+    page,
+  }) => {
+    const bleacher = await bookedBleacher("12", "S23");
+
+    await page.goto(month("12"));
+    await expectRow(page, bleacher, ["$3,895", "$0", "$3,895", DASH, "100.00%"]);
+
+    // 3,895 x 1.37 = 5,336.15, shown in whole dollars; ROI and Margin are the same.
+    await page.getByTestId("roi-currency-cad").click();
+    await expectRow(page, bleacher, ["C$5,336", "C$0", "C$5,336", DASH, "100.00%"]);
+
+    // A reload keeps the currency: it is in the URL.
+    await page.reload();
+    await expect(page).toHaveURL(/[?&]roicur=cad(&|$)/);
+    await expectRow(page, bleacher, ["C$5,336", "C$0", "C$5,336", DASH, "100.00%"]);
+
+    await page.getByTestId("roi-currency-usd").click();
+    await expectRow(page, bleacher, ["$3,895", "$0", "$3,895", DASH, "100.00%"]);
+  });
+
+  test("S24: the CSV in CAD is named for its currency and holds the amounts in CAD", async ({
+    page,
+  }) => {
+    const bleacher = await bookedBleacher("08", "S24");
+
+    await page.goto(`${month("08")}&roicur=cad`);
+    await expectRow(page, bleacher, ["C$5,336", "C$0", "C$5,336", DASH, "100.00%"]);
+
+    const { name: fileName, text } = await downloadCsv(page);
+    expect(fileName).toMatch(/^roi-\d{4}-\d{2}-\d{2}-cad\.csv$/);
+    const lines = text.replace("\uFEFF", "").split("\r\n");
+    expect(lines[0]).toBe("Bleacher,Revenue,Costs,Profit,ROI,Margin");
+    expect(lines.find((line) => line.startsWith(`${bleacher.number},`))).toBe(
+      `${bleacher.number},5336,0,5336,,100.00`,
+    );
+    expect(text).not.toMatch(/[$%]/);
+  });
+
+  test("S25: the Revenue modal in CAD has the columns Event, Starts on, Earned and Earned CAD, and says that the rate is fixed", async ({
+    page,
+  }) => {
+    const bleacher = await bookedBleacher("12", "S25");
+
+    await page.goto(`${month("12")}&roicur=cad`);
+    await expectRow(page, bleacher, ["C$5,336", "C$0", "C$5,336", DASH, "100.00%"]);
+
+    await rowOf(page, bleacher).getByTestId("roi-open-revenue").click();
+
+    const modal = page.getByTestId("roi-breakdown");
+    await expect(modal).toBeVisible(SYNC);
+    await expect(modal.locator("th")).toHaveText(["Event", "Starts on", "Earned", "Earned CAD"]);
+    const rows = modal.getByTestId("roi-breakdown-row");
+    await expect(rows).toHaveCount(1);
+    // The event's own amount in USD, and the amount in CAD at 1.37.
+    await expect(rows.first().locator("td")).toHaveText([
+      name("S25"),
+      dayLabel("12", "05"),
+      "$3,895.00",
+      "C$5,336.15",
+    ]);
+    await expect(modal.getByTestId("roi-breakdown-total")).toContainText("C$5,336.15");
+    await expect(modal).toContainText("Fixed rate: 1 USD = 1.37 CAD.");
   });
 }

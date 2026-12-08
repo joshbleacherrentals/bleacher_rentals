@@ -2,6 +2,7 @@
 
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { InfoTooltip } from "@/components/InfoTooltip";
+import type { Currency } from "@/features/quotesAndBookings/types/quoteTypes";
 import type { RoiBreakdownKind } from "../utils/roiBreakdown";
 import { DASH, formatDollars, formatPercent } from "../utils/roiFormat";
 import type { RoiRowNumbers } from "../utils/roiNumbers";
@@ -31,6 +32,8 @@ export type RoiTableProps = {
   onSort: (key: RoiSortKey) => void;
   /** A click on the Revenue or the Costs of a row: the tab opens the modal of that number (D32). */
   onOpen: (row: RoiRowNumbers, kind: RoiBreakdownKind) => void;
+  /** The shown currency: the amounts are written with `$` in USD and `C$` in CAD (D52). */
+  currency: Currency;
 };
 
 type Align = "left" | "right";
@@ -140,7 +143,7 @@ function SortHeader({
  * docs/specs/accountant-roi-05-tab.md §1.2, §1.3 and §2.1, and
  * docs/specs/accountant-roi-07-breakdown.md §2.4.
  */
-export function RoiTable({ rows, sort, onSort, onOpen }: RoiTableProps) {
+export function RoiTable({ rows, sort, onSort, onOpen, currency }: RoiTableProps) {
   return (
     <div
       data-testid="roi-table"
@@ -176,16 +179,16 @@ export function RoiTable({ rows, sort, onSort, onOpen }: RoiTableProps) {
                 </td>
                 <td className={`${NUMBER_CELL} ${tone(sort, "revenue")}`}>
                   <OpenButton testId="roi-open-revenue" onClick={() => onOpen(row, "revenue")}>
-                    {formatDollars(row.revenueCents)}
+                    {formatDollars(row.revenueCents, currency)}
                   </OpenButton>
                 </td>
                 <td className={`${NUMBER_CELL} ${tone(sort, "costs")}`}>
                   <OpenButton testId="roi-open-costs" onClick={() => onOpen(row, "costs")}>
-                    {formatDollars(row.costsCents)}
+                    {formatDollars(row.costsCents, currency)}
                   </OpenButton>
                 </td>
                 <td className={`${NUMBER_CELL} ${tone(sort, "profit")}`}>
-                  {formatDollars(row.profitCents)}
+                  {formatDollars(row.profitCents, currency)}
                 </td>
                 <td className={`${NUMBER_CELL} ${tone(sort, "roi")}`}>{formatPercent(row.roi)}</td>
                 <td className={`${NUMBER_CELL} ${tone(sort, "margin")}`}>

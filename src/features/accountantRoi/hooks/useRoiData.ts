@@ -3,10 +3,14 @@
 import { useMemo, useState } from "react";
 import { DateTime } from "luxon";
 import { KPI_TIMEZONE } from "@/features/accountantKpi/utils/collectionDays";
-import { useCadUsdRates } from "@/features/dashboardAnalytics/hooks/useCadUsdRates";
+import type { Currency } from "@/features/quotesAndBookings/types/quoteTypes";
+// D54: the exchange-rate service is not used by this tab for now (see the commented block in
+// `useRoiData`). To use it again, uncomment this import, `oldestCadDay` below and that block.
+// import { useCadUsdRates } from "@/features/dashboardAnalytics/hooks/useCadUsdRates";
 import type { RoiEarningRow } from "../utils/bleacherEarnings";
 import type { RoiBleacher, RoiRange } from "../utils/gpsCosts";
-import { oldestCadDay, type RoiRates } from "../utils/roiCurrency";
+import { FIXED_RATES, type RoiRates } from "../utils/roiCurrency";
+// import { oldestCadDay } from "../utils/roiCurrency";
 import { roiNumbers, type RoiNumbers } from "../utils/roiNumbers";
 import type { RoiCost } from "../utils/trackerCosts";
 import { useRoiCostData } from "./useRoiCostData";
@@ -25,23 +29,28 @@ export type RoiBreakdownInputs = {
   range: RoiRange;
   today: string;
   rates: Pick<RoiRates, "rateFor">;
+  /** The shown currency (docs/specs/accountant-roi-09-currency-switch.md §2.1). */
+  currency: Currency;
 };
 
 /**
- * Revenue, costs, profit, ROI and margin of every live bleacher for a range, in USD.
- * docs/specs/accountant-roi-04-numbers.md §2.3; D15, D16, D19, D20 and D22 of the plan.
+ * Revenue, costs, profit, ROI and margin of every live bleacher for a range, in the shown currency.
+ * docs/specs/accountant-roi-04-numbers.md §2.3, changed by
+ * docs/specs/accountant-roi-09-currency-switch.md §2.1 and §2.5; D15, D16, D19, D50 and D54 of the plan.
  *
- * It only composes: the two data hooks (specs 02 and 03) read the local database and know no range,
- * the converter (Dashboard & Analytics) gives the CAD to USD rates, and `roiNumbers` does the sums.
- * So choosing another range runs `roiNumbers` again and nothing else. The converter is asked for
- * the oldest CAD day among every amount, not only those in the range, so a new range never asks
- * the rate service again. The rate service never gives an error: its failure is `unavailable`, which
- * D20 turns into the fixed rate 1.37.
+ * It only composes: the two data hooks (specs 02 and 03) read the local database and know no range
+ * or currency, and `roiNumbers` does the sums. So choosing another range or another currency runs
+ * `roiNumbers` again and nothing else. Every conversion is the fixed rate 1 USD = 1.37 CAD
+ * (`FIXED_RATES`, D54): no request is made, so there is nothing to wait for and no note to show.
  *
  * `breakdown` is the data of those numbers for the modal of a cell (spec 07). It is there exactly when
- * `numbers` is, and holds the same `rateFor`: the modal asks nothing and reads nothing of its own.
+ * `numbers` is, and holds the same rates and currency: the modal asks nothing and reads nothing of
+ * its own.
  */
-export function useRoiData(range: RoiRange): {
+export function useRoiData(
+  range: RoiRange,
+  currency: Currency,
+): {
   numbers: RoiNumbers | undefined; // undefined while loading or after an error
   breakdown: RoiBreakdownInputs | undefined; // undefined whenever `numbers` is
   isLoading: boolean;
@@ -57,25 +66,36 @@ export function useRoiData(range: RoiRange): {
   const { earnings, earningRows, isLoading: revenueLoading, error: revenueError } = revenue;
   const { costs, bleachers, labels, isLoading: costLoading, error: costError } = cost;
 
-  // With no CAD amount this is null and the converter is idle: nothing is read or asked.
-  const oldestDay = useMemo(() => oldestCadDay(earnings ?? [], costs ?? []), [earnings, costs]);
-  const rates = useCadUsdRates({ oldestCadDay: oldestDay, today });
-  const { rateFor } = rates;
+  // D54: the exchange-rate service is commented out here, not deleted. To use it again: uncomment
+  // this block and the two imports above, pass `rates` in place of FIXED_RATES below, and make
+  // `isLoading` wait while `rates.status === "loading"`. In the CAD view the USD amounts need a rate
+  // too, so the converter would be asked from the oldest day of any amount, not only the CAD ones.
+  //
+  // const oldestDay = useMemo(() => oldestCadDay(earnings ?? [], costs ?? []), [earnings, costs]);
+  // const rates = useCadUsdRates({ oldestCadDay: oldestDay, today });
+  // const { rateFor } = rates;
 
-  // Numbers converted with 1.37 for a moment and then changed would be a flicker of wrong numbers,
-  // so the hook waits while no rate is known and a request is open.
-  const isLoading = revenueLoading || costLoading || rates.status === "loading";
+  const isLoading = revenueLoading || costLoading;
   const error = revenueError ?? costError;
 
   const numbers = useMemo(() => {
     if (isLoading || error || !earnings || !costs || !bleachers) return undefined;
-    return roiNumbers({ bleachers, earnings, costs, range, today, rates: { rateFor } });
-  }, [isLoading, error, earnings, costs, bleachers, range, today, rateFor]);
+    return roiNumbers({ bleachers, earnings, costs, range, today, rates: FIXED_RATES, currency });
+  }, [isLoading, error, earnings, costs, bleachers, range, today, currency]);
 
   const breakdown = useMemo((): RoiBreakdownInputs | undefined => {
     if (!numbers || !earningRows || !costs || !bleachers || !labels) return undefined;
-    return { earningRows, costs, bleachers, labels, range, today, rates: { rateFor } };
-  }, [numbers, earningRows, costs, bleachers, labels, range, today, rateFor]);
+    return {
+      earningRows,
+      costs,
+      bleachers,
+      labels,
+      range,
+      today,
+      rates: FIXED_RATES,
+      currency,
+    };
+  }, [numbers, earningRows, costs, bleachers, labels, range, today, currency]);
 
   return { numbers, breakdown, isLoading, error };
 }

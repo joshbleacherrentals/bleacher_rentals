@@ -1,6 +1,6 @@
 # Accountant ROI tab: plan
 
-Status: **APPROVED 2026-12-01.** All 49 decisions (D1 to D49) are the user's answers; 0 are open.
+Status: **APPROVED 2026-12-01.** All 56 decisions (D1 to D56) are the user's answers; 0 are open.
 D22 to D25 were answered after approval, when the questions reserved for the spec stage were
 asked. Specs 01 to 05 were approved, implemented (01 to 04 on 2026-12-01, 05 on 2026-12-02) and
 committed (§2). Spec 06 (events with no line items, D26 to D31) was added on 2026-12-02, approved
@@ -8,7 +8,9 @@ and implemented the same day. Spec 07 (how Revenue and Costs were worked out, a 
 number, D32 to D45) was written, approved and implemented on 2026-12-02. Spec 08 (revenue by the
 start date of the event, no payments, D46 to D49) was written, approved and implemented on 2026-12-08;
 it replaces the payment rules of D1, D5, D26, D30, D33 and D37 (§0, "Amended on 2026-12-08").
-Page: the ROI tab of `/accountant`. Branch: `q4-sprint-4-finance`.
+Spec 09 (a USD / CAD switch and one fixed rate 1.37, D50 to D56) was written, approved and
+implemented on 2026-12-08; it replaces the exchange-rate rules of D20, D22, D36 and D49 (§0, "Added on
+2026-12-08, spec 09"). Page: the ROI tab of `/accountant`. Branch: `q4-sprint-4-finance`.
 Builds on: [accountant-kpi](accountant-kpi.md) (a tab with a range of its own),
 [accountant-audit-05](accountant-audit-05-drivers-table.md) (the range controls),
 [dashboard-analytics-03-converter](dashboard-analytics-03-converter.md) (CAD to USD) and
@@ -254,6 +256,26 @@ full, so the most important date is the event start date. Payment history is irr
   the event; the statuses of R1 stay; an event with no start date earns nothing; the Revenue modal
   lists one row per event (it replaces D33 and D37).
 
+Added on 2026-12-08, spec 09 ([spec 09](accountant-roi-09-currency-switch.md)). The request: a
+switch between USD and CAD next to the date picker, only a toggle button. The user then changed how
+to convert: the converter always counts at 1.37, the rate service is commented out and not deleted,
+and for now only on the ROI tab.
+
+- **D50, the switch.** A two-state toggle, USD and CAD, in the row of the date controls; the tab
+  opens in USD.
+- **D51, the choice is in the URL,** `roicur=usd` or `roicur=cad`; without it, USD.
+- **D52, the symbol.** `C$3,895` in CAD, `$3,895` in USD.
+- **D53, the CSV file names its currency,** `roi-2026-12-08-usd.csv` and `-cad.csv`.
+- **D54, one fixed rate,** 1 USD = 1.37 CAD, on every day, in USD as well as in CAD. The ROI tab no
+  longer calls the rate service: its call is commented out and kept; the shared converter and every
+  other screen are untouched. This replaces D20, D22 and D49 for this tab, "for now".
+- **D55, a standing line about the rate** under the dates, always there. The old note about
+  unavailable rates goes.
+- **D56, no Rate column in the modals;** the line under their title says the rate is fixed.
+- **Follows, not asked:** the caption follows the switch; an amount already in the shown currency is
+  not changed; ROI and Margin are the same in both currencies; GPS is converted like any amount (the
+  answer "the newest known rate", given before D54, is moot); the sort is by the numbers shown.
+
 Settled by the request, so not asked: the tab's name and place (last, after KPI); that it lists
 bleachers with their number, ROI and margin for a range chosen like on KPI and Audit; sorting by
 number, ROI and margin in both directions; which events and payments make revenue; which work
@@ -429,6 +451,12 @@ changes 3 files of 02 and 05 and adds none.
   modal and the Revenue hint, adds `roiEventCurrency.ts`, deletes `paymentShares.ts`, and updates
   the matrix row and the data dictionary rule. 7 counted files (5 changed, 1 new, 1 deleted), one
   logic. Written, approved and implemented 2026-12-08. Needs 02 to 07 (in the code).
+- **09, a USD / CAD switch and one fixed rate** (`accountant-roi-09-currency-switch.md`). D50 to
+  D56. A switch next to the dates chooses the currency of every amount of the tab, kept in the URL as
+  `roicur`; every conversion uses 1 USD = 1.37 CAD, the rate service is commented out of the tab; the
+  modals lose the Rate column; the CSV names its currency. It changes 11 counted files, adds 2 and
+  updates the matrix row and the data dictionary rule. 13 counted files, one logic. Written,
+  approved and implemented 2026-12-08. Needs 02 to 08 (in the code).
 
 ## 3. Order and rules to keep
 
@@ -459,5 +487,5 @@ Out of the series (not asked, not included): a row that opens a bleacher or an e
 box; a totals row; a comparison with a previous period; a stored history of the numbers; the
 cost of certifications, inspections and other services; GPS installation dates; the driver's tax
 (it is added to a week's pay, not to a trip, so it is not in a tracker's amount); the purchase
-price of a bleacher (ROI here is a return on operating costs only); a CAD or USD switch; a
-separate view of deleted bleachers.
+price of a bleacher (ROI here is a return on operating costs only); a separate view of deleted
+bleachers.
