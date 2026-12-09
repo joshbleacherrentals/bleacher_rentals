@@ -124,6 +124,7 @@ describe("fillEmailDetails", () => {
       saved: 2,
       gone: 1,
       failed: [{ id: "broken", error: "Gmail API 500: oops" }],
+      notStarted: 0,
     });
     expect(store.pointAt.mock.calls.map(([email]) => email).sort()).toEqual(["e1", "e2", "gone"]);
   });
@@ -146,5 +147,27 @@ describe("fillEmailDetails", () => {
       concurrency: 2,
     });
     expect(most).toBe(2);
+  });
+
+  it("starts no email after stopAt, and counts the ones it did not reach", async () => {
+    const { store } = fakeStore();
+    let time = 0;
+    // Each read takes 10ms of the clock.
+    const read = async () => {
+      time += 10;
+      return content;
+    };
+
+    const result = await fillEmailDetails({
+      targets: ["a", "b", "c", "d", "e"].map(target),
+      store,
+      read,
+      concurrency: 1,
+      stopAt: 25,
+      clock: () => time,
+    });
+
+    expect(result).toEqual({ saved: 3, gone: 0, failed: [], notStarted: 2 });
+    expect(store.pointAt).toHaveBeenCalledTimes(3);
   });
 });

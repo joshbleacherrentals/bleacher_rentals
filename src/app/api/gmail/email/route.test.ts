@@ -43,7 +43,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   requireContactEmailReader.mockResolvedValue("clerk_1");
   targetsWithoutDetails.mockResolvedValue([]);
-  fillEmailDetails.mockResolvedValue({ saved: 1, gone: 0, failed: [] });
+  fillEmailDetails.mockResolvedValue({ saved: 1, gone: 0, failed: [], notStarted: 0 });
   savedBody = { body_text: "hello", body_html: "<p>hello</p>" };
 });
 
@@ -83,6 +83,7 @@ describe("POST /api/gmail/email", () => {
       saved: 0,
       gone: 0,
       failed: [{ id: ID, error: "Gmail API 500: oops" }],
+      notStarted: 0,
     });
 
     const res = await call({ emailMessageUuid: ID });

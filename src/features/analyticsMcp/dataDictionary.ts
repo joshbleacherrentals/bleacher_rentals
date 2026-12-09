@@ -725,7 +725,7 @@ export const DATA_DICTIONARY: DataDictionary = {
   },
   EmailMessageDetails: {
     purpose:
-      "Email bodies (text and HTML), one per email, saved by the server: when it saves an email from a Gmail push or the daily sync, when an email is sent, or the first time an email without one is opened (emails from a contact's Pull from Gmail). Written only by the server; read by the app straight from Supabase, not synced. An email with no row here has simply not had its body saved yet. A row with both bodies empty is an email Gmail no longer had.",
+      "Email bodies (text and HTML), one per email, saved by the server: when it saves an email from a Gmail push or the daily sync, when an email is sent, right after a contact's Pull from Gmail (as many as it gets through; the rest on the next pull), or the first time an email without one is opened. Written only by the server; read by the app straight from Supabase, not synced. An email with no row here has simply not had its body saved yet. A row with both bodies empty is an email Gmail no longer had.",
     columns: {
       attachments_listed:
         "True when the email's files were saved in EmailMessageAttachments with the body. Null on bodies saved before 2026-12-08, before files were listed; the Email Bodies backfill saves those again.",

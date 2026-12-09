@@ -99,11 +99,15 @@ export type FillResult = {
   /** Gmail no longer has them: saved with an empty body, so they are not tried again. */
   gone: number;
   failed: { id: string; error: string }[];
+  /** Not tried because `stopAt` came first: still without a body, for the next call. */
+  notStarted: number;
 };
 
 /**
  * Reads each email from Gmail and saves its body and files, `concurrency` at a time. One failing
  * does not stop the others; it is reported and left without a body, so it is tried again later.
+ * With `stopAt` (a time in ms, by `clock`), no email is started after it: a route stops before
+ * its time limit and the emails it did not reach are counted in `notStarted`.
  */
 export async function fillEmailDetails(params: {
   targets: readonly DetailsTarget[];
@@ -111,14 +115,18 @@ export async function fillEmailDetails(params: {
   read?: ReadContent;
   concurrency?: number;
   now?: () => string;
+  stopAt?: number;
+  clock?: () => number;
 }): Promise<FillResult> {
   const read = params.read ?? readFromGmail;
   const now = params.now ?? (() => new Date().toISOString());
-  const result: FillResult = { saved: 0, gone: 0, failed: [] };
+  const clock = params.clock ?? Date.now;
+  const result: FillResult = { saved: 0, gone: 0, failed: [], notStarted: 0 };
 
   let next = 0;
   const worker = async () => {
     while (next < params.targets.length) {
+      if (params.stopAt !== undefined && clock() >= params.stopAt) return;
       const target = params.targets[next++];
       try {
         const content = await read(target);
@@ -132,6 +140,7 @@ export async function fillEmailDetails(params: {
   };
   const workers = Math.max(1, Math.min(params.concurrency ?? 4, params.targets.length));
   await Promise.all(Array.from({ length: workers }, worker));
+  result.notStarted = params.targets.length - next;
   return result;
 }
 

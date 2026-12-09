@@ -66,7 +66,8 @@ function ContactEmailsList({
   const { emails, isLoading } = useContactEmailMessages(contactUuid);
   const { state, pull } = usePullContactEmails();
 
-  const busy = state.status === "searching" || state.status === "saving";
+  const busy =
+    state.status === "searching" || state.status === "saving" || state.status === "bodies";
   const pullFromGmail = () => {
     if (contactEmail) void pull({ contactUuid, address: contactEmail });
   };
@@ -90,15 +91,19 @@ function ContactEmailsList({
 
         <div className="mt-2 flex items-center justify-between gap-3 text-xs text-gray-400">
           <span>
-            {state.status === "done" && state.mailboxesFailed > 0
-              ? `${state.mailboxesFailed} of ${state.mailboxesSearched} mailboxes could not be searched.`
-              : state.status === "done"
-                ? state.added > 0
-                  ? `${state.added} new from Gmail.`
-                  : "No new emails."
-                : state.status === "error"
-                  ? state.message
-                  : ""}
+            {state.status === "bodies"
+              ? state.left === null
+                ? "Saving the emails' contents..."
+                : `Saving the emails' contents: ${state.left} left...`
+              : state.status === "done" && state.mailboxesFailed > 0
+                ? `${state.mailboxesFailed} of ${state.mailboxesSearched} mailboxes could not be searched.`
+                : state.status === "done"
+                  ? state.added > 0
+                    ? `${state.added} new from Gmail.`
+                    : "No new emails."
+                  : state.status === "error"
+                    ? state.message
+                    : ""}
           </span>
           {contactEmail && (
             <button
@@ -121,7 +126,9 @@ function ContactEmailsList({
         <Loader2 className="size-4 animate-spin" />
         {state.status === "saving"
           ? `Saving ${state.found} emails...`
-          : "Searching every mailbox..."}
+          : state.status === "bodies"
+            ? "Saving the emails' contents..."
+            : "Searching every mailbox..."}
       </p>
     );
   }
