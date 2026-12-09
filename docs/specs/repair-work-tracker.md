@@ -1,6 +1,6 @@
 # Repair / Maintenance work tracker for the maintainer
 
-Status: **WRITTEN 2026-12-09, awaiting "Approved".** 0 open decisions; D1 to D20 are the user's
+Status: **WRITTEN 2026-12-09, awaiting "Approved".** 0 open decisions; D1 to D21 are the user's
 answers. Branch: `q4-sprint-4-finance`.
 Scope: a maintainer creates and manages work trackers of the type Repair / Maintenance (from the
 repair window and from a Dashboard cell), pays the driver through them, and the ROI tab stops
@@ -45,8 +45,11 @@ This file is the English copy; the full Ukrainian copy is a private artifact, no
   write policy on `WorkTrackers`, and no Work Trackers page. The sync does not send
   `WorkTrackerLineItems`, `WorkTrackerTypes`, `Contacts` or `DriverPayRanges` to a maintainer;
   the RLS of `WorkTrackerLineItems` is admin, account manager and viewer, and that of
-  `DriverPayRanges` is admin, account manager and accountant. `Notifications` is open to every
-  signed-in user. `Alerts` can be written by an administrator and an account manager only.
+  `DriverPayRanges` is admin, account manager and accountant. `Notifications` can be written by
+  an administrator and an account manager only (`20260513153019_role_accessibility_policy.sql`
+  replaced the open policy of `20260226192530`; this spec first took it for open, and the first
+  test of the feature showed otherwise, D21). `Alerts` can be written by an administrator and an
+  account manager only.
   `Addresses`: a maintainer inserts, and changes only an address a `MaintenanceEvents` row points
   at.
 - **The week of a driver.** Inserting a tracker with a driver and a date fires two triggers on
@@ -117,6 +120,13 @@ Each is the user's answer. Where the user gave a free-text answer the wording is
   maintainer's device then holds the lines of every tracker (it already holds each tracker's
   `pay_cents` and every driver's rates); the database (RLS) still lets a maintainer read and
   write the lines of Repair / Maintenance trackers only.
+- **D21, the notification a maintainer's save sends to the driver.** Found when the feature was
+  first tried as a maintainer: saving or releasing a tracker writes a `Notifications` row for
+  the driver in the same transaction, the table is writable by an administrator and an account
+  manager only, so the tracker was saved and the notification was refused and dropped (42501):
+  the driver was never told. User: give the maintainer the right to write it, in the migration
+  that already exists, no new file. Insert only, and only to a user who is a driver; a
+  maintainer reads and changes no notification.
 
 Consequences of the decisions that need no question (listed in the closing message): section 4.9.
 
@@ -185,9 +195,13 @@ of `20260603130000_scorecard_triggers_security_definer.sql`. Their behaviour for
 an account manager and a driver does not change; they only stop depending on the caller's right to
 read and insert `WorkTrackerGroups`.
 
+**`Notifications`** (D21): a new permissive policy, `notifications_maintainer_insert`, insert
+only: the caller is a maintainer and `Notifications.user_id` is the `user_uuid` of a `Drivers` row.
+The push trigger on the table is already `SECURITY DEFINER`.
+
 **Not touched:** `WorkTrackerTypes` (no select for a maintainer; the sync does not use RLS),
-`Contacts`, `Companies`, `Alerts`, `UserAlerts`, `WorkTrackerGroups` policies, `Notifications`
-(open already), the `Drivers` policies.
+`Contacts`, `Companies`, `Alerts`, `UserAlerts`, `WorkTrackerGroups` policies, the `Drivers`
+policies.
 
 ### 4.3 PowerSync
 
@@ -426,8 +440,11 @@ rolled-back transaction, as the other role tests):
   a Trip's are refused or empty. T6 `DriverPayRanges`: a maintainer reads, cannot write. T7
   `Addresses`: a maintainer updates an address of a tracker of the type, not one of a Trip or an
   event. T8 other roles are unchanged: a viewer insert refused, an account manager and a driver
-  keep what they had. T9 a maintainer with `is_active = false` is refused everywhere.
-- A mutation check: dropping `WITH CHECK` on the update policy makes T3 fail.
+  keep what they had. T9 a maintainer with `is_active = false` is refused everywhere. T10 `Notifications` (D21): a
+  maintainer writes a notification to a driver, not to a user who is not one, and reads, changes
+  and deletes none; a viewer is still refused, an account manager still writes.
+- Mutation checks: dropping `WITH CHECK` on the update policy makes T3 fail; opening the
+  `Notifications` policy to any recipient, or letting a maintainer read them, makes T10 fail.
 
 **Vitest:** `canMaintainerEditWorkTracker`, `canMaintainerReleaseWorkTracker`,
 `lockedWorkTrackerTypeCode`, `getSelectableWorkTrackerTypes` with a locked code, `showsBleacherSwap`,

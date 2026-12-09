@@ -12,7 +12,7 @@
 
 BEGIN;
 SET search_path TO extensions, public, "$user";
-SELECT plan(55);
+SELECT plan(62);
 
 -- ── Fixtures ────────────────────────────────────────────────────────────────
 INSERT INTO public."UserStatuses" (id, status)
@@ -49,6 +49,10 @@ SELECT id AS trip_type FROM public."WorkTrackerTypes" WHERE code = 'trip' \gset
 INSERT INTO public."Bleachers" (bleacher_number, bleacher_rows, bleacher_seats)
 VALUES (9972, 10, 100) RETURNING id AS bleacher \gset
 INSERT INTO public."Drivers" DEFAULT VALUES RETURNING id AS driver \gset
+INSERT INTO public."Users" (first_name, last_name, email, clerk_user_id, is_admin, is_viewer)
+VALUES ('Dri', 'Ver', 'driver_rw@test.com', 'clerk_driver_rw', false, false)
+RETURNING id AS user_driver \gset
+INSERT INTO public."Drivers" (user_uuid) VALUES (:'user_driver');
 INSERT INTO public."DriverPayRanges" (driver_uuid) VALUES (:'driver');
 
 -- Addresses: one used by a Repair / Maintenance tracker, one by a Trip, one by an event.
@@ -261,6 +265,26 @@ UPDATE public."Addresses" SET street = 'hijacked' WHERE id = :'addr_event';
 SELECT is((SELECT street FROM public."Addresses" WHERE id = :'addr_event'), '3 Event St',
   'a maintainer cannot change a customer''s event address');
 
+-- Notifications: saving, releasing or deleting a tracker tells the driver. A maintainer writes those,
+-- to a driver, and reads and changes nothing.
+SELECT lives_ok(
+  format($$INSERT INTO public."Notifications" (user_id, title, body) VALUES (%L, 'from maintainer', 'released')$$,
+         :'user_driver'),
+  'a maintainer can write a notification to a driver'
+);
+SELECT throws_ok(
+  format($$INSERT INTO public."Notifications" (user_id, title, body) VALUES (%L, 'to admin', 'nope')$$,
+         :'user_admin'),
+  '42501', NULL,
+  'a maintainer cannot write a notification to a user who is not a driver'
+);
+SELECT is(
+  (SELECT count(*)::int FROM public."Notifications"), 0,
+  'a maintainer cannot read notifications'
+);
+UPDATE public."Notifications" SET title = 'hijacked' WHERE user_id = :'user_driver';
+DELETE FROM public."Notifications" WHERE user_id = :'user_driver';
+
 -- ═══ A maintainer who is switched off ═══════════════════════════════════════
 SELECT set_config('request.jwt.claims', json_build_object('sub', 'clerk_maint_off_rw')::text, true);
 SELECT throws_ok(
@@ -272,6 +296,11 @@ SELECT throws_ok(
 SELECT is(
   (SELECT count(*)::int FROM public."WorkTrackerLineItems" WHERE work_tracker_uuid = :'tr_repair'), 0,
   'an inactive maintainer reads no lines'
+);
+SELECT throws_ok(
+  format($$INSERT INTO public."Notifications" (user_id, title, body) VALUES (%L, 'off', 'nope')$$, :'user_driver'),
+  '42501', NULL,
+  'an inactive maintainer cannot write a notification'
 );
 
 -- ═══ A viewer ═══════════════════════════════════════════════════════════════
@@ -292,6 +321,11 @@ SELECT is(
 SELECT is(
   (SELECT count(*)::int FROM public."DriverPayRanges" WHERE driver_uuid = :'driver'), 0,
   'a viewer still does not read pay tiers'
+);
+SELECT throws_ok(
+  format($$INSERT INTO public."Notifications" (user_id, title, body) VALUES (%L, 'viewer', 'nope')$$, :'user_driver'),
+  '42501', NULL,
+  'a viewer still cannot write a notification'
 );
 
 -- ═══ An account manager ═════════════════════════════════════════════════════
@@ -316,6 +350,10 @@ SELECT is(
 SELECT is(
   (SELECT count(*)::int FROM public."DriverPayRanges" WHERE driver_uuid = :'driver'), 1,
   'an account manager still reads pay tiers'
+);
+SELECT lives_ok(
+  format($$INSERT INTO public."Notifications" (user_id, title, body) VALUES (%L, 'from am', 'ok')$$, :'user_driver'),
+  'an account manager still writes a notification'
 );
 
 -- ═══ An administrator ═══════════════════════════════════════════════════════
@@ -348,6 +386,11 @@ SELECT is(
 SELECT is(
   (SELECT count(*)::int FROM public."WorkTrackers" WHERE id = :'tr_trip' AND notes = 'admin edit'), 1,
   'the trip kept only the edits of the roles that may make them'
+);
+
+SELECT is(
+  (SELECT count(*)::int FROM public."Notifications" WHERE user_id = :'user_driver' AND title = 'from maintainer'), 1,
+  'the notification the maintainer wrote was neither changed nor deleted by them'
 );
 
 -- The maintainer was not given the week groups themselves.

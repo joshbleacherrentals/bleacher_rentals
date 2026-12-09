@@ -3,7 +3,8 @@
 -- Spec: docs/specs/repair-work-tracker.md (section 4.2)
 --
 -- A maintainer creates and manages work trackers of the type Repair / Maintenance, their lines,
--- and the address of such a tracker. Every other type stays out of reach.
+-- the address of such a tracker, and the notification that tells the driver about it. Every other
+-- type stays out of reach.
 --
 -- Permissive policies are OR-ed, so the maintainer rules sit beside the existing ones and the
 -- administrator, account manager, driver and select rules do not change. worktrackers_select
@@ -144,7 +145,26 @@ alter policy maintainer_addresses_update on public."Addresses"
     )
   );
 
--- ── 6. The week-group triggers run as their owner ───────────────────────────
+-- ── 6. Notifications: the notification a save sends to the driver ───────────
+-- Saving, releasing or deleting a tracker writes a Notifications row for the driver (the window does
+-- it in the same transaction as the tracker). The table is writable by an administrator and an
+-- account manager only (20260513153019_role_accessibility_policy.sql replaced the open policy of
+-- 20260226192530), so a maintainer's save kept the tracker and lost the notification: the driver
+-- was never told. Insert only, and only to a user who is a driver; a maintainer reads and changes
+-- no notification. The push trigger on the table is SECURITY DEFINER.
+
+create policy notifications_maintainer_insert on public."Notifications"
+  as permissive for insert to authenticated
+  with check (
+    public.get_user_roles() && '{maintainer}'::text[]
+    and exists (
+      select 1
+      from public."Drivers" d
+      where d.user_uuid = "Notifications".user_id
+    )
+  );
+
+-- ── 7. The week-group triggers run as their owner ───────────────────────────
 -- Inserting a tracker with a driver and a date finds or creates the WorkTrackerGroups row of the
 -- driver's week (assign_) and reads it (validate_). With the caller's rights both fail for a
 -- maintainer, who may neither read nor insert groups, so the whole insert would be refused.
