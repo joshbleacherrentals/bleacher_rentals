@@ -12,7 +12,7 @@
 
 BEGIN;
 SET search_path TO extensions, public, "$user";
-SELECT plan(62);
+SELECT plan(70);
 
 -- ── Fixtures ────────────────────────────────────────────────────────────────
 INSERT INTO public."UserStatuses" (id, status)
@@ -53,6 +53,10 @@ INSERT INTO public."Users" (first_name, last_name, email, clerk_user_id, is_admi
 VALUES ('Dri', 'Ver', 'driver_rw@test.com', 'clerk_driver_rw', false, false)
 RETURNING id AS user_driver \gset
 INSERT INTO public."Drivers" (user_uuid) VALUES (:'user_driver');
+INSERT INTO public."Notifications" (user_id, title, body) VALUES (:'user_admin', 'to admin', 'x')
+RETURNING id AS n_admin \gset
+INSERT INTO public."Notifications" (user_id, title, body) VALUES (:'user_driver', 'old to driver', 'x')
+RETURNING id AS n_driver_old \gset
 INSERT INTO public."DriverPayRanges" (driver_uuid) VALUES (:'driver');
 
 -- Addresses: one used by a Repair / Maintenance tracker, one by a Trip, one by an event.
@@ -272,15 +276,66 @@ SELECT lives_ok(
          :'user_driver'),
   'a maintainer can write a notification to a driver'
 );
+-- PowerSync uploads a new row with an upsert (INSERT ... ON CONFLICT DO UPDATE), and Postgres also
+-- applies the SELECT policy to the row of an upsert: an insert policy alone fails it with 42501.
+SELECT lives_ok(
+  format($$INSERT INTO public."Notifications" (id, user_id, title, body) VALUES (gen_random_uuid(), %L, 'from maintainer upsert', 'released')
+           ON CONFLICT (id) DO UPDATE SET user_id = EXCLUDED.user_id, title = EXCLUDED.title, body = EXCLUDED.body$$,
+         :'user_driver'),
+  'a maintainer can write a notification to a driver the way PowerSync uploads it (an upsert)'
+);
 SELECT throws_ok(
   format($$INSERT INTO public."Notifications" (user_id, title, body) VALUES (%L, 'to admin', 'nope')$$,
          :'user_admin'),
   '42501', NULL,
   'a maintainer cannot write a notification to a user who is not a driver'
 );
+SELECT throws_ok(
+  format($$INSERT INTO public."Notifications" (id, user_id, title, body) VALUES (gen_random_uuid(), %L, 'to admin', 'nope')
+           ON CONFLICT (id) DO UPDATE SET user_id = EXCLUDED.user_id, title = EXCLUDED.title, body = EXCLUDED.body$$,
+         :'user_admin'),
+  '42501', NULL,
+  'nor to a user who is not a driver, as an upsert'
+);
 SELECT is(
-  (SELECT count(*)::int FROM public."Notifications"), 0,
-  'a maintainer cannot read notifications'
+  (SELECT count(*)::int FROM public."Notifications" WHERE id = :'n_driver_old'), 1,
+  'a maintainer reads a notification addressed to a driver (the upsert needs to see its row)'
+);
+SELECT is(
+  (SELECT count(*)::int FROM public."Notifications" WHERE id = :'n_admin'), 0,
+  'a maintainer does not read a notification addressed to someone who is not a driver'
+);
+
+-- The other writes of a save, in the form PowerSync uploads them (an upsert of a new row).
+SELECT lives_ok(
+  format($$INSERT INTO public."WorkTrackers" (id, work_tracker_type_uuid, driver_uuid, bleacher_uuid, date, status)
+           VALUES (gen_random_uuid(), %L, %L, %L, '2026-12-23', 'draft')
+           ON CONFLICT (id) DO UPDATE SET work_tracker_type_uuid = EXCLUDED.work_tracker_type_uuid, driver_uuid = EXCLUDED.driver_uuid,
+             bleacher_uuid = EXCLUDED.bleacher_uuid, date = EXCLUDED.date, status = EXCLUDED.status$$,
+         :'repair_type', :'driver', :'bleacher'),
+  'a maintainer can upload a new Repair / Maintenance tracker as an upsert'
+);
+SELECT throws_ok(
+  format($$INSERT INTO public."WorkTrackers" (id, work_tracker_type_uuid, driver_uuid, bleacher_uuid, date, status)
+           VALUES (gen_random_uuid(), %L, %L, %L, '2026-12-24', 'draft')
+           ON CONFLICT (id) DO UPDATE SET work_tracker_type_uuid = EXCLUDED.work_tracker_type_uuid, driver_uuid = EXCLUDED.driver_uuid,
+             bleacher_uuid = EXCLUDED.bleacher_uuid, date = EXCLUDED.date, status = EXCLUDED.status$$,
+         :'trip_type', :'driver', :'bleacher'),
+  '42501', NULL,
+  'a maintainer cannot upload a Trip as an upsert'
+);
+SELECT lives_ok(
+  format($$INSERT INTO public."WorkTrackerLineItems" (id, work_tracker_uuid, type, unit_amt_cents)
+           VALUES (gen_random_uuid(), %L, 'maintenance', 7000)
+           ON CONFLICT (id) DO UPDATE SET work_tracker_uuid = EXCLUDED.work_tracker_uuid, type = EXCLUDED.type,
+             unit_amt_cents = EXCLUDED.unit_amt_cents$$, :'tr_repair'),
+  'a maintainer can upload a line of a Repair / Maintenance tracker as an upsert'
+);
+SELECT lives_ok(
+  $$INSERT INTO public."Addresses" (id, street, city, state_province)
+    VALUES (gen_random_uuid(), '9 Upsert St', 'Toronto', 'ON')
+    ON CONFLICT (id) DO UPDATE SET street = EXCLUDED.street, city = EXCLUDED.city, state_province = EXCLUDED.state_province$$,
+  'a maintainer can upload a new address as an upsert'
 );
 UPDATE public."Notifications" SET title = 'hijacked' WHERE user_id = :'user_driver';
 DELETE FROM public."Notifications" WHERE user_id = :'user_driver';
@@ -391,6 +446,10 @@ SELECT is(
 SELECT is(
   (SELECT count(*)::int FROM public."Notifications" WHERE user_id = :'user_driver' AND title = 'from maintainer'), 1,
   'the notification the maintainer wrote was neither changed nor deleted by them'
+);
+SELECT is(
+  (SELECT count(*)::int FROM public."Notifications" WHERE id = :'n_driver_old' AND title = 'old to driver'), 1,
+  'a maintainer, who can read a notification to a driver, still cannot change or delete it'
 );
 
 -- The maintainer was not given the week groups themselves.

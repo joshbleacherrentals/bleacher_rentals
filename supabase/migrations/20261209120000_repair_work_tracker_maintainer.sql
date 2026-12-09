@@ -150,12 +150,27 @@ alter policy maintainer_addresses_update on public."Addresses"
 -- it in the same transaction as the tracker). The table is writable by an administrator and an
 -- account manager only (20260513153019_role_accessibility_policy.sql replaced the open policy of
 -- 20260226192530), so a maintainer's save kept the tracker and lost the notification: the driver
--- was never told. Insert only, and only to a user who is a driver; a maintainer reads and changes
--- no notification. The push trigger on the table is SECURITY DEFINER.
+-- was never told. Insert, and only to a user who is a driver. PowerSync uploads a new row as an
+-- upsert (INSERT ... ON CONFLICT DO UPDATE), and Postgres applies the SELECT policy to the row of
+-- an upsert, so an insert policy alone failed it with 42501: the maintainer may also read the
+-- notifications addressed to drivers (the same precedent as DashboardFilterSettings in
+-- 20261001120000). A maintainer changes and deletes none. The push trigger on the table is
+-- SECURITY DEFINER.
 
 create policy notifications_maintainer_insert on public."Notifications"
   as permissive for insert to authenticated
   with check (
+    public.get_user_roles() && '{maintainer}'::text[]
+    and exists (
+      select 1
+      from public."Drivers" d
+      where d.user_uuid = "Notifications".user_id
+    )
+  );
+
+create policy notifications_maintainer_select on public."Notifications"
+  as permissive for select to authenticated
+  using (
     public.get_user_roles() && '{maintainer}'::text[]
     and exists (
       select 1

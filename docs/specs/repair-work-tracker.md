@@ -125,8 +125,12 @@ Each is the user's answer. Where the user gave a free-text answer the wording is
   the driver in the same transaction, the table is writable by an administrator and an account
   manager only, so the tracker was saved and the notification was refused and dropped (42501):
   the driver was never told. User: give the maintainer the right to write it, in the migration
-  that already exists, no new file. Insert only, and only to a user who is a driver; a
-  maintainer reads and changes no notification.
+  that already exists, no new file. Insert, and only to a user who is a driver. The first
+  version had the insert policy alone and failed again on the user's second try: PowerSync
+  uploads a new row as an upsert (`INSERT ... ON CONFLICT DO UPDATE`), and Postgres applies
+  the SELECT policy to the row of an upsert. So the maintainer also reads the notifications
+  addressed to drivers (the precedent of `DashboardFilterSettings` in
+  `maintainer-dashboard-cells.md`); a maintainer changes and deletes none.
 
 Consequences of the decisions that need no question (listed in the closing message): section 4.9.
 
@@ -195,9 +199,11 @@ of `20260603130000_scorecard_triggers_security_definer.sql`. Their behaviour for
 an account manager and a driver does not change; they only stop depending on the caller's right to
 read and insert `WorkTrackerGroups`.
 
-**`Notifications`** (D21): a new permissive policy, `notifications_maintainer_insert`, insert
-only: the caller is a maintainer and `Notifications.user_id` is the `user_uuid` of a `Drivers` row.
-The push trigger on the table is already `SECURITY DEFINER`.
+**`Notifications`** (D21): two new permissive policies, `notifications_maintainer_insert` and
+`notifications_maintainer_select`, each with the same condition: the caller is a maintainer and
+`Notifications.user_id` is the `user_uuid` of a `Drivers` row. No update and no delete. The select
+policy is needed by the upsert PowerSync uploads. The push trigger on the table is already
+`SECURITY DEFINER`.
 
 **Not touched:** `WorkTrackerTypes` (no select for a maintainer; the sync does not use RLS),
 `Contacts`, `Companies`, `Alerts`, `UserAlerts`, `WorkTrackerGroups` policies, the `Drivers`
@@ -441,10 +447,13 @@ rolled-back transaction, as the other role tests):
   `Addresses`: a maintainer updates an address of a tracker of the type, not one of a Trip or an
   event. T8 other roles are unchanged: a viewer insert refused, an account manager and a driver
   keep what they had. T9 a maintainer with `is_active = false` is refused everywhere. T10 `Notifications` (D21): a
-  maintainer writes a notification to a driver, not to a user who is not one, and reads, changes
-  and deletes none; a viewer is still refused, an account manager still writes.
+  maintainer writes a notification to a driver, not to a user who is not one, reads the ones
+  addressed to drivers and no other, and changes and deletes none; a viewer is still refused, an
+  account manager still writes. T11 the writes of a save in the form PowerSync uploads them, an
+  upsert of a new row (`INSERT ... ON CONFLICT DO UPDATE`): a tracker of the type, a line, an
+  address and a notification are accepted, a Trip and a notification to a non-driver are refused.
 - Mutation checks: dropping `WITH CHECK` on the update policy makes T3 fail; opening the
-  `Notifications` policy to any recipient, or letting a maintainer read them, makes T10 fail.
+  `Notifications` policies to any recipient, or letting a maintainer update them, makes T10 fail.
 
 **Vitest:** `canMaintainerEditWorkTracker`, `canMaintainerReleaseWorkTracker`,
 `lockedWorkTrackerTypeCode`, `getSelectableWorkTrackerTypes` with a locked code, `showsBleacherSwap`,
