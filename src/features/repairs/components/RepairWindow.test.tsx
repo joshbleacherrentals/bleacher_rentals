@@ -389,6 +389,27 @@ describe("RepairWindowFooter (D124, D128, D143, D145)", () => {
     expect(markup.indexOf("repair-delete")).toBeLessThan(markup.indexOf("repair-edit"));
   });
 
+  // docs/specs/repair-work-tracker.md 4.6 (D1): the footer of a live repair has a Work Tracker button
+  // for the users who manage repairs; the host passes `onCreateWorkTracker` only to them.
+  it("draws Work Tracker, between Delete and Edit, when the host passes onCreateWorkTracker", () => {
+    const markup = footer({ onCreateWorkTracker: () => {} });
+    expect(has(markup, "repair-work-tracker")).toBe(true);
+    expect(markup.indexOf("repair-delete")).toBeLessThan(markup.indexOf("repair-work-tracker"));
+    expect(markup.indexOf("repair-work-tracker")).toBeLessThan(markup.indexOf("repair-edit"));
+    expect(text(markup)).toBe("Delete Work Tracker Edit");
+  });
+
+  it("draws no Work Tracker when the host does not pass onCreateWorkTracker", () => {
+    expect(has(footer(), "repair-work-tracker")).toBe(false);
+  });
+
+  it("draws no Work Tracker on a deleted repair, in Edit mode or in New repair", () => {
+    const onCreateWorkTracker = () => {};
+    expect(has(footer({ deleted: true, onCreateWorkTracker }), "repair-work-tracker")).toBe(false);
+    expect(has(footer({ mode: "edit", onCreateWorkTracker }), "repair-work-tracker")).toBe(false);
+    expect(has(footer({ mode: "new", onCreateWorkTracker }), "repair-work-tracker")).toBe(false);
+  });
+
   it("draws only Restore for a deleted repair, with no Edit and no Delete (D145)", () => {
     const markup = footer({ deleted: true });
     expect(has(markup, "repair-restore")).toBe(true);

@@ -102,6 +102,8 @@ export function useDrivers(options?: { showAll?: boolean; includeInactive?: bool
 } {
   const showAll = options?.showAll ?? false;
   const includeInactive = options?.includeInactive ?? false;
+  // A maintainer may choose any driver, of any zone (docs/specs/repair-work-tracker.md D14).
+  const isMaintainer = usePermissionsStore((s) => s.isMaintainer);
   const { data: currentUserData, isLoading: isCurrentUserLoading } = useCurrentUser();
   const currentUser = currentUserData?.[0];
 
@@ -134,11 +136,12 @@ export function useDrivers(options?: { showAll?: boolean; includeInactive?: bool
               isAdmin: currentUser.is_admin === 1,
               accountManagerUuid: accountManagerData?.[0]?.id ?? null,
               showAll,
+              isMaintainer,
             })
           : { kind: "none" },
         includeInactive,
       }),
-    [currentUser, accountManagerData, showAll, includeInactive],
+    [currentUser, accountManagerData, showAll, includeInactive, isMaintainer],
   );
 
   const { data, isLoading, error } = useTypedQuery(compiled, expect<Compiled>());

@@ -654,7 +654,7 @@ describe("permission matrix", () => {
 
       it("describes the table, the range, the money and the costs, what a click on a number opens, that it is in US dollars and that it is read-only", () => {
         expect(row?.description).toBe(
-          "The ROI tab of the Accountant page. A table of every bleacher with its revenue, costs, profit, ROI and margin for a date range the user chooses (a preset such as This month, or any From and To dates), in US dollars or in Canadian dollars as the user chooses with a switch next to the dates, a CAD amount being converted at the fixed rate 1 USD = 1.37 CAD. Revenue is what each booked event is expected to bring, counted in full on the day the event starts, shared over its bleachers; costs are the bleacher's completed work trackers, its repairs and GPS. The table sorts by any column, both ways. A click on the Revenue or the Costs of a bleacher opens a list of what the number is made of for the range: the events, work trackers, repairs and GPS days. The numbers follow the events, work trackers and repairs as they are now. Read-only.",
+          "The ROI tab of the Accountant page. A table of every bleacher with its revenue, costs, profit, ROI and margin for a date range the user chooses (a preset such as This month, or any From and To dates), in US dollars or in Canadian dollars as the user chooses with a switch next to the dates, a CAD amount being converted at the fixed rate 1 USD = 1.37 CAD. Revenue is what each booked event is expected to bring, counted in full on the day the event starts, shared over its bleachers; costs are the bleacher's completed work trackers, except those of the type Repair / Maintenance (their pay is already inside the repair), its repairs and GPS. The table sorts by any column, both ways. A click on the Revenue or the Costs of a bleacher opens a list of what the number is made of for the range: the events, work trackers, repairs and GPS days. The numbers follow the events, work trackers and repairs as they are now. Read-only.",
         );
       });
 
@@ -1074,9 +1074,9 @@ describe("permission matrix", () => {
       expect(row("Dashboard Cells")?.note).not.toMatch(/hidden/i);
     });
 
-    it("only reads Events and Work Trackers — the dashboard shows them, nothing more", () => {
+    it("only reads Events; Work Trackers is a custom answer since the Repair / Maintenance work tracker", () => {
       expect(row("Events")?.level).toBe("read");
-      expect(row("Work Trackers")?.level).toBe("read");
+      expect(row("Work Trackers")?.level).toBe("custom");
     });
   });
 
@@ -1444,7 +1444,7 @@ describe("Repairs page rows", () => {
 
   it("tells the administrator, the account manager, the viewer and the maintainer what they do on the page", () => {
     expect(maintenance?.roles.admin.note).toMatch(
-      /Changes the status of any repair from the Repairs page\. On the Repairs page adds, edits, deletes and restores repairs, and adds, edits and deletes their services, which also set the repair's bleachers, zone and damage report links, and adds and deletes their files\.$/,
+      /Changes the status of any repair from the Repairs page\. On the Repairs page adds, edits, deletes and restores repairs, and adds, edits and deletes their services, which also set the repair's bleachers, zone and damage report links, and adds and deletes their files\. The window of a repair has a Work Tracker button that opens a new Repair \/ Maintenance work tracker\.$/,
     );
     expect(maintenance?.roles.account_manager.note).toBe(
       "Can view every repair and its services, on the Repairs page and on the Dashboard, whoever created it, but cannot add, edit, delete or restore one, change its status, its services or its files.",
@@ -1452,7 +1452,7 @@ describe("Repairs page rows", () => {
     expect(maintenance?.roles.account_manager.note).not.toMatch(/status menu/);
     expect(maintenance?.roles.viewer.note).toMatch(/Sees the status but cannot change it\.$/);
     expect(maintenance?.roles.maintainer.note).toBe(
-      'Can create, edit, delete, and restore any repair, including its services, bleachers and files, regardless of who created it. Uses the Repairs page to look repairs up, add them, edit their details, status and services (which also set the repair\'s bleachers, zone and damage report links), delete and restore them, and add and delete their files. Also adds a repair from the Dashboard, with "+ Create" and with the maintenance icon of a cell.',
+      'Can create, edit, delete, and restore any repair, including its services, bleachers and files, regardless of who created it. Uses the Repairs page to look repairs up, add them, edit their details, status and services (which also set the repair\'s bleachers, zone and damage report links), delete and restore them, and add and delete their files. Also adds a repair from the Dashboard, with "+ Create" and with the maintenance icon of a cell. The window of a repair has a Work Tracker button that opens a new Repair / Maintenance work tracker.',
     );
   });
 
@@ -1495,7 +1495,7 @@ describe("Repairs page rows", () => {
       "The Dashboard form still edits a repair's bleachers and its files on its own.",
     );
     expect(maintenance?.description).not.toMatch(/files are still edited from the Dashboard/);
-    expect(maintenance?.roles.admin.note).toMatch(/and adds and deletes their files\.$/);
+    expect(maintenance?.roles.admin.note).toContain("and adds and deletes their files.");
     expect(maintenance?.roles.maintainer.note).toContain("add and delete their files");
     expect(maintenance?.roles.account_manager.note).toMatch(/or its files\.$/);
     expect(maintenance?.roles.admin.note).not.toMatch(/not yet their files/);
@@ -1541,7 +1541,7 @@ describe("the Dashboard uses the repair window (spec 11)", () => {
       /only edit or delete ones they created/,
     );
     expect(maintenance?.roles.maintainer.note).toMatch(
-      /Also adds a repair from the Dashboard, with "\+ Create" and with the maintenance icon of a cell\.$/,
+      /Also adds a repair from the Dashboard, with "\+ Create" and with the maintenance icon of a cell\. The window of a repair has a Work Tracker button that opens a new Repair \/ Maintenance work tracker\.$/,
     );
     expect(maintenance?.roles.maintainer.note).not.toMatch(
       /the Dashboard form can still change them/,
@@ -1559,7 +1559,7 @@ describe("the Dashboard uses the repair window (spec 11)", () => {
     );
     expect(cells?.roles.account_manager.note).not.toMatch(/maintenance events/);
     expect(cells?.roles.maintainer.note).toContain(
-      "They can create a repair from a cell with the maintenance icon, but not events, work trackers or sub-rentals.",
+      "They can create a repair from a cell with the maintenance icon, and a Repair / Maintenance work tracker with the truck icon, but not events or sub-rentals.",
     );
     expect(cells?.roles.maintainer.note).toMatch(/wrote themselves/);
     expect(cells?.roles.maintainer.level).toBe("custom");
@@ -2079,5 +2079,74 @@ describe("permission matrix: the Bleachers row (models and asset value)", () => 
     expect(bleachers?.roles.developer.level).toBe("none");
     expect(bleachers?.roles.driver.level).toBe("none");
     expect(bleachers?.roles.accountant.level).toBe("none");
+  });
+});
+
+// docs/specs/repair-work-tracker.md §4.8: what the matrix says about the Repair / Maintenance work tracker.
+describe("Repair / Maintenance work trackers", () => {
+  const entry = (label: string) => PERMISSIONS.find((p) => p.label === label);
+
+  it("gives a maintainer a custom Work Trackers answer that names the type, the rights, the amount and the rates", () => {
+    const row = entry("Work Trackers")?.roles.maintainer;
+    expect(row?.level).toBe("custom");
+    expect(row?.note).toContain("Repair / Maintenance");
+    expect(row?.note).toContain("change, delete, release and cancel any of them, whoever made it");
+    expect(row?.note).toContain(
+      "Types the amount in the Line Items tab and sees the driver's rates there",
+    );
+    expect(row?.note).toContain("Can choose any driver");
+    expect(row?.note).toContain("read-only");
+    expect(row?.note).toContain("no Work Trackers page");
+    expect(row?.note).toContain("no contact (POC) field");
+  });
+
+  it("does not change what the other roles may do with work trackers", () => {
+    const roles = entry("Work Trackers")?.roles;
+    expect(roles?.admin.level).toBe("full");
+    expect(roles?.account_manager.level).toBe("custom");
+    expect(roles?.viewer.level).toBe("read");
+    expect(roles?.accountant.level).toBe("custom");
+    expect(roles?.developer.level).toBe("none");
+  });
+
+  it("tells that a maintainer opens a Repair / Maintenance work tracker from a Dashboard cell, but not events or sub-rentals", () => {
+    const note = entry("Dashboard Cells")?.roles.maintainer.note ?? "";
+    expect(note).toContain("a Repair / Maintenance work tracker with the truck icon");
+    expect(note).toContain("but not events or sub-rentals");
+    expect(note).not.toContain("work trackers or sub-rentals");
+  });
+
+  it("tells that the window of a repair has a Work Tracker button, for an administrator and a maintainer", () => {
+    const sentence =
+      "The window of a repair has a Work Tracker button that opens a new Repair / Maintenance work tracker.";
+    const roles = entry("Repairs & Maintenance")?.roles;
+    expect(roles?.admin.note).toContain(sentence);
+    expect(roles?.maintainer.note).toContain(sentence);
+    expect(roles?.account_manager.note).not.toContain("Work Tracker button");
+  });
+
+  it("tells that the ROI does not count the type, because its pay is already inside the repair", () => {
+    const description = entry("Bleacher ROI")?.description ?? "";
+    expect(description).toContain(
+      "except those of the type Repair / Maintenance (their pay is already inside the repair)",
+    );
+    expect(description).not.toContain(
+      "costs are the bleacher's completed work trackers, its repairs",
+    );
+  });
+
+  it("describes the maintainer as one who creates and manages Repair / Maintenance work trackers", () => {
+    expect(ROLE_DESCRIPTIONS.maintainer).toContain(
+      "Reads the events the Dashboard shows, and creates and manages Repair / Maintenance work trackers",
+    );
+    expect(ROLE_DESCRIPTIONS.maintainer).not.toContain(
+      "work trackers the Dashboard shows but cannot change them",
+    );
+  });
+
+  it("keeps the Team page closed to a maintainer, and says where they do see a driver's rates", () => {
+    const row = entry("Edit Team Members")?.roles.maintainer;
+    expect(row?.level).toBe("none");
+    expect(row?.note).toContain("inside a Repair / Maintenance work tracker");
   });
 });

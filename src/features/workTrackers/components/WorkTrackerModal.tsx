@@ -49,6 +49,8 @@ import BillOfLadingButton from "./billOfLading/BillOfLadingButton";
 import { useTeamPermissions } from "@/features/manageTeam/hooks/useTeamPermissions";
 import {
   canEditWorkTracker,
+  canMaintainerEditWorkTracker,
+  canMaintainerReleaseWorkTracker,
   canReleaseWorkTracker,
 } from "@/features/userAccess/logic/canEditWorkTracker";
 import { usePermissionsStore } from "@/features/userAccess/state/usePermissionsStore";
@@ -85,7 +87,12 @@ import { AdjacentEventCard } from "./AdjacentEventCard";
 import {
   getSelectableWorkTrackerTypes,
   isSingleFieldSetType as computeIsSingleFieldSetType,
+  lockedWorkTrackerTypeCode,
+  showsBleacherSwap,
+  type WorkTrackerTypeCode,
 } from "../util/workTrackerTypeDisplay";
+import { DriverRatesPanel } from "./DriverRatesPanel";
+import { toDriverRatesView } from "../util/describeDriverRates";
 import { WorkTrackerTabsHeader } from "./WorkTrackerTabsHeader";
 import { WorkTrackerTimeField } from "./WorkTrackerTimeField";
 import { DeliveryProofLine } from "@/features/deliveryProof/components/DeliveryProofLine";
@@ -106,6 +113,12 @@ type WorkTrackerModalProps = {
    * locator buttons themselves.
    */
   autoPopulate?: boolean;
+  /**
+   * The type a NEW tracker starts with, instead of Trip. The repair window opens the window with
+   * "repair_maintenance" (docs/specs/repair-work-tracker.md D13). A user who may only work with
+   * one type (a maintainer) gets that type whatever this says.
+   */
+  initialTypeCode?: WorkTrackerTypeCode;
 };
 
 export default function WorkTrackerModal({
@@ -113,6 +126,7 @@ export default function WorkTrackerModal({
   setSelectedWorkTracker,
   setSelectedBlock,
   autoPopulate = false,
+  initialTypeCode,
 }: WorkTrackerModalProps) {
   const supabase = useClerkSupabaseClient();
   const queryClient = useQueryClient();
@@ -180,11 +194,29 @@ export default function WorkTrackerModal({
   // See docs/specs/work-tracker-fixed-types.md.
   const isSingleFieldSetType = computeIsSingleFieldSetType(selectedWorkTrackerType?.code);
 
+  // A maintainer works with Repair / Maintenance only (docs/specs/repair-work-tracker.md D7, D19): a
+  // new tracker is of that type, the Type select is locked, and a tracker of another type is only
+  // read. A user who is also an administrator or an account manager keeps the whole choice.
+  const lockedTypeCode = lockedWorkTrackerTypeCode({
+    isAdmin: permissions.isAdmin,
+    isAccountManager: permissions.isAccountManager,
+    isMaintainer: permissions.isMaintainer,
+  });
+  const isRepairType = selectedWorkTrackerType?.code === "repair_maintenance";
+  const typeLockApplies = lockedTypeCode !== null && (workTracker?.id === "-1" || isRepairType);
+  // The POC field reads the contact book, which a maintainer is not given (D19).
+  const hidePoc = lockedTypeCode !== null && isRepairType;
+
   // The Type dropdown only ever offers the 3 canonical types, regardless of what
   // else exists in the database — see workTrackerTypeDisplay.ts.
   const selectableWorkTrackerTypes = useMemo(
-    () => getSelectableWorkTrackerTypes(workTrackerTypes, workTracker?.work_tracker_type_uuid),
-    [workTrackerTypes, workTracker?.work_tracker_type_uuid],
+    () =>
+      getSelectableWorkTrackerTypes(
+        workTrackerTypes,
+        workTracker?.work_tracker_type_uuid,
+        typeLockApplies ? lockedTypeCode : null,
+      ),
+    [workTrackerTypes, workTracker?.work_tracker_type_uuid, typeLockApplies, lockedTypeCode],
   );
 
   // Helper to format address for Distance Matrix API
@@ -542,7 +574,7 @@ export default function WorkTrackerModal({
   );
   const bleacherZoneUuid = bleacherZoneRows?.[0]?.zone_uuid ?? null;
 
-  const canEdit = permissions.canCreateUser
+  const roleCanEdit = permissions.canCreateUser
     ? canEditWorkTracker({
         isAdmin: permissions.isAdmin,
         isAccountManager: permissions.isAccountManager,
@@ -563,12 +595,27 @@ export default function WorkTrackerModal({
         }))
     : false;
 
-  const canRelease = canReleaseWorkTracker({
-    isAdmin: permissions.isAdmin,
-    zoneUuid: bleacherZoneUuid,
-    leadZoneIds: perms.leadZoneIds,
-    accountManagerZoneIds: perms.accountManagerZoneIds,
-  });
+  // A maintainer edits and releases a Repair / Maintenance tracker, and no other type
+  // (docs/specs/repair-work-tracker.md D4, D8, D12); the union with the other roles.
+  const canEdit =
+    roleCanEdit ||
+    canMaintainerEditWorkTracker({
+      isMaintainer: permissions.isMaintainer,
+      isNew,
+      isRepairType,
+    });
+
+  const canRelease =
+    canReleaseWorkTracker({
+      isAdmin: permissions.isAdmin,
+      zoneUuid: bleacherZoneUuid,
+      leadZoneIds: perms.leadZoneIds,
+      accountManagerZoneIds: perms.accountManagerZoneIds,
+    }) || canMaintainerReleaseWorkTracker({ isMaintainer: permissions.isMaintainer, isRepairType });
+
+  // A maintainer cannot save a new tracker until the Repair / Maintenance type has synced.
+  const typesMissing =
+    typeLockApplies && isNew && !workTrackerTypes.some((t) => t.code === lockedTypeCode);
 
   const amFilterId: string | null = null;
   const {
@@ -597,6 +644,17 @@ export default function WorkTrackerModal({
     enabled: !!workTracker?.driver_uuid && !!selectedDriver,
   });
 
+  // The "Driver rates" block: for a maintainer, on a Repair / Maintenance tracker with a driver
+  // (docs/specs/repair-work-tracker.md D9, D18).
+  const showDriverRates = permissions.isMaintainer && isRepairType && !!workTracker?.driver_uuid;
+  const driverRatesView = useMemo(
+    () =>
+      driverPaymentData && selectedDriver
+        ? toDriverRatesView(driverPaymentData, selectedDriver)
+        : null,
+    [driverPaymentData, selectedDriver],
+  );
+
   const modalDataPending =
     isWorkTrackerLoading || isLineItemsLoading || isBleachersLoading || isDriverPaymentLoading;
 
@@ -618,10 +676,22 @@ export default function WorkTrackerModal({
       !workTracker?.work_tracker_type_uuid &&
       workTrackerTypes.length > 0
     ) {
-      const tripType = workTrackerTypes.find((t) => t.code === "trip") ?? workTrackerTypes[0];
-      setWorkTracker((prev) => (prev ? { ...prev, work_tracker_type_uuid: tripType.id } : prev));
+      // Trip, unless the opener asked for another type, or the user may work with one type only.
+      const wantedCode = lockedTypeCode ?? initialTypeCode ?? "trip";
+      const wanted =
+        workTrackerTypes.find((t) => t.code === wantedCode) ??
+        (lockedTypeCode ? undefined : workTrackerTypes[0]);
+      if (wanted) {
+        setWorkTracker((prev) => (prev ? { ...prev, work_tracker_type_uuid: wanted.id } : prev));
+      }
     }
-  }, [workTrackerTypes, workTracker?.id, workTracker?.work_tracker_type_uuid]);
+  }, [
+    workTrackerTypes,
+    workTracker?.id,
+    workTracker?.work_tracker_type_uuid,
+    lockedTypeCode,
+    initialTypeCode,
+  ]);
 
   useEffect(() => {
     if (selectedWorkTracker?.id === "-1") {
@@ -688,8 +758,12 @@ export default function WorkTrackerModal({
     void Promise.all([
       handlePopulatePickupFromLastAddress(),
       handlePopulateDropoffFromNextAddress(),
-      handlePopulatePoc("past", { silent: true }),
-      handlePopulatePoc("future", { silent: true }),
+      ...(lockedTypeCode
+        ? []
+        : [
+            handlePopulatePoc("past", { silent: true }),
+            handlePopulatePoc("future", { silent: true }),
+          ]),
       handlePopulatePickupInstructions(),
       handlePopulateDropoffInstructions(),
     ]);
@@ -921,6 +995,13 @@ export default function WorkTrackerModal({
   const handleSaveClick = () => {
     if (isSaving) return;
 
+    // A tracker opened empty from the repair window has neither until the user picks them
+    // (docs/specs/repair-work-tracker.md 4.5).
+    if (!workTracker?.bleacher_uuid || !workTracker?.date) {
+      createErrorToast(["Choose a bleacher and a date."]);
+      return;
+    }
+
     const before = initialSnapshotRef.current;
     const after = buildWorkTrackerSnapshot(workTracker, pickUpAddress, dropOffAddress);
     const fieldChangeType =
@@ -1029,13 +1110,19 @@ export default function WorkTrackerModal({
               <WorkTrackerTabsHeader
                 types={selectableWorkTrackerTypes}
                 selectedTypeId={workTracker?.work_tracker_type_uuid}
-                onSelectType={(id) =>
+                onSelectType={(id) => {
+                  const chosen = workTrackerTypes.find((t) => t.id === id);
                   setWorkTracker((prev) => ({
                     ...prev!,
                     work_tracker_type_uuid: id,
-                  }))
-                }
-                disabled={!canEditFields}
+                    // The swap block is not offered for Repair / Maintenance (D11), so a value
+                    // set under another type must not survive out of sight.
+                    ...(chosen && !showsBleacherSwap(chosen.code)
+                      ? { actual_bleacher_uuid: null, bleacher_change_reason: null }
+                      : {}),
+                  }));
+                }}
+                disabled={!canEditFields || typeLockApplies}
                 isAdmin={permissions.isAdmin}
                 onEditTypesClick={() => setShowLeaveToEditTypesConfirm(true)}
               />
@@ -1091,21 +1178,23 @@ export default function WorkTrackerModal({
                           </div>
                         </div>
 
-                        <BleacherSwapPanel
-                          assignedBleacherUuid={workTracker?.bleacher_uuid ?? null}
-                          actualBleacherUuid={workTracker?.actual_bleacher_uuid ?? null}
-                          reasonCode={workTracker?.bleacher_change_reason ?? null}
-                          bleacherOptions={bleacherOptions ?? []}
-                          canEdit={canEditFields}
-                          labelClassName={labelClassName}
-                          onChange={({ actualBleacherUuid, reasonCode }) =>
-                            setWorkTracker((prev) => ({
-                              ...prev!,
-                              actual_bleacher_uuid: actualBleacherUuid,
-                              bleacher_change_reason: reasonCode,
-                            }))
-                          }
-                        />
+                        {showsBleacherSwap(selectedWorkTrackerType?.code) && (
+                          <BleacherSwapPanel
+                            assignedBleacherUuid={workTracker?.bleacher_uuid ?? null}
+                            actualBleacherUuid={workTracker?.actual_bleacher_uuid ?? null}
+                            reasonCode={workTracker?.bleacher_change_reason ?? null}
+                            bleacherOptions={bleacherOptions ?? []}
+                            canEdit={canEditFields}
+                            labelClassName={labelClassName}
+                            onChange={({ actualBleacherUuid, reasonCode }) =>
+                              setWorkTracker((prev) => ({
+                                ...prev!,
+                                actual_bleacher_uuid: actualBleacherUuid,
+                                bleacher_change_reason: reasonCode,
+                              }))
+                            }
+                          />
+                        )}
 
                         <label className={labelClassName}>Project Number</label>
                         <input
@@ -1365,41 +1454,45 @@ export default function WorkTrackerModal({
                               disabled={!canEditFields}
                               testIdPrefix="dropoff"
                             />
-                            <label className={labelClassName}>
-                              {isSingleFieldSetType ? "POC" : "Dropoff POC"}
-                            </label>
-                            <div className="flex flex-row gap-2 items-center">
-                              <div className="flex-1 min-w-0">
-                                <ContactPicker
-                                  label=""
-                                  contactId={workTracker?.dropoff_poc_contact_uuid ?? null}
-                                  contacts={pocContacts}
-                                  fallbackLabel={workTracker?.dropoff_poc ?? null}
-                                  onSelect={(contact) =>
-                                    setDropoffPoc({
-                                      contactUuid: contact.id,
-                                      pocText: contactDisplayName(contact),
-                                    })
-                                  }
-                                  onClear={() =>
-                                    setDropoffPoc({ contactUuid: null, pocText: null })
-                                  }
-                                  placeholder="Search contacts..."
-                                  contentClassName="z-[2101]"
-                                />
-                              </div>
-                              {canEditFields && (
-                                <AppTooltip content="Populate from next event contact">
-                                  <button
-                                    type="button"
-                                    onClick={() => handlePopulatePoc("future")}
-                                    className="text-gray-400 hover:text-darkBlue transition-colors"
-                                  >
-                                    <LocateFixed className="h-5 w-5" />
-                                  </button>
-                                </AppTooltip>
-                              )}
-                            </div>
+                            {!hidePoc && (
+                              <>
+                                <label className={labelClassName}>
+                                  {isSingleFieldSetType ? "POC" : "Dropoff POC"}
+                                </label>
+                                <div className="flex flex-row gap-2 items-center">
+                                  <div className="flex-1 min-w-0">
+                                    <ContactPicker
+                                      label=""
+                                      contactId={workTracker?.dropoff_poc_contact_uuid ?? null}
+                                      contacts={pocContacts}
+                                      fallbackLabel={workTracker?.dropoff_poc ?? null}
+                                      onSelect={(contact) =>
+                                        setDropoffPoc({
+                                          contactUuid: contact.id,
+                                          pocText: contactDisplayName(contact),
+                                        })
+                                      }
+                                      onClear={() =>
+                                        setDropoffPoc({ contactUuid: null, pocText: null })
+                                      }
+                                      placeholder="Search contacts..."
+                                      contentClassName="z-[2101]"
+                                    />
+                                  </div>
+                                  {canEditFields && (
+                                    <AppTooltip content="Populate from next event contact">
+                                      <button
+                                        type="button"
+                                        onClick={() => handlePopulatePoc("future")}
+                                        className="text-gray-400 hover:text-darkBlue transition-colors"
+                                      >
+                                        <LocateFixed className="h-5 w-5" />
+                                      </button>
+                                    </AppTooltip>
+                                  )}
+                                </div>
+                              </>
+                            )}
                             <label className={labelClassName}>
                               {isSingleFieldSetType ? "Address" : "Dropoff Address"}
                             </label>
@@ -1520,6 +1613,9 @@ export default function WorkTrackerModal({
                 </TabsContent>
 
                 <TabsContent value="line-items">
+                  {showDriverRates && (
+                    <DriverRatesPanel view={driverRatesView} isError={isDriverPaymentError} />
+                  )}
                   <WorkTrackerLineItemsTab
                     lineItems={lineItems}
                     onChange={(items) => {
@@ -1560,11 +1656,14 @@ export default function WorkTrackerModal({
                 pickUpAddress={pickUpAddress}
                 dropOffAddress={dropOffAddress}
               />
+              {typesMissing && (
+                <span className="text-sm text-gray-500">Work tracker types are still loading.</span>
+              )}
               {canEditFields && (
                 <button
                   className="text-sm px-3 py-1 rounded bg-darkBlue text-white cursor-pointer hover:bg-lightBlue transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:bg-darkBlue"
                   onClick={handleSaveClick}
-                  disabled={isSaving}
+                  disabled={isSaving || typesMissing}
                 >
                   {isSaving ? "Saving..." : "Save"}
                 </button>

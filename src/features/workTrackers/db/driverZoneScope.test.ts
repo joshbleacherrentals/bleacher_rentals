@@ -27,4 +27,27 @@ describe("resolveDriverScope", () => {
       resolveDriverScope({ isAdmin: false, accountManagerUuid: null, showAll: false }),
     ).toEqual({ kind: "none" });
   });
+
+  // docs/specs/repair-work-tracker.md §4.4 (D14): a maintainer may choose any driver, of any zone.
+  it("shows every driver to a maintainer", () => {
+    expect(
+      resolveDriverScope({
+        isAdmin: false,
+        accountManagerUuid: null,
+        showAll: false,
+        isMaintainer: true,
+      }),
+    ).toEqual({ kind: "all" });
+  });
+
+  it("does not change what a user who is not a maintainer sees when the flag is off", () => {
+    expect(
+      resolveDriverScope({
+        isAdmin: false,
+        accountManagerUuid: null,
+        showAll: false,
+        isMaintainer: false,
+      }),
+    ).toEqual({ kind: "none" });
+  });
 });

@@ -1,0 +1,367 @@
+-- ============================================================================
+-- Maintainer: create and manage Repair / Maintenance work trackers
+-- Migration: 20261209120000_repair_work_tracker_maintainer.sql
+-- Spec:      docs/specs/repair-work-tracker.md (§4.2, §7)
+-- ============================================================================
+--   npx supabase test db
+-- Everything runs in a transaction that is ROLLED BACK at the end.
+-- ============================================================================
+
+\set ON_ERROR_STOP on
+\timing off
+
+BEGIN;
+SET search_path TO extensions, public, "$user";
+SELECT plan(55);
+
+-- ── Fixtures ────────────────────────────────────────────────────────────────
+INSERT INTO public."UserStatuses" (id, status)
+VALUES ('7b65d5a1-8ee0-4b7a-816d-d3ec1ed123c5', 'Inactive')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public."Users" (first_name, last_name, email, clerk_user_id, is_admin, is_viewer)
+VALUES ('Maint', 'One', 'maint_one_rw@test.com', 'clerk_maint_one_rw', false, false)
+RETURNING id AS user_m1 \gset
+INSERT INTO public."Maintainers" (user_uuid, is_active) VALUES (:'user_m1', true);
+
+INSERT INTO public."Users" (first_name, last_name, email, clerk_user_id, is_admin, is_viewer)
+VALUES ('Maint', 'Off', 'maint_off_rw@test.com', 'clerk_maint_off_rw', false, false)
+RETURNING id AS user_off \gset
+INSERT INTO public."Maintainers" (user_uuid, is_active) VALUES (:'user_off', false);
+
+INSERT INTO public."Users" (first_name, last_name, email, clerk_user_id, is_admin, is_viewer)
+VALUES ('Ad', 'Min', 'admin_rw@test.com', 'clerk_admin_rw', true, false)
+RETURNING id AS user_admin \gset
+
+INSERT INTO public."Users" (first_name, last_name, email, clerk_user_id, is_admin, is_viewer)
+VALUES ('Ac', 'Manager', 'am_rw@test.com', 'clerk_am_rw', false, false)
+RETURNING id AS user_am \gset
+INSERT INTO public."AccountManagers" (user_uuid, is_active) VALUES (:'user_am', true);
+
+INSERT INTO public."Users" (first_name, last_name, email, clerk_user_id, is_admin, is_viewer)
+VALUES ('View', 'Er', 'viewer_rw@test.com', 'clerk_viewer_rw', false, true)
+RETURNING id AS user_viewer \gset
+
+-- The two canonical types, found by their stable code (the seed and the migrations create them).
+SELECT id AS repair_type FROM public."WorkTrackerTypes" WHERE code = 'repair_maintenance' \gset
+SELECT id AS trip_type FROM public."WorkTrackerTypes" WHERE code = 'trip' \gset
+
+INSERT INTO public."Bleachers" (bleacher_number, bleacher_rows, bleacher_seats)
+VALUES (9972, 10, 100) RETURNING id AS bleacher \gset
+INSERT INTO public."Drivers" DEFAULT VALUES RETURNING id AS driver \gset
+INSERT INTO public."DriverPayRanges" (driver_uuid) VALUES (:'driver');
+
+-- Addresses: one used by a Repair / Maintenance tracker, one by a Trip, one by an event.
+INSERT INTO public."Addresses" (street, city, state_province)
+VALUES ('1 Repair St', 'Toronto', 'ON') RETURNING id AS addr_repair \gset
+INSERT INTO public."Addresses" (street, city, state_province)
+VALUES ('2 Trip St', 'Toronto', 'ON') RETURNING id AS addr_trip \gset
+INSERT INTO public."Addresses" (street, city, state_province)
+VALUES ('3 Event St', 'Toronto', 'ON') RETURNING id AS addr_event \gset
+INSERT INTO public."Events" (event_name, event_start, event_end, lenient, address_uuid)
+VALUES ('Some Event', '2026-12-05', '2026-12-06', false, :'addr_event');
+
+-- Two trackers, one per type, for the same driver and the same week.
+INSERT INTO public."WorkTrackers"
+  (work_tracker_type_uuid, driver_uuid, bleacher_uuid, date, status, notes, dropoff_address_uuid)
+VALUES (:'repair_type', :'driver', :'bleacher', '2026-12-02', 'draft', 'repair', :'addr_repair')
+RETURNING id AS tr_repair \gset
+INSERT INTO public."WorkTrackers"
+  (work_tracker_type_uuid, driver_uuid, bleacher_uuid, date, status, notes, dropoff_address_uuid)
+VALUES (:'trip_type', :'driver', :'bleacher', '2026-12-02', 'draft', 'trip', :'addr_trip')
+RETURNING id AS tr_trip \gset
+
+INSERT INTO public."WorkTrackerLineItems" (work_tracker_uuid, type, unit_amt_cents, description)
+VALUES (:'tr_repair', 'custom', 10000, 'repair line') RETURNING id AS li_repair \gset
+INSERT INTO public."WorkTrackerLineItems" (work_tracker_uuid, type, unit_amt_cents, description)
+VALUES (:'tr_trip', 'custom', 20000, 'trip line') RETURNING id AS li_trip \gset
+
+-- ── The two helpers and the two trigger functions ───────────────────────────
+SELECT is(
+  public.is_repair_work_tracker_type(:'repair_type'::uuid), true,
+  'the helper knows the Repair / Maintenance type'
+);
+SELECT is(
+  public.is_repair_work_tracker_type(:'trip_type'::uuid), false,
+  'the helper does not take Trip for it'
+);
+SELECT is(
+  public.is_repair_work_tracker_type(NULL), false,
+  'a tracker with no type is not Repair / Maintenance'
+);
+SELECT is(
+  public.is_repair_work_tracker(:'tr_repair'::uuid), true,
+  'the helper knows a tracker of the type'
+);
+SELECT is(
+  public.is_repair_work_tracker(:'tr_trip'::uuid), false,
+  'the helper does not take a Trip tracker for it'
+);
+SELECT is(
+  (SELECT bool_and(prosecdef) FROM pg_proc
+    WHERE pronamespace = 'public'::regnamespace
+      AND proname IN ('is_repair_work_tracker_type', 'is_repair_work_tracker',
+                      'assign_worktracker_to_group', 'validate_worktracker_group')),
+  true,
+  'the two helpers and the two week-group trigger functions are SECURITY DEFINER'
+);
+SELECT is(
+  has_function_privilege('anon', 'public.is_repair_work_tracker_type(uuid)', 'execute'), false,
+  'the helper is not callable by anon'
+);
+
+SET LOCAL ROLE authenticated;
+
+-- ═══ Maintainer ═════════════════════════════════════════════════════════════
+SELECT set_config('request.jwt.claims', json_build_object('sub', 'clerk_maint_one_rw')::text, true);
+
+-- Create: into the week that already has a group (the validate trigger reads it) ...
+SELECT lives_ok(
+  format($$INSERT INTO public."WorkTrackers" (work_tracker_type_uuid, driver_uuid, bleacher_uuid, date, status)
+           VALUES (%L, %L, %L, '2026-12-03', 'draft')$$, :'repair_type', :'driver', :'bleacher'),
+  'a maintainer can create a Repair / Maintenance tracker in a week that already has a group'
+);
+-- ... and into a week with none (the assign trigger has to create it).
+SELECT lives_ok(
+  format($$INSERT INTO public."WorkTrackers" (work_tracker_type_uuid, driver_uuid, bleacher_uuid, date, status)
+           VALUES (%L, %L, %L, '2026-12-16', 'released')$$, :'repair_type', :'driver', :'bleacher'),
+  'a maintainer can create one straight as released, in a week with no group yet'
+);
+SELECT id AS new_repair FROM public."WorkTrackers"
+ WHERE date = '2026-12-16' AND work_tracker_type_uuid = :'repair_type' \gset
+SELECT is(
+  (SELECT status::text FROM public."WorkTrackers" WHERE id = :'new_repair'), 'released',
+  'the maintainer''s tracker is released (D4)'
+);
+SELECT is(
+  (SELECT created_by_user_uuid::text FROM public."WorkTrackers" WHERE id = :'new_repair'), :'user_m1',
+  'the database filled in the author as the caller'
+);
+
+-- Create: no other type.
+SELECT throws_ok(
+  format($$INSERT INTO public."WorkTrackers" (work_tracker_type_uuid, driver_uuid, bleacher_uuid, date, status)
+           VALUES (%L, %L, %L, '2026-12-04', 'draft')$$, :'trip_type', :'driver', :'bleacher'),
+  '42501', NULL,
+  'a maintainer cannot create a Trip'
+);
+SELECT throws_ok(
+  format($$INSERT INTO public."WorkTrackers" (driver_uuid, bleacher_uuid, date, status)
+           VALUES (%L, %L, '2026-12-04', 'draft')$$, :'driver', :'bleacher'),
+  '42501', NULL,
+  'a maintainer cannot create a tracker with no type'
+);
+
+-- Read
+SELECT is(
+  (SELECT count(*)::int FROM public."WorkTrackers" WHERE id IN (:'tr_repair', :'tr_trip')), 2,
+  'a maintainer still reads every work tracker, of any type (unchanged)'
+);
+
+-- Update: a tracker of the type, whoever made it, in any status.
+UPDATE public."WorkTrackers" SET notes = 'm1 edited' WHERE id = :'tr_repair';
+SELECT is((SELECT notes FROM public."WorkTrackers" WHERE id = :'tr_repair'), 'm1 edited',
+  'a maintainer can edit a Repair / Maintenance tracker made by someone else');
+UPDATE public."WorkTrackers" SET status = 'released' WHERE id = :'tr_repair';
+SELECT is((SELECT status::text FROM public."WorkTrackers" WHERE id = :'tr_repair'), 'released',
+  'a maintainer can release it (D4)');
+UPDATE public."WorkTrackers" SET status = 'completed' WHERE id = :'tr_repair';
+SELECT is((SELECT status::text FROM public."WorkTrackers" WHERE id = :'tr_repair'), 'completed',
+  'a maintainer can change a completed one too (D16)');
+UPDATE public."WorkTrackers" SET status = 'cancelled' WHERE id = :'tr_repair';
+SELECT is((SELECT status::text FROM public."WorkTrackers" WHERE id = :'tr_repair'), 'cancelled',
+  'a maintainer can cancel it (D8)');
+
+-- Update: not another type, and not into another type.
+UPDATE public."WorkTrackers" SET notes = 'hijacked' WHERE id = :'tr_trip';
+SELECT is((SELECT notes FROM public."WorkTrackers" WHERE id = :'tr_trip'), 'trip',
+  'a maintainer cannot edit a Trip');
+SELECT throws_ok(
+  format($$UPDATE public."WorkTrackers" SET work_tracker_type_uuid = %L WHERE id = %L$$,
+         :'trip_type', :'tr_repair'),
+  '42501', NULL,
+  'a maintainer cannot turn a Repair / Maintenance tracker into a Trip'
+);
+UPDATE public."WorkTrackers" SET work_tracker_type_uuid = :'repair_type' WHERE id = :'tr_trip';
+SELECT is((SELECT work_tracker_type_uuid::text FROM public."WorkTrackers" WHERE id = :'tr_trip'), :'trip_type',
+  'a maintainer cannot turn a Trip into a Repair / Maintenance tracker');
+
+-- Delete
+DELETE FROM public."WorkTrackers" WHERE id = :'tr_trip';
+SELECT is((SELECT count(*)::int FROM public."WorkTrackers" WHERE id = :'tr_trip'), 1,
+  'a maintainer cannot delete a Trip');
+DELETE FROM public."WorkTrackers" WHERE id = :'new_repair';
+SELECT is((SELECT count(*)::int FROM public."WorkTrackers" WHERE id = :'new_repair'), 0,
+  'a maintainer can delete a Repair / Maintenance tracker');
+
+-- Line items: the lines of a tracker of the type, and no other.
+SELECT is(
+  (SELECT count(*)::int FROM public."WorkTrackerLineItems" WHERE id = :'li_repair'), 1,
+  'a maintainer reads the lines of a Repair / Maintenance tracker'
+);
+SELECT is(
+  (SELECT count(*)::int FROM public."WorkTrackerLineItems" WHERE id = :'li_trip'), 0,
+  'a maintainer does not read the lines of a Trip'
+);
+SELECT lives_ok(
+  format($$INSERT INTO public."WorkTrackerLineItems" (work_tracker_uuid, type, unit_amt_cents)
+           VALUES (%L, 'maintenance', 5000)$$, :'tr_repair'),
+  'a maintainer can add a line to a Repair / Maintenance tracker'
+);
+SELECT throws_ok(
+  format($$INSERT INTO public."WorkTrackerLineItems" (work_tracker_uuid, type, unit_amt_cents)
+           VALUES (%L, 'custom', 5000)$$, :'tr_trip'),
+  '42501', NULL,
+  'a maintainer cannot add a line to a Trip'
+);
+UPDATE public."WorkTrackerLineItems" SET unit_amt_cents = 12345 WHERE id = :'li_repair';
+SELECT is((SELECT unit_amt_cents FROM public."WorkTrackerLineItems" WHERE id = :'li_repair'), 12345,
+  'a maintainer can change a line of a Repair / Maintenance tracker');
+UPDATE public."WorkTrackerLineItems" SET unit_amt_cents = 1 WHERE id = :'li_trip';
+DELETE FROM public."WorkTrackerLineItems" WHERE id = :'li_trip';
+RESET ROLE;
+SELECT is((SELECT unit_amt_cents FROM public."WorkTrackerLineItems" WHERE id = :'li_trip'), 20000,
+  'a maintainer cannot change or delete a line of a Trip');
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', json_build_object('sub', 'clerk_maint_one_rw')::text, true);
+SELECT throws_ok(
+  format($$UPDATE public."WorkTrackerLineItems" SET work_tracker_uuid = %L WHERE id = %L$$,
+         :'tr_trip', :'li_repair'),
+  '42501', NULL,
+  'a maintainer cannot move a line onto a Trip'
+);
+DELETE FROM public."WorkTrackerLineItems" WHERE id = :'li_repair';
+SELECT is((SELECT count(*)::int FROM public."WorkTrackerLineItems" WHERE id = :'li_repair'), 0,
+  'a maintainer can delete a line of a Repair / Maintenance tracker');
+
+-- Driver pay tiers: read, never write.
+SELECT is(
+  (SELECT count(*)::int FROM public."DriverPayRanges" WHERE driver_uuid = :'driver'), 1,
+  'a maintainer reads the pay tiers of a driver'
+);
+SELECT throws_ok(
+  format($$INSERT INTO public."DriverPayRanges" (driver_uuid) VALUES (%L)$$, :'driver'),
+  '42501', NULL,
+  'a maintainer cannot add a pay tier'
+);
+UPDATE public."DriverPayRanges" SET min_value = 99 WHERE driver_uuid = :'driver';
+DELETE FROM public."DriverPayRanges" WHERE driver_uuid = :'driver';
+SELECT is((SELECT count(*)::int FROM public."DriverPayRanges" WHERE driver_uuid = :'driver'
+            AND min_value IS DISTINCT FROM 99), 1,
+  'a maintainer cannot change or delete a pay tier');
+
+-- Addresses: the address of a Repair / Maintenance tracker, never a Trip's or an event's.
+UPDATE public."Addresses" SET street = '1 Repair St EDITED' WHERE id = :'addr_repair';
+SELECT is((SELECT street FROM public."Addresses" WHERE id = :'addr_repair'), '1 Repair St EDITED',
+  'a maintainer can change the address of a Repair / Maintenance tracker');
+UPDATE public."Addresses" SET street = 'hijacked' WHERE id = :'addr_trip';
+SELECT is((SELECT street FROM public."Addresses" WHERE id = :'addr_trip'), '2 Trip St',
+  'a maintainer cannot change the address of a Trip');
+UPDATE public."Addresses" SET street = 'hijacked' WHERE id = :'addr_event';
+SELECT is((SELECT street FROM public."Addresses" WHERE id = :'addr_event'), '3 Event St',
+  'a maintainer cannot change a customer''s event address');
+
+-- ═══ A maintainer who is switched off ═══════════════════════════════════════
+SELECT set_config('request.jwt.claims', json_build_object('sub', 'clerk_maint_off_rw')::text, true);
+SELECT throws_ok(
+  format($$INSERT INTO public."WorkTrackers" (work_tracker_type_uuid, driver_uuid, bleacher_uuid, date, status)
+           VALUES (%L, %L, %L, '2026-12-04', 'draft')$$, :'repair_type', :'driver', :'bleacher'),
+  '42501', NULL,
+  'an inactive maintainer cannot create a tracker'
+);
+SELECT is(
+  (SELECT count(*)::int FROM public."WorkTrackerLineItems" WHERE work_tracker_uuid = :'tr_repair'), 0,
+  'an inactive maintainer reads no lines'
+);
+
+-- ═══ A viewer ═══════════════════════════════════════════════════════════════
+SELECT set_config('request.jwt.claims', json_build_object('sub', 'clerk_viewer_rw')::text, true);
+SELECT throws_ok(
+  format($$INSERT INTO public."WorkTrackers" (work_tracker_type_uuid, driver_uuid, bleacher_uuid, date, status)
+           VALUES (%L, %L, %L, '2026-12-04', 'draft')$$, :'repair_type', :'driver', :'bleacher'),
+  '42501', NULL,
+  'a viewer still cannot create a tracker, of any type'
+);
+UPDATE public."WorkTrackers" SET notes = 'viewer' WHERE id = :'tr_repair';
+SELECT is((SELECT notes FROM public."WorkTrackers" WHERE id = :'tr_repair'), 'm1 edited',
+  'a viewer still cannot edit a tracker');
+SELECT is(
+  (SELECT count(*)::int FROM public."WorkTrackerLineItems" WHERE id = :'li_trip'), 1,
+  'a viewer still reads the lines of every tracker'
+);
+SELECT is(
+  (SELECT count(*)::int FROM public."DriverPayRanges" WHERE driver_uuid = :'driver'), 0,
+  'a viewer still does not read pay tiers'
+);
+
+-- ═══ An account manager ═════════════════════════════════════════════════════
+SELECT set_config('request.jwt.claims', json_build_object('sub', 'clerk_am_rw')::text, true);
+SELECT lives_ok(
+  format($$INSERT INTO public."WorkTrackers" (work_tracker_type_uuid, driver_uuid, bleacher_uuid, date, status)
+           VALUES (%L, %L, %L, '2026-12-17', 'draft')$$, :'trip_type', :'driver', :'bleacher'),
+  'an account manager still creates a Trip (and its week group)'
+);
+SELECT lives_ok(
+  format($$INSERT INTO public."WorkTrackers" (work_tracker_type_uuid, driver_uuid, bleacher_uuid, date, status)
+           VALUES (%L, %L, %L, '2026-12-18', 'draft')$$, :'repair_type', :'driver', :'bleacher'),
+  'an account manager still creates a Repair / Maintenance tracker'
+);
+UPDATE public."WorkTrackers" SET notes = 'am edit' WHERE id = :'tr_trip';
+SELECT is((SELECT notes FROM public."WorkTrackers" WHERE id = :'tr_trip'), 'am edit',
+  'an account manager still edits a Trip');
+SELECT is(
+  (SELECT count(*)::int FROM public."WorkTrackerLineItems" WHERE id = :'li_trip'), 1,
+  'an account manager still reads and sees the lines of a Trip'
+);
+SELECT is(
+  (SELECT count(*)::int FROM public."DriverPayRanges" WHERE driver_uuid = :'driver'), 1,
+  'an account manager still reads pay tiers'
+);
+
+-- ═══ An administrator ═══════════════════════════════════════════════════════
+SELECT set_config('request.jwt.claims', json_build_object('sub', 'clerk_admin_rw')::text, true);
+SELECT lives_ok(
+  format($$INSERT INTO public."WorkTrackers" (work_tracker_type_uuid, driver_uuid, bleacher_uuid, date, status)
+           VALUES (%L, %L, %L, '2026-12-19', 'draft')$$, :'trip_type', :'driver', :'bleacher'),
+  'an administrator still creates any tracker'
+);
+SELECT lives_ok(
+  format($$UPDATE public."WorkTrackers" SET notes = 'admin edit' WHERE id = %L$$, :'tr_trip'),
+  'an administrator still edits any tracker'
+);
+
+-- ═══ What the database holds, read as the owner ═════════════════════════════
+RESET ROLE;
+SELECT is(
+  (SELECT count(*)::int FROM public."WorkTrackerGroups"
+    WHERE driver_uuid = :'driver' AND week_start = '2026-12-14'),
+  1,
+  'the maintainer''s insert created the week group of 14 December, once'
+);
+SELECT is(
+  (SELECT count(*)::int FROM public."WorkTrackers"
+    WHERE date = '2026-12-03' AND work_tracker_type_uuid = :'repair_type'
+      AND worktracker_group_uuid IS NOT NULL),
+  1,
+  'the tracker the maintainer created sits in a week group, so the driver can be paid'
+);
+SELECT is(
+  (SELECT count(*)::int FROM public."WorkTrackers" WHERE id = :'tr_trip' AND notes = 'admin edit'), 1,
+  'the trip kept only the edits of the roles that may make them'
+);
+
+-- The maintainer was not given the week groups themselves.
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', json_build_object('sub', 'clerk_maint_one_rw')::text, true);
+SELECT is(
+  (SELECT count(*)::int FROM public."WorkTrackerGroups"), 0,
+  'a maintainer still cannot read the week groups (payments) themselves'
+);
+SELECT is(
+  (SELECT count(*)::int FROM public."WorkTrackerTypes"), 0,
+  'a maintainer still has no read on the types table through RLS (the helpers see it for them)'
+);
+RESET ROLE;
+
+SELECT * FROM finish();
+ROLLBACK;
