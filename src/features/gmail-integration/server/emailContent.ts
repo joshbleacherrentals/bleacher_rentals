@@ -181,18 +181,6 @@ export async function readEmailContent(
   return { message, content: extractEmailContent(message, fetched) };
 }
 
-/** One email in full, read as `mailbox`. `id` is Gmail's id for that mailbox's copy (google_id). */
-export async function getEmailContent(params: {
-  mailbox: string;
-  id: string;
-}): Promise<EmailContent> {
-  const accessToken = await getDelegatedAccessToken({
-    subject: params.mailbox,
-    scopes: [GMAIL_READONLY_SCOPE],
-  });
-  return (await readEmailContent(accessToken, params.id)).content;
-}
-
 /** The part of a message with this Gmail partId, or null. */
 export function findPart(
   part: GmailMessagePart | undefined,

@@ -157,22 +157,3 @@ export function inlineImages(
       refersToCid(bodyHtml, a.contentId),
   );
 }
-
-/**
- * The body with each `cid:<id>` it refers to replaced by that image's data: URL. The email frame
- * only loads data: images (see emailFrame.ts), so inline images are fetched by the page and put
- * into the body this way. A cid without a fetched image is left as it is.
- */
-export function replaceCidImages(html: string, dataUrls: ReadonlyMap<string, string>): string {
-  if (dataUrls.size === 0) return html;
-  const byId = new Map([...dataUrls].map(([id, url]) => [id.toLowerCase(), url]));
-  return html.replace(/cid:([^"'\s>)]+)/gi, (match, raw: string) => {
-    let id = raw;
-    try {
-      id = decodeURIComponent(raw);
-    } catch {
-      // Not percent-encoded after all: use it as written.
-    }
-    return byId.get(id.toLowerCase()) ?? match;
-  });
-}

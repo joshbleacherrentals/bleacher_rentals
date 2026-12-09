@@ -20,7 +20,6 @@ import {
   extractEmailContent,
   findPart,
   getEmailAttachment,
-  getEmailContent,
   neededBodyAttachmentIds,
   readEmailContent,
 } from "./emailContent";
@@ -271,47 +270,6 @@ describe("readEmailContent", () => {
 
     expect(getAttachmentData).toHaveBeenCalledWith("ya29.given", base.id, "BIG-1");
     expect(out.content.text).toBe("long body");
-  });
-});
-
-describe("getEmailContent", () => {
-  beforeEach(() => {
-    getDelegatedAccessToken.mockReset().mockResolvedValue("ya29.token");
-    getFullMessage.mockReset();
-    getAttachmentData.mockReset();
-  });
-
-  it("reads the email as that mailbox and returns the parsed content", async () => {
-    getFullMessage.mockResolvedValue({
-      ...base,
-      payload: { mimeType: "text/plain", body: { data: b64("Hi") } },
-    });
-
-    const out = await getEmailContent({ mailbox: "paul@co.com", id: base.id });
-
-    expect(getDelegatedAccessToken).toHaveBeenCalledWith({
-      subject: "paul@co.com",
-      scopes: ["readonly-scope"],
-    });
-    expect(getFullMessage).toHaveBeenCalledWith("ya29.token", base.id);
-    expect(out.text).toBe("Hi");
-    expect(getAttachmentData).not.toHaveBeenCalled();
-  });
-
-  it("fetches a body part that did not come inline", async () => {
-    getFullMessage.mockResolvedValue({
-      ...base,
-      payload: {
-        mimeType: "text/plain",
-        body: { size: 9_000_000, attachmentId: "BIG-1" },
-      },
-    });
-    getAttachmentData.mockResolvedValue(b64("long body"));
-
-    const out = await getEmailContent({ mailbox: "paul@co.com", id: base.id });
-
-    expect(getAttachmentData).toHaveBeenCalledWith("ya29.token", base.id, "BIG-1");
-    expect(out.text).toBe("long body");
   });
 });
 

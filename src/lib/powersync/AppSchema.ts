@@ -1259,16 +1259,8 @@ const ContactEmailMessages = new Table(ContactEmailMessagesCols, {
   indexes: { contact_uuid: ["contact_uuid"], email_message_uuid: ["email_message_uuid"] },
 });
 
-const EmailMessageDetailsCols = {
-  created_at: column.text,
-  email_message_uuid: column.text,
-  body_text: column.text,
-  body_html: column.text,
-  attachments_listed: column.integer,
-} satisfies PowerSyncColsFor<"EmailMessageDetails">;
-const EmailMessageDetails = new Table(EmailMessageDetailsCols, {
-  indexes: { email_message_uuid: ["email_message_uuid"] },
-});
+// EmailMessageDetails (an email's body) is not synced: bodies are big and would grow every
+// browser's database without end. It is read straight from Supabase (useEmailBody).
 
 const EmailMessageAttachmentsCols = {
   created_at: column.text,
@@ -1767,7 +1759,6 @@ export const AppSchema = new Schema({
   AlloCommunicationAttachments,
   EmailMessages,
   ContactEmailMessages,
-  EmailMessageDetails,
   EmailMessageAttachments,
   BlockedCustomerEmails,
   EventAttachments,

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { pendingBody } from "../logic/pendingBodies";
 import {
   DummyDriver,
   Kysely,
@@ -48,16 +49,14 @@ beforeEach(() => {
 });
 
 describe("createPendingEmail", () => {
-  it("saves the email, its link, its body and the pointer to the body in one batch, in that order", async () => {
+  it("saves the email and its link in one batch, and no body (the server saves that)", async () => {
     await createPendingEmail(params);
 
     expect(batches).toHaveLength(1);
     const sql = batches[0].map((statement) => statement.sql);
-    expect(sql).toHaveLength(4);
+    expect(sql).toHaveLength(2);
     expect(sql[0]).toMatch(/^insert into "EmailMessages"/);
     expect(sql[1]).toMatch(/^insert into "ContactEmailMessages"/);
-    expect(sql[2]).toMatch(/^insert into "EmailMessageDetails"/);
-    expect(sql[3]).toMatch(/^update "EmailMessages" set "email_message_details_uuid" = \?/);
   });
 
   it("saves the email as being sent, with nothing from Gmail yet", async () => {
@@ -81,23 +80,14 @@ describe("createPendingEmail", () => {
     const id = await createPendingEmail(params);
 
     expect(id).toMatch(/^[0-9a-f-]{36}$/);
-    const [insert, link, details, pointer] = batches[0];
+    const [insert, link] = batches[0];
     expect(insert.parameters).toContain(id);
     expect(link.parameters).toContain(id);
-    expect(details.parameters).toContain(id);
-    expect(pointer.parameters).toContain(id);
     expect(link.parameters).toContain("contact-1");
   });
 
-  it("points the email at the body it saved", async () => {
-    await createPendingEmail(params);
-
-    const [, , details, pointer] = batches[0];
-    const columns = (details.sql.match(/\(([^)]*)\) values/)?.[1] ?? "")
-      .split(",")
-      .map((c) => c.trim().replace(/"/g, ""));
-    const detailsId = details.parameters[columns.indexOf("id")];
-    expect(pointer.parameters[0]).toBe(detailsId);
-    expect(details.parameters).toContain("Sounds good.");
+  it("keeps the text in this tab, so the email opens to it until the server saves its body", async () => {
+    const id = await createPendingEmail(params);
+    expect(pendingBody(id)).toBe("Sounds good.");
   });
 });

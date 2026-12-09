@@ -7,7 +7,6 @@ import {
   fileKind,
   formatFileSize,
   inlineImages,
-  replaceCidImages,
   toAttachmentRows,
   type EmailAttachmentView,
   type ListedAttachment,
@@ -169,20 +168,6 @@ describe("attachmentCards and inlineImages", () => {
   it("fetches only the images the body refers to", () => {
     expect(inlineImages([pdf, logo, strayInline], html).map((a) => a.id)).toEqual(["logo"]);
     expect(inlineImages([logo], null)).toEqual([]);
-  });
-});
-
-describe("replaceCidImages", () => {
-  it("puts each fetched image in place of its cid:, whatever its case", () => {
-    const out = replaceCidImages(
-      "<img src=\"cid:Logo@X\"><img src='cid:other'>",
-      new Map([["logo@x", "data:image/png;base64,AAA"]]),
-    );
-    expect(out).toBe("<img src=\"data:image/png;base64,AAA\"><img src='cid:other'>");
-  });
-
-  it("leaves the body as it is when nothing was fetched", () => {
-    expect(replaceCidImages('<img src="cid:a">', new Map())).toBe('<img src="cid:a">');
   });
 });
 

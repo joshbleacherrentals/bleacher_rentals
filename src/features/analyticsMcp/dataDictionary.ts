@@ -724,19 +724,20 @@ export const DATA_DICTIONARY: DataDictionary = {
     columns: { to_addresses: "Raw header text, e.g. 'Pat <pat@x.com>, …' — match with ILIKE." },
   },
   EmailMessageDetails: {
-    purpose: "Email bodies, saved the first time someone opens the email.",
+    purpose:
+      "Email bodies (text and HTML), one per email, saved by the server: when it saves an email from a Gmail push or the daily sync, when an email is sent, or the first time an email without one is opened (emails from a contact's Pull from Gmail). Written only by the server; read by the app straight from Supabase, not synced. An email with no row here has simply not had its body saved yet. A row with both bodies empty is an email Gmail no longer had.",
     columns: {
       attachments_listed:
-        "True once the email's files are in EmailMessageAttachments. Null on bodies saved before files were listed (before 2026-12-08); their list is saved the next time someone opens them.",
+        "True when the email's files were saved in EmailMessageAttachments with the body. Null on bodies saved before 2026-12-08, before files were listed; the Email Bodies backfill saves those again.",
     },
   },
   EmailMessageAttachments: {
     purpose:
-      "The files on an email (name, type, size), listed the first time someone opens it. Only the list: the files stay in Gmail. An email nobody has opened has no rows, so no rows does not mean no attachments.",
+      "The files on an email (name, type, size), saved by the server with the email's body. Only the list: the files stay in Gmail. An email whose body is not saved yet has no rows, so no rows does not mean no attachments.",
     columns: {
       part_id: "Gmail's partId: where the file sits in the email, used to fetch it from Gmail.",
       is_inline:
-        "A picture shown inside the email's body (a logo, a signature) rather than attached. Exclude these to count real attachments.",
+        "Marked inline by the email (a logo, a signature picture). Shown inside the body when the body refers to it. Exclude these to count real attachments.",
       content_id: "The cid: the body uses to show an inline picture.",
     },
   },

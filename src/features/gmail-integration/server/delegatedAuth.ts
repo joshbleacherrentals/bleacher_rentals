@@ -1,6 +1,7 @@
 import "server-only";
 
 import { getVercelOidcToken } from "@vercel/oidc";
+import { createTokenCache } from "./tokenCache";
 import {
   ExternalAccountClient,
   GoogleAuth,
@@ -151,7 +152,9 @@ async function signJwt(serviceAccountEmail: string, claims: DelegationClaims): P
   }
 }
 
-async function exchangeJwtForAccessToken(signedJwt: string): Promise<string> {
+async function exchangeJwtForAccessToken(
+  signedJwt: string,
+): Promise<{ accessToken: string; expiresInSeconds: number }> {
   const res = await fetch(TOKEN_URL, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -173,26 +176,41 @@ async function exchangeJwtForAccessToken(signedJwt: string): Promise<string> {
       }.${hint}`,
     );
   }
-  return body.access_token;
+  const expiresIn = Number(body.expires_in);
+  return {
+    accessToken: body.access_token,
+    // Google says 3600; assume less if it ever says nothing.
+    expiresInSeconds: Number.isFinite(expiresIn) && expiresIn > 0 ? expiresIn : 10 * 60,
+  };
 }
 
-/**
- * An access token that acts as `subject` (a user on the delegating Workspace domain), limited
- * to `scopes`. The scopes must also be authorized for the service account in that domain's
- * Admin console.
- */
-export async function getDelegatedAccessToken(params: {
-  subject: string;
-  scopes: string[];
-}): Promise<string> {
+async function fetchDelegatedAccessToken(subject: string, scopes: string[]) {
   const serviceAccountEmail = getDelegatedServiceAccountEmail();
   const claims = buildDelegationClaims({
     serviceAccountEmail,
-    subject: params.subject,
-    scopes: params.scopes,
+    subject,
+    scopes,
     nowSeconds: Math.floor(Date.now() / 1000),
   });
 
   const signedJwt = await signJwt(serviceAccountEmail, claims);
   return exchangeJwtForAccessToken(signedJwt);
+}
+
+const delegatedTokens = createTokenCache({
+  fetchToken: fetchDelegatedAccessToken,
+  now: () => Date.now(),
+});
+
+/**
+ * An access token that acts as `subject` (a user on the delegating Workspace domain), limited
+ * to `scopes`. The scopes must also be authorized for the service account in that domain's
+ * Admin console. Reused until shortly before it expires (see tokenCache.ts): getting one costs
+ * three round trips to Google, which every email open and every picture used to pay.
+ */
+export function getDelegatedAccessToken(params: {
+  subject: string;
+  scopes: string[];
+}): Promise<string> {
+  return delegatedTokens.get(params.subject, params.scopes);
 }

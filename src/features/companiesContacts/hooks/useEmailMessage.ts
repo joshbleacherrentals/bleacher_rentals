@@ -15,9 +15,6 @@ type Row = {
   date: string | null;
   direction: string | null;
   details_id: string | null;
-  body_text: string | null;
-  body_html: string | null;
-  attachments_listed: number | null;
 };
 
 export type EmailMessageView = {
@@ -35,17 +32,16 @@ export type EmailMessageView = {
   /** ISO time, or null. */
   date: string | null;
   direction: "sent" | "received";
-  /** Null until the body has been loaded from Gmail and saved. */
+  /**
+   * The saved body's id (EmailMessageDetails), or null until the server has saved it. The body
+   * itself is not synced: read it with useEmailBody.
+   */
   detailsId: string | null;
-  bodyText: string | null;
-  bodyHtml: string | null;
-  /** Whether the list of its files has been saved (EmailMessageAttachments). */
-  attachmentsListed: boolean;
 };
 
 /**
- * One saved email with its body, when the body has been saved. Reactive: once the body is saved the
- * result updates by itself, which is how the modal fills in after loading it.
+ * One saved email's headers, and whether its body is saved. Reactive: once the server saves the
+ * body, detailsId fills in by itself.
  */
 export function useEmailMessage(emailMessageUuid: string): {
   email: EmailMessageView | null;
@@ -55,7 +51,6 @@ export function useEmailMessage(emailMessageUuid: string): {
     () =>
       db
         .selectFrom("EmailMessages as em")
-        .leftJoin("EmailMessageDetails as d", "d.email_message_uuid", "em.id")
         .select([
           "em.id as id",
           "em.mailbox as mailbox",
@@ -66,10 +61,7 @@ export function useEmailMessage(emailMessageUuid: string): {
           "em.cc_addresses as cc_addresses",
           "em.date as date",
           "em.direction as direction",
-          "d.id as details_id",
-          "d.body_text as body_text",
-          "d.body_html as body_html",
-          "d.attachments_listed as attachments_listed",
+          "em.email_message_details_uuid as details_id",
         ])
         .where("em.id", "=", emailMessageUuid)
         .compile(),
@@ -93,9 +85,6 @@ export function useEmailMessage(emailMessageUuid: string): {
       date: parsed && !Number.isNaN(parsed.getTime()) ? parsed.toISOString() : null,
       direction: row.direction === "sent" ? "sent" : "received",
       detailsId: row.details_id,
-      bodyText: row.body_text,
-      bodyHtml: row.body_html,
-      attachmentsListed: !!row.attachments_listed,
     };
   }, [data]);
 

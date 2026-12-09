@@ -12,6 +12,11 @@ import {
   GmailApiError,
   sendRawMessage,
 } from "@/features/gmail-integration/server/gmailMessages";
+import {
+  detailsRowsFor,
+  saveDetailsRows,
+  supabaseDetailsStore,
+} from "@/features/gmail-integration/server/emailDetails";
 import { parseSendRequest } from "@/features/gmail-integration/server/sendRequest";
 import {
   checkOwnUnsentEmail,
@@ -100,6 +105,19 @@ export async function POST(req: NextRequest) {
       } catch (error) {
         console.error("Gmail send: could not mark the email as failed:", error);
       }
+      // Its body too, so the failed email still opens to what was written after a reload.
+      try {
+        await saveDetailsRows(
+          supabaseDetailsStore(admin),
+          detailsRowsFor(
+            request.emailMessageUuid,
+            { text: request.text, html: null, attachments: [] },
+            new Date().toISOString(),
+          ),
+        );
+      } catch (error) {
+        console.error("Gmail send: could not save the failed email's body:", error);
+      }
       return NextResponse.json({ error: message }, { status });
     };
 
@@ -184,6 +202,21 @@ export async function POST(req: NextRequest) {
         console.error(
           `Gmail send: sent, but there was no unsent email ${request.emailMessageUuid} to update.`,
         );
+      } else {
+        // Its body, which the page does not save (bodies are not synced). What was sent is the
+        // text, so that is the body: no need to read it back from Gmail.
+        try {
+          await saveDetailsRows(
+            supabaseDetailsStore(admin),
+            detailsRowsFor(
+              request.emailMessageUuid,
+              { text: request.text, html: null, attachments: [] },
+              new Date().toISOString(),
+            ),
+          );
+        } catch (error) {
+          console.error("Gmail send: sent, but could not save its body:", error);
+        }
       }
       return NextResponse.json({ ok: true, recorded: outcome !== "missing" });
     } catch (error) {

@@ -12,11 +12,32 @@ function readAsDataUrl(blob: Blob): Promise<string> {
   });
 }
 
+// Fetched images, by mailbox, email and part, kept for the session: reopening an email shows its
+// pictures at once instead of asking Gmail again. A file in an email never changes.
+const fetched = new Map<string, Promise<string>>();
+const MAX_KEPT = 200;
+
+function fetchDataUrl(source: { mailbox: string; googleId: string }, partId: string) {
+  const id = `${source.mailbox}|${source.googleId}|${partId}`;
+  let url = fetched.get(id);
+  if (!url) {
+    url = fetch(attachmentUrl({ ...source, partId })).then(async (res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return readAsDataUrl(await res.blob());
+    });
+    // A failure is not kept, so the next open tries again.
+    url.catch(() => fetched.delete(id));
+    if (fetched.size >= MAX_KEPT) fetched.delete(fetched.keys().next().value!);
+    fetched.set(id, url);
+  }
+  return url;
+}
+
 /**
  * The images an email's body shows inline, fetched as data: URLs by content id. The email's frame
  * cannot load them itself (it may only show data: images, see emailFrame.ts), so the page fetches
- * them and they are written into the body. Null while they load, so the frame is built once; an
- * image that fails is left out and the body shows it as missing.
+ * them and they are written into the body. Null while they load: the body is shown meanwhile, with
+ * blank space where they go. An image that fails is left out and the body shows it as missing.
  */
 export function useInlineImages(
   source: { mailbox: string; googleId: string },
@@ -29,11 +50,9 @@ export function useInlineImages(
     if (images.length === 0) return;
     let cancelled = false;
     void Promise.allSettled(
-      images.map(async (image) => {
-        const res = await fetch(attachmentUrl({ ...source, partId: image.partId }));
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return [image.contentId!, await readAsDataUrl(await res.blob())] as const;
-      }),
+      images.map(
+        async (image) => [image.contentId!, await fetchDataUrl(source, image.partId)] as const,
+      ),
     ).then((results) => {
       if (cancelled) return;
       const urls = new Map<string, string>();

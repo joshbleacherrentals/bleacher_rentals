@@ -7,7 +7,7 @@ import {
 } from "./pendingEmail";
 
 const input: PendingEmailInput = {
-  ids: { message: "m-1", link: "l-1", details: "d-1" },
+  ids: { message: "m-1", link: "l-1" },
   now: "2026-10-29T15:00:00.000Z",
   contactUuid: "contact-1",
   sender: { address: "Josh@BleacherRentals.com", name: "Josh Redgrift" },
@@ -53,7 +53,7 @@ describe("pendingSnippet", () => {
 });
 
 describe("buildPendingEmail", () => {
-  const { message, link, details } = buildPendingEmail(input);
+  const { message, link } = buildPendingEmail(input);
 
   it("makes an email being sent, from the sender, in the sender's own mailbox", () => {
     expect(message).toMatchObject({
@@ -97,14 +97,6 @@ describe("buildPendingEmail", () => {
       created_at: "2026-10-29T15:00:00.000Z",
       contact_uuid: "contact-1",
       email_message_uuid: "m-1",
-    });
-    expect(details).toEqual({
-      id: "d-1",
-      created_at: "2026-10-29T15:00:00.000Z",
-      email_message_uuid: "m-1",
-      body_text: "Sounds good.\n\nTalk soon,\nJosh",
-      body_html: null,
-      attachments_listed: 1,
     });
   });
 

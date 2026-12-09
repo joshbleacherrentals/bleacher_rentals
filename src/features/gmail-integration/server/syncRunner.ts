@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { checkBlockedCustomerEmail, type BlockedCheck } from "./blockedEmails";
 import { getDelegatedAccessToken, GMAIL_READONLY_SCOPE } from "./delegatedAuth";
+import { fillEmailDetails, supabaseDetailsStore, targetsWithoutDetails } from "./emailDetails";
 import { supabaseSyncState, syncMailbox, type SyncOutcome } from "./mailboxSync";
 import { saveSyncedEmails, supabaseEmailStore } from "./saveSyncedEmails";
 
@@ -29,8 +30,12 @@ export function getMailboxToken(mailbox: string): Promise<string> {
 
 /**
  * Brings a mailbox up to date from Gmail, for real: its place is kept in GmailMailboxSync, the
- * emails that involve a contact are saved to Supabase (see saveSyncedEmails). Pass `accessToken`
+ * emails that involve a contact are saved to Supabase (see saveSyncedEmails), and then their bodies
+ * and files too (see emailDetails.ts), so opening one never waits for Gmail. Pass `accessToken`
  * when one is already in hand. A mailbox with no row yet is given one first, and starts from now.
+ *
+ * A body that cannot be saved is logged and left for the first open to fetch: the emails are saved
+ * and the place has moved on, which matters more.
  */
 export async function syncMailboxFromGmail(
   admin: SupabaseClient<any>,
@@ -40,10 +45,18 @@ export async function syncMailboxFromGmail(
   const state = supabaseSyncState(admin);
   if (options.createRow) await state.ensure(mailbox);
 
-  const store = supabaseEmailStore(admin);
+  const emailStore = supabaseEmailStore(admin);
+  const savedIds: string[] = [];
+  const store = {
+    ...emailStore,
+    async insertEmails(rows: Parameters<typeof emailStore.insertEmails>[0]) {
+      await emailStore.insertEmails(rows);
+      savedIds.push(...rows.map((row) => row.id));
+    },
+  };
   const isBlocked = cachedBlockedCheck(admin);
 
-  return syncMailbox({
+  const outcome = await syncMailbox({
     mailbox,
     accessToken: options.accessToken ?? (await getMailboxToken(mailbox)),
     state,
@@ -57,4 +70,19 @@ export async function syncMailboxFromGmail(
         newId: () => crypto.randomUUID(),
       }),
   });
+
+  if (savedIds.length > 0) {
+    try {
+      const filled = await fillEmailDetails({
+        targets: await targetsWithoutDetails(admin, savedIds),
+        store: supabaseDetailsStore(admin),
+      });
+      for (const failure of filled.failed) {
+        console.error(`Gmail sync: could not save the body of ${failure.id}:`, failure.error);
+      }
+    } catch (error) {
+      console.error(`Gmail sync: could not save the bodies of ${mailbox}'s new emails:`, error);
+    }
+  }
+  return outcome;
 }
