@@ -6,6 +6,7 @@ import { CurrentSprintHeaderLink } from "@/app/roadmap/_lib/components/CurrentSp
 import { ProductDropDown } from "@/features/changelog/components/ProductDropDown";
 import { EventChatNotificationsDropDown } from "@/features/eventChat/components/EventChatNotificationsDropDown";
 import { InboundLeadsWait } from "@/features/quotesAndBookings/components/InboundLeadsWait";
+import { SyncProgressBar } from "@/components/SyncProgressBar";
 import { useInternalChatCapabilities } from "@/features/eventChat/hooks/useInternalChatCapabilities";
 
 const Header = () => {
@@ -54,9 +55,10 @@ const Header = () => {
           />
           <div className="flex items-center mr-2 relative">
             <InboundLeadsWait />
-            <div className="flex items-center  mr-4">
+            <div className="relative flex items-center  mr-4">
               <CurrentSprintHeaderLink />
               <ProductDropDown />
+              <SyncProgressBar />
             </div>
             {showChatNotifications && (
               <div className="mr-3">
