@@ -14,18 +14,32 @@
  */
 export const MIN_VISIBLE_OPERATIONS = 100;
 
+/**
+ * How long a download with no figures worth showing (a handful of operations, or none at all, as
+ * when a role is removed and the device only drops rows) must last before the bar pulses for it.
+ * Ordinary edits finish in milliseconds and never reach it.
+ */
+export const SMALL_DOWNLOAD_DELAY_MS = 1000;
+
 export type SyncProgressInput = {
   connecting: boolean;
   connected: boolean;
   /** `undefined` while the SDK has not read it yet: that is not the same as `false`. */
   hasSynced: boolean | undefined;
-  /** The SDK's `downloadProgress`, or null when nothing is downloading. */
+  /** The SDK's `dataFlowStatus.downloading`: true from the checkpoint until its changes are applied. */
+  downloading: boolean;
+  /**
+   * True once `downloading` has stayed true for `SMALL_DOWNLOAD_DELAY_MS`. The caller measures the
+   * time, so the rules here stay free of clocks.
+   */
+  downloadIsLong: boolean;
+  /** The SDK's `downloadProgress`, or null when it reports no figures. */
   progress: { totalOperations: number; downloadedFraction: number } | null;
 };
 
 export type SyncProgressView =
   | { kind: "hidden" }
-  /** Connected but the first download has not started: no number exists yet. */
+  /** Busy, but there is no number to show: a first download not yet started, or a download with no operations. */
   | { kind: "indeterminate" }
   | { kind: "determinate"; percent: number };
 
@@ -38,14 +52,15 @@ function toPercent(fraction: number): number {
 export function describeSyncProgress(input: SyncProgressInput): SyncProgressView {
   const neverSynced = input.hasSynced === false;
 
-  if (input.progress) {
-    if (!neverSynced && input.progress.totalOperations < MIN_VISIBLE_OPERATIONS) {
-      return { kind: "hidden" };
-    }
+  if (input.progress && (neverSynced || input.progress.totalOperations >= MIN_VISIBLE_OPERATIONS)) {
     return { kind: "determinate", percent: toPercent(input.progress.downloadedFraction) };
   }
 
   if (neverSynced && (input.connecting || input.connected)) return { kind: "indeterminate" };
+
+  // A download with nothing worth a percentage: pulse only once it has outlasted an ordinary edit.
+  // `downloading` is checked again here because the long flag is cleared one render after it ends.
+  if (input.downloading && input.downloadIsLong) return { kind: "indeterminate" };
 
   return { kind: "hidden" };
 }

@@ -1,21 +1,41 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useStatus } from "@powersync/react";
-import { describeSyncProgress } from "@/lib/powersync/describeSyncProgress";
+import {
+  describeSyncProgress,
+  SMALL_DOWNLOAD_DELAY_MS,
+} from "@/lib/powersync/describeSyncProgress";
 
 /**
- * A thin bar under the header's right-hand links that fills while PowerSync downloads data to the
- * local database (a new role, a database reset, a first visit). It renders nothing the rest of the
- * time. Place it inside a `relative` box: it sticks to that box's bottom edge. The rules for when
- * it shows live in `describeSyncProgress`.
+ * A thin bar under the header's right-hand links. It fills while PowerSync downloads a lot of data
+ * to the local database (a new role, a database reset, a first visit), and pulses while a download
+ * with no figures lasts more than a second (a role removed: the device only drops rows). It renders
+ * nothing the rest of the time. Place it inside a `relative` box: it sticks to that box's bottom
+ * edge. The rules for when it shows live in `describeSyncProgress`.
  */
 export function SyncProgressBar() {
   const status = useStatus();
+  const downloading = status.dataFlowStatus.downloading ?? false;
+
+  // The only clock in the feature: whether this download has outlasted an ordinary edit. Flipping
+  // `downloading` restarts it, so a run of short downloads never adds up to a pulse.
+  const [downloadIsLong, setDownloadIsLong] = useState(false);
+  useEffect(() => {
+    if (!downloading) return;
+    const timer = setTimeout(() => setDownloadIsLong(true), SMALL_DOWNLOAD_DELAY_MS);
+    return () => {
+      clearTimeout(timer);
+      setDownloadIsLong(false);
+    };
+  }, [downloading]);
 
   const view = describeSyncProgress({
     connecting: status.connecting,
     connected: status.connected,
     hasSynced: status.hasSynced,
+    downloading,
+    downloadIsLong,
     progress: status.downloadProgress,
   });
 

@@ -9,6 +9,8 @@ const base: SyncProgressInput = {
   connecting: false,
   connected: true,
   hasSynced: true,
+  downloading: false,
+  downloadIsLong: false,
   progress: null,
 };
 
@@ -16,7 +18,12 @@ const downloading = (
   totalOperations: number,
   downloadedFraction: number,
   over: Partial<SyncProgressInput> = {},
-): SyncProgressInput => ({ ...base, progress: { totalOperations, downloadedFraction }, ...over });
+): SyncProgressInput => ({
+  ...base,
+  downloading: true,
+  progress: { totalOperations, downloadedFraction },
+  ...over,
+});
 
 describe("describeSyncProgress", () => {
   it("shows nothing when the device is idle and in sync", () => {
@@ -60,6 +67,43 @@ describe("describeSyncProgress", () => {
   it("hides a tiny download on a device that has synced before, so the bar does not flash", () => {
     expect(describeSyncProgress(downloading(MIN_VISIBLE_OPERATIONS - 1, 0.5))).toEqual({
       kind: "hidden",
+    });
+  });
+
+  it("pulses for a tiny download once it has lasted long enough to be noticed", () => {
+    expect(
+      describeSyncProgress(downloading(MIN_VISIBLE_OPERATIONS - 1, 0.5, { downloadIsLong: true })),
+    ).toEqual({ kind: "indeterminate" });
+  });
+
+  it("pulses for a long download that carries no operations at all (a role was removed)", () => {
+    expect(describeSyncProgress(downloading(0, 0, { downloadIsLong: true }))).toEqual({
+      kind: "indeterminate",
+    });
+  });
+
+  it("pulses for a long download that reports no progress figures", () => {
+    expect(
+      describeSyncProgress({ ...base, downloading: true, downloadIsLong: true, progress: null }),
+    ).toEqual({ kind: "indeterminate" });
+  });
+
+  it("stays hidden for a download without figures until it has lasted long enough", () => {
+    expect(describeSyncProgress({ ...base, downloading: true, progress: null })).toEqual({
+      kind: "hidden",
+    });
+  });
+
+  it("does not pulse once the download is over, even if the long flag lags a render behind", () => {
+    expect(describeSyncProgress({ ...base, downloading: false, downloadIsLong: true })).toEqual({
+      kind: "hidden",
+    });
+  });
+
+  it("keeps the percent for a big download, long or not", () => {
+    expect(describeSyncProgress(downloading(5000, 0.42, { downloadIsLong: true }))).toEqual({
+      kind: "determinate",
+      percent: 42,
     });
   });
 

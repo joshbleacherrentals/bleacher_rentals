@@ -6,14 +6,18 @@ vi.mock("@powersync/react", () => ({ useStatus: () => useStatus() }));
 
 import { SyncProgressBar } from "./SyncProgressBar";
 
-const status = (over: Record<string, unknown> = {}) => ({
+const status = (over: Record<string, unknown> = {}, downloading = false) => ({
   connecting: false,
   connected: true,
   hasSynced: true,
+  dataFlowStatus: { downloading },
   downloadProgress: null,
   ...over,
 });
 
+// This project has no DOM test environment, so the component is rendered to a string: effects and
+// timers do not run, and what is checked is the first render. The one-second rule for a download
+// with no figures is tested where it lives, in describeSyncProgress.test.ts.
 const render = () => renderToStaticMarkup(<SyncProgressBar />);
 
 describe("SyncProgressBar", () => {
@@ -26,7 +30,7 @@ describe("SyncProgressBar", () => {
 
   it("draws the bar at the downloaded percent while a big download runs", () => {
     useStatus.mockReturnValue(
-      status({ downloadProgress: { totalOperations: 5000, downloadedFraction: 0.42 } }),
+      status({ downloadProgress: { totalOperations: 5000, downloadedFraction: 0.42 } }, true),
     );
     const html = render();
     expect(html).toContain('role="progressbar"');
@@ -45,10 +49,22 @@ describe("SyncProgressBar", () => {
     expect(html).toContain("Syncing data…");
   });
 
-  it("renders nothing for a tiny download on a device that has synced before", () => {
+  it("renders nothing at first for a tiny download on a device that has synced before", () => {
     useStatus.mockReturnValue(
-      status({ downloadProgress: { totalOperations: 4, downloadedFraction: 0.5 } }),
+      status({ downloadProgress: { totalOperations: 4, downloadedFraction: 0.5 } }, true),
     );
+    expect(render()).toBe("");
+  });
+
+  it("renders nothing at first for a download with no operations, as when a role is removed", () => {
+    useStatus.mockReturnValue(
+      status({ downloadProgress: { totalOperations: 0, downloadedFraction: 0 } }, true),
+    );
+    expect(render()).toBe("");
+  });
+
+  it("renders nothing at first for a download that reports no figures", () => {
+    useStatus.mockReturnValue(status({}, true));
     expect(render()).toBe("");
   });
 });
