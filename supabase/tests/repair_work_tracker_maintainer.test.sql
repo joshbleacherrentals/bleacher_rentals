@@ -1,6 +1,6 @@
 -- ============================================================================
 -- Maintainer: create and manage Repair / Maintenance work trackers
--- Migration: 20261209120000_repair_work_tracker_maintainer.sql
+-- Migration: 20261211120000_repair_work_tracker_maintainer.sql
 -- Spec:      docs/specs/repair-work-tracker.md (§4.2, §7)
 -- ============================================================================
 --   npx supabase test db
@@ -12,7 +12,7 @@
 
 BEGIN;
 SET search_path TO extensions, public, "$user";
-SELECT plan(72);
+SELECT plan(73);
 
 -- ── Fixtures ────────────────────────────────────────────────────────────────
 INSERT INTO public."UserStatuses" (id, status)
@@ -284,6 +284,12 @@ SELECT is((SELECT street FROM public."Addresses" WHERE id = :'addr_maint_event')
 UPDATE public."Addresses" SET street = '5 Vendor St EDITED' WHERE id = :'addr_vendor';
 SELECT is((SELECT street FROM public."Addresses" WHERE id = :'addr_vendor'), '5 Vendor St EDITED',
   'a maintainer can still change the address of a vendor (the Vendors page)');
+-- The hole: a maintainer links his own tracker to a customer's address, then edits that address.
+UPDATE public."WorkTrackers" SET pickup_address_uuid = :'addr_event' WHERE id = :'tr_repair';
+UPDATE public."Addresses" SET street = 'hijacked via link' WHERE id = :'addr_event';
+SELECT is((SELECT street FROM public."Addresses" WHERE id = :'addr_event'), '3 Event St',
+  'linking a tracker to an event''s address does not let a maintainer change that address');
+UPDATE public."WorkTrackers" SET pickup_address_uuid = NULL WHERE id = :'tr_repair';
 
 -- Notifications: saving, releasing or deleting a tracker tells the driver. A maintainer writes those,
 -- to a driver, and reads and changes nothing.

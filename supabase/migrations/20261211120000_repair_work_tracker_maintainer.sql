@@ -141,11 +141,32 @@ alter policy maintainer_addresses_update on public."Addresses"
     and (
       exists (select 1 from public."MaintenanceEvents" me where me.address_uuid = "Addresses".id)
       or exists (select 1 from public."Vendors" v where v.address_uuid = "Addresses".id)
-      or exists (
-        select 1
-        from public."WorkTrackers" w
-        where (w.pickup_address_uuid = "Addresses".id or w.dropoff_address_uuid = "Addresses".id)
-          and public.is_repair_work_tracker_type(w.work_tracker_type_uuid)
+      or (
+        exists (
+          select 1
+          from public."WorkTrackers" w
+          where (w.pickup_address_uuid = "Addresses".id or w.dropoff_address_uuid = "Addresses".id)
+            and public.is_repair_work_tracker_type(w.work_tracker_type_uuid)
+        )
+        -- RLS must hold what the client only does by copying (fetchSharedAddressUuids): a
+        -- maintainer can point a tracker of the type at any address id, so a tracker's address is
+        -- editable only while nothing else uses it. Without this, linking a tracker to a
+        -- customer's address would let a maintainer rewrite it.
+        and not exists (select 1 from public."Events" x where x.address_uuid = "Addresses".id)
+        and not exists (select 1 from public."Venues" x where x.address_uuid = "Addresses".id)
+        and not exists (
+          select 1 from public."Companies" x
+          where x.billing_address_uuid = "Addresses".id or x.shipping_address_uuid = "Addresses".id
+        )
+        and not exists (select 1 from public."Drivers" x where x.address_uuid = "Addresses".id)
+        and not exists (select 1 from public."SalesOffices" x where x.address_uuid = "Addresses".id)
+        and not exists (select 1 from public."StorageLocations" x where x.address_uuid = "Addresses".id)
+        and not exists (
+          select 1
+          from public."WorkTrackers" w2
+          where (w2.pickup_address_uuid = "Addresses".id or w2.dropoff_address_uuid = "Addresses".id)
+            and not public.is_repair_work_tracker_type(w2.work_tracker_type_uuid)
+        )
       )
     )
   );

@@ -157,7 +157,7 @@ today leave the ROI. `WorkTrackerTypes` is already synced to the roles that open
 
 ### 4.2 Database
 
-One migration, `supabase/migrations/20261209120000_repair_work_tracker_maintainer.sql`.
+One migration, `supabase/migrations/20261211120000_repair_work_tracker_maintainer.sql`.
 
 **Two helpers**, `SECURITY DEFINER`, `STABLE`, `set search_path = public`, executable by
 `authenticated` only. A policy cannot read `WorkTrackerTypes` itself: a maintainer has no
