@@ -21,6 +21,7 @@ const payload: SendReplyPayload = {
   inReplyTo: null,
   references: null,
   thread: null,
+  signature: false,
 };
 
 beforeEach(() => {

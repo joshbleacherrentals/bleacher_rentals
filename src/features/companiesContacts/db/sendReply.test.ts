@@ -15,6 +15,7 @@ const payload: SendReplyPayload = {
   inReplyTo: "<b@x>",
   references: "<a@x> <b@x>",
   thread: null,
+  signature: false,
 };
 
 const respond = (ok: boolean, status: number, body: unknown) =>

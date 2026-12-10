@@ -1,58 +1,71 @@
-import { isSafeSearchAddress } from "@/features/gmail-integration/server/contactEmails";
-import { getEmailContent } from "@/features/gmail-integration/server/emailContent";
-import { GmailApiError } from "@/features/gmail-integration/server/gmailMessages";
-import { isSavedContactEmail } from "@/features/gmail-integration/server/savedContactEmail";
+import {
+  fillEmailDetails,
+  supabaseDetailsStore,
+  targetsWithoutDetails,
+} from "@/features/gmail-integration/server/emailDetails";
 import { requireContactEmailReader } from "@/features/userAccess/logic/requireContactEmailAccess";
 import { createServiceRoleClient } from "@/utils/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
 
+export const maxDuration = 60;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
- * One whole email, read as the mailbox that holds it. This is what opening an email on a contact's
- * page asks for when it has not been opened before; the page saves what comes back, this route
- * stores nothing.
+ * Saves an email's body and files the first time it is opened, when the server has not saved them
+ * already (an email from a contact's "Pull from Gmail", or one from before bodies were saved with
+ * the email). Reads it from Gmail as the mailbox that holds it, saves it (see emailDetails.ts) and
+ * returns the body, so the page shows it without asking again. Anyone opening it later reads the
+ * saved body straight from Supabase.
  *
  * Who may call it: an admin, an account manager, an accountant or a viewer
- * (requireContactEmailReader).
+ * (requireContactEmailReader). It only works on an email saved in EmailMessages, by its id, so
+ * Google is never asked about anything else.
  *
- *   /api/gmail/email?mailbox=paul@bleacherrentals.com&id=1a15f4ce83c6ef44
- *     mailbox  the mailbox the copy lives in (EmailMessages.mailbox)
- *     id       Gmail's id for that copy (EmailMessages.google_id) - not the Message-ID header
- *
- * The mailbox and id come from the request, so they must name an email that was saved onto a
- * contact (see isSavedContactEmail), and Google is not asked about anything else.
+ *   POST /api/gmail/email { "emailMessageUuid": "…" }
+ *   -> { bodyText: string | null, bodyHtml: string | null }
  */
-export async function GET(req: NextRequest) {
+export async function POST(req: NextRequest) {
   try {
     await requireContactEmailReader();
 
-    const params = req.nextUrl.searchParams;
-    const mailbox = params.get("mailbox")?.trim().toLowerCase() ?? "";
-    if (!isSafeSearchAddress(mailbox)) {
-      return NextResponse.json({ error: "Pass a mailbox address as ?mailbox=" }, { status: 400 });
-    }
-    const id = params.get("id")?.trim() ?? "";
-    if (!/^[0-9a-f]{8,32}$/i.test(id)) {
-      return NextResponse.json({ error: "Pass Gmail's message id as ?id=" }, { status: 400 });
-    }
-
-    if (!(await isSavedContactEmail(await createServiceRoleClient(), { mailbox, googleId: id }))) {
+    const body = await req.json().catch(() => null);
+    const id = typeof body?.emailMessageUuid === "string" ? body.emailMessageUuid.trim() : "";
+    if (!UUID.test(id)) {
       return NextResponse.json(
-        { error: "That mailbox has no email with that id on a contact" },
-        { status: 404 },
+        { error: "Pass the email's id as emailMessageUuid." },
+        { status: 400 },
       );
     }
 
-    const email = await getEmailContent({ mailbox, id });
-    return NextResponse.json({ mailbox, ...email });
+    const admin = await createServiceRoleClient();
+    const targets = await targetsWithoutDetails(admin, [id]);
+    if (targets.length > 0) {
+      const result = await fillEmailDetails({ targets, store: supabaseDetailsStore(admin) });
+      if (result.failed.length > 0) {
+        console.error("Gmail email: could not save the body:", result.failed[0].error);
+        return NextResponse.json(
+          { error: `Could not load the email from Gmail: ${result.failed[0].error}` },
+          { status: 502 },
+        );
+      }
+    }
+
+    const { data, error } = await admin
+      .from("EmailMessageDetails")
+      .select("body_text, body_html")
+      .eq("email_message_uuid", id)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) {
+      return NextResponse.json(
+        { error: "That email is not saved, or has no Gmail id to load it from." },
+        { status: 404 },
+      );
+    }
+    return NextResponse.json({ bodyText: data.body_text, bodyHtml: data.body_html });
   } catch (error: any) {
     if (error instanceof Response) return error;
-    // Gmail answers 404 for a well-formed id that is not in the mailbox, and 400 for one it cannot parse.
-    if (error instanceof GmailApiError && (error.status === 404 || error.status === 400)) {
-      return NextResponse.json(
-        { error: "That mailbox has no email with that id" },
-        { status: 404 },
-      );
-    }
     console.error("Gmail email error:", error);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

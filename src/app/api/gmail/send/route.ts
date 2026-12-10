@@ -1,6 +1,16 @@
 import { ALLOWED_EMAILS_PATH } from "@/features/devEmailAllowlist/logic/allowlist";
 import { guardEmailRecipients } from "@/features/devEmailAllowlist/server/guardRecipients";
-import { buildRawMessage } from "@/features/gmail-integration/server/composeMessage";
+import {
+  buildMimeMessage,
+  buildRawMessage,
+  type OutgoingAttachment,
+} from "@/features/gmail-integration/server/composeMessage";
+import {
+  downloadAttachments,
+  findDraftAttachments,
+  removeUploadedAttachments,
+  type UploadedAttachment,
+} from "@/features/gmail-integration/server/draftAttachments";
 import { mergeMailboxMessages } from "@/features/gmail-integration/server/contactEmails";
 import {
   getDelegatedAccessToken,
@@ -9,9 +19,18 @@ import {
 } from "@/features/gmail-integration/server/delegatedAuth";
 import {
   getMessageSummary,
+  getSendAsSignature,
   GmailApiError,
+  sendMimeMessage,
   sendRawMessage,
 } from "@/features/gmail-integration/server/gmailMessages";
+import { composeEmailBodies } from "@/features/companiesContacts/logic/emailSignature";
+import {
+  detailsRowsFor,
+  readFromGmail,
+  saveDetailsRows,
+  supabaseDetailsStore,
+} from "@/features/gmail-integration/server/emailDetails";
 import { parseSendRequest } from "@/features/gmail-integration/server/sendRequest";
 import {
   checkOwnUnsentEmail,
@@ -27,6 +46,11 @@ import { requireEmailSender } from "@/features/userAccess/logic/requireEmailSend
 import { createServerSupabaseClient } from "@/utils/supabase/getClerkSupabaseServerClient";
 import { createServiceRoleClient } from "@/utils/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
+
+// Vercel stops a route after 10 s by default. A send with files waits for them, reads up to 25 MB
+// from storage, uploads it to Gmail and reads Gmail's copy back: cut off after Gmail sent it, the
+// email would stay "Sending..." and its uploads would never be cleaned up.
+export const maxDuration = 60;
 
 /**
  * Sends an email from the signed-in user's own mailbox, through domain-wide delegation.
@@ -49,7 +73,16 @@ import { NextRequest, NextResponse } from "next/server";
  *
  *   POST /api/gmail/send
  *   { emailMessageUuid: string, to: string[], cc?: string[], bcc?: string[], subject: string,
- *     text: string, inReplyTo?: string, references?: string, thread?: { mailbox, threadId } }
+ *     text: string, inReplyTo?: string, references?: string, thread?: { mailbox, threadId },
+ *     signature?: boolean, attachments?: string[] }
+ *
+ * `attachments` are the ids of the files listed on the email (EmailMessageAttachments). Only files
+ * the sender uploaded for this very email are ever read (see draftAttachments.ts), from storage;
+ * the email then goes out through Gmail's upload endpoint, which takes up to 35 MB.
+ *
+ * With `signature: true` the sender's signature is read from their own Gmail (never taken from the
+ * request) and the email goes out as text and HTML, the signature after the text (see
+ * emailSignature.ts). If Gmail will not give the signature, the email is sent without it.
  *   -> { ok: true, recorded: boolean }  (recorded is false when its row could not be updated)
  */
 export async function POST(req: NextRequest) {
@@ -72,7 +105,7 @@ export async function POST(req: NextRequest) {
 
     const { data: user } = await createServerSupabaseClient()
       .from("Users")
-      .select("email, first_name, last_name")
+      .select("id, email, first_name, last_name")
       .eq("clerk_user_id", clerkUserId)
       .single();
     const sender = user?.email?.trim().toLowerCase();
@@ -99,6 +132,19 @@ export async function POST(req: NextRequest) {
         });
       } catch (error) {
         console.error("Gmail send: could not mark the email as failed:", error);
+      }
+      // Its body too, so the failed email still opens to what was written after a reload.
+      try {
+        await saveDetailsRows(
+          supabaseDetailsStore(admin),
+          detailsRowsFor(
+            request.emailMessageUuid,
+            { text: request.text, html: null, attachments: [] },
+            new Date().toISOString(),
+          ),
+        );
+      } catch (error) {
+        console.error("Gmail send: could not save the failed email's body:", error);
       }
       return NextResponse.json({ error: message }, { status });
     };
@@ -142,22 +188,56 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // A missing signature is no reason not to send.
+    let signatureHtml: string | null = null;
+    if (request.signature) {
+      try {
+        signatureHtml = await getSendAsSignature(accessToken, sender);
+      } catch (error) {
+        console.error(`Gmail send: could not read ${sender}'s signature; sending without:`, error);
+      }
+    }
+    const bodies = composeEmailBodies(request.text, signatureHtml);
+
+    // The files: only those the sender uploaded for this very email, read from storage.
+    let uploaded: UploadedAttachment[] = [];
+    let files: OutgoingAttachment[] = [];
+    if (request.attachments.length > 0) {
+      try {
+        uploaded = await findDraftAttachments(admin, {
+          emailId: request.emailMessageUuid,
+          ownerUuid: user.id,
+          ids: request.attachments,
+          wait: ROW_WAIT,
+        });
+        files = await downloadAttachments(admin, uploaded);
+      } catch (error: any) {
+        return refuse(error?.message ?? "Could not read the attached files.", 400);
+      }
+    }
+
     const name = [user.first_name, user.last_name].filter(Boolean).join(" ") || null;
-    const raw = buildRawMessage({
+    const outgoing = {
       from: { name, address: sender },
       to: request.to,
       cc: request.cc,
       bcc: request.bcc,
       subject: request.subject,
-      text: request.text,
+      text: bodies.text,
+      html: bodies.html,
       inReplyTo: request.inReplyTo,
       references: request.references,
-    });
+      attachments: files,
+    };
 
     // A Gmail thread id belongs to one mailbox, so it only helps in the sender's own.
     const threadId =
       request.thread && request.thread.mailbox === sender ? request.thread.threadId : undefined;
-    const sent = await sendRawMessage(accessToken, raw, threadId);
+    // With files, through the upload endpoint, which takes a bigger message.
+    const sent =
+      files.length > 0
+        ? await sendMimeMessage(accessToken, buildMimeMessage(outgoing), threadId)
+        : await sendRawMessage(accessToken, buildRawMessage(outgoing), threadId);
 
     // The email is sent. Nothing below may make it look unsent: a failure from here on is logged,
     // never reported as a failed send, or the writer would send it again.
@@ -184,6 +264,40 @@ export async function POST(req: NextRequest) {
         console.error(
           `Gmail send: sent, but there was no unsent email ${request.emailMessageUuid} to update.`,
         );
+      } else {
+        // Its body, which the page does not save (bodies are not synced). What was sent is known,
+        // so that is the body. Its files are read back from Gmail's copy, so they open like any
+        // email's; the uploads are then dropped. If Gmail cannot be read, the uploads stay listed.
+        try {
+          let content: { text: string | null; html: string | null; attachments: any[] } = {
+            text: bodies.text,
+            html: bodies.html,
+            attachments: [],
+          };
+          let readBack = false;
+          if (uploaded.length > 0) {
+            try {
+              const copy = await readFromGmail({
+                id: request.emailMessageUuid,
+                mailbox: sender,
+                googleId: sent.id,
+              });
+              if (copy) {
+                content = { ...content, attachments: copy.attachments };
+                readBack = true;
+              }
+            } catch (error) {
+              console.error("Gmail send: sent, but could not read its files back:", error);
+            }
+          }
+          await saveDetailsRows(
+            supabaseDetailsStore(admin),
+            detailsRowsFor(request.emailMessageUuid, content, new Date().toISOString()),
+          );
+          if (readBack) await removeUploadedAttachments(admin, uploaded);
+        } catch (error) {
+          console.error("Gmail send: sent, but could not save its body:", error);
+        }
       }
       return NextResponse.json({ ok: true, recorded: outcome !== "missing" });
     } catch (error) {

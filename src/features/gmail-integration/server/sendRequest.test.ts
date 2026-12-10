@@ -44,6 +44,8 @@ describe("parseSendRequest", () => {
       inReplyTo: "<b@x>",
       references: "<a@x> <b@x>",
       thread: { mailbox: "josh@co.com", threadId: "19abc123def" },
+      signature: false,
+      attachments: [],
     });
   });
 
@@ -69,7 +71,32 @@ describe("parseSendRequest", () => {
       inReplyTo: null,
       references: null,
       thread: null,
+      signature: false,
+      attachments: [],
     });
+  });
+
+  it("takes the ids of the attached files, once each, and refuses anything else", () => {
+    const file = "3f1e2d4c-5b6a-4789-8abc-def012345678";
+    expect(
+      ok({ to: ["a@x.com"], subject: "Hi", text: "Hello", attachments: [file, file.toUpperCase()] })
+        .attachments,
+    ).toEqual([file]);
+    expect(error({ to: ["a@x.com"], subject: "Hi", text: "Hello", attachments: ["x"] })).toMatch(
+      /attached files/i,
+    );
+    expect(error({ to: ["a@x.com"], subject: "Hi", text: "Hello", attachments: "x" })).toMatch(
+      /attached files/i,
+    );
+  });
+
+  it("adds the signature only when asked for with true", () => {
+    expect(ok({ to: ["a@x.com"], subject: "Hi", text: "Hello", signature: true }).signature).toBe(
+      true,
+    );
+    expect(ok({ to: ["a@x.com"], subject: "Hi", text: "Hello", signature: "yes" }).signature).toBe(
+      false,
+    );
   });
 
   it("accepts a request with only a Cc or only a Bcc, but not with nobody to send to", () => {

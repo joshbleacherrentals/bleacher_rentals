@@ -2,6 +2,7 @@ import { db } from "@/components/providers/SystemProvider";
 import { typedExecute } from "@/lib/powersync/typedQuery";
 import { createErrorToast } from "@/components/toasts/ErrorToast";
 import type { PreferredLanguage } from "./preferredLanguage";
+import { requestContactEmailHistory } from "./requestContactEmailHistory";
 
 type CreateContactParams = {
   firstName: string;
@@ -36,6 +37,7 @@ export async function createContact(params: CreateContactParams): Promise<string
         })
         .compile(),
     );
+    if (params.email) void requestContactEmailHistory(id);
 
     return id;
   } catch (e) {
