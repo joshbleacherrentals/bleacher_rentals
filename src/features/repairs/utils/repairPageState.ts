@@ -26,6 +26,7 @@ const PARAM = {
   search: "q",
   bleachers: "bleachers",
   zones: "zones",
+  types: "types",
   vendors: "vendors",
   categories: "categories",
   sort: "sort",
@@ -41,6 +42,7 @@ export type RepairsUrlState = {
   search: string; // as typed; "" = none
   bleacherUuids: string[];
   zoneUuids: string[];
+  typeUuids: string[];
   vendorUuids: string[];
   categoryUuids: string[];
   sort: RepairSort | null; // null = the starting order
@@ -74,6 +76,7 @@ export function readRepairsUrlState(params: { get(key: string): string | null })
     search: params.get(PARAM.search) ?? "",
     bleacherUuids: bleachers.length > 0 ? bleachers : legacy ? [legacy] : [],
     zoneUuids: readList(params.get(PARAM.zones)),
+    typeUuids: readList(params.get(PARAM.types)),
     vendorUuids: readList(params.get(PARAM.vendors)),
     categoryUuids: readList(params.get(PARAM.categories)),
     sort: parseRepairSort(params.get(PARAM.sort)),
@@ -103,6 +106,7 @@ export function writeRepairsUrlState(
   setOrDelete(PARAM.search, state.search.trim() === "" ? null : state.search);
   setOrDelete(PARAM.bleachers, list(state.bleacherUuids));
   setOrDelete(PARAM.zones, list(state.zoneUuids));
+  setOrDelete(PARAM.types, list(state.typeUuids));
   setOrDelete(PARAM.vendors, list(state.vendorUuids));
   setOrDelete(PARAM.categories, list(state.categoryUuids));
   setOrDelete(PARAM.sort, serializeRepairSort(state.sort));
@@ -111,28 +115,31 @@ export function writeRepairsUrlState(
   return params;
 }
 
-/** Whether any of the four filters (Bleacher, Zone, Vendor, Category) has a ticked value (D237). */
+/** Whether any of the five filters (Bleacher, Zone, Bleacher Type, Vendor, Category) has a ticked value (D237). */
 export function hasActiveFilters(state: {
   bleacherUuids: readonly string[];
   zoneUuids: readonly string[];
+  typeUuids: readonly string[];
   vendorUuids: readonly string[];
   categoryUuids: readonly string[];
 }): boolean {
   return (
     state.bleacherUuids.length > 0 ||
     state.zoneUuids.length > 0 ||
+    state.typeUuids.length > 0 ||
     state.vendorUuids.length > 0 ||
     state.categoryUuids.length > 0
   );
 }
 
 /**
- * The patch of "Clear All Filters" (D237): the four filters empty. The search, the tab, the sort,
+ * The patch of "Clear All Filters" (D237): the five filters empty. The search, the tab, the sort,
  * the page size and Show Deleted are not filters and are kept.
  */
 export const CLEAR_FILTERS_PATCH: RepairsUrlPatch = {
   bleacherUuids: [],
   zoneUuids: [],
+  typeUuids: [],
   vendorUuids: [],
   categoryUuids: [],
 };
@@ -152,6 +159,7 @@ export function narrowRepairsUrlState(
     search: patch.search ?? state.search,
     bleacherUuids: patch.bleacherUuids ?? state.bleacherUuids,
     zoneUuids: patch.zoneUuids ?? state.zoneUuids,
+    typeUuids: patch.typeUuids ?? state.typeUuids,
     vendorUuids: patch.vendorUuids ?? state.vendorUuids,
     categoryUuids: patch.categoryUuids ?? state.categoryUuids,
     sort: patch.sort === undefined ? state.sort : patch.sort,
@@ -177,6 +185,7 @@ export function buildRepairsView(
     search: state.search,
     bleacherUuids: state.bleacherUuids,
     zoneUuids: state.zoneUuids,
+    typeUuids: state.typeUuids,
     vendorUuids: state.vendorUuids,
     categoryUuids: state.categoryUuids,
   });

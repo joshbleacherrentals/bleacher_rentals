@@ -68,7 +68,9 @@ beforeEach(() => {
     create table "BleacherMaintEvents" (
       id text primary key, bleacher_uuid text, maintenance_event_uuid text
     );
-    create table "Bleachers" (id text primary key, bleacher_number integer, zone_uuid text);
+    create table "Bleachers" (
+      id text primary key, bleacher_number integer, zone_uuid text, bleacher_type_uuid text
+    );
     create table "Zones" (id text primary key, display_name text);
     create table "Vendors" (id text primary key, display_name text);
     create table "DamageCategories" (id text primary key, name text);
@@ -277,7 +279,9 @@ describe("buildRepairBleachersQuery", () => {
     addRepair("r1", 0);
     sqlite.prepare(`insert into "Zones" (id, display_name) values ('z1', 'Zone 1')`).run();
     sqlite
-      .prepare(`insert into "Bleachers" (id, bleacher_number, zone_uuid) values ('b1', 12, 'z1')`)
+      .prepare(
+        `insert into "Bleachers" (id, bleacher_number, zone_uuid, bleacher_type_uuid) values ('b1', 12, 'z1', 't1')`,
+      )
       .run();
     sqlite
       .prepare(
@@ -291,6 +295,7 @@ describe("buildRepairBleachersQuery", () => {
       bleacherNumber: 12,
       zoneUuid: "z1",
       zoneName: "Zone 1",
+      typeUuid: "t1",
     });
   });
 
@@ -318,7 +323,12 @@ describe("buildRepairBleachersQuery", () => {
       )
       .run();
     const [row] = run(buildRepairBleachersQuery({ showDeleted: false }));
-    expect(row).toMatchObject({ bleacherUuid: "missing", bleacherNumber: null, zoneUuid: null });
+    expect(row).toMatchObject({
+      bleacherUuid: "missing",
+      bleacherNumber: null,
+      zoneUuid: null,
+      typeUuid: null,
+    });
   });
 });
 
