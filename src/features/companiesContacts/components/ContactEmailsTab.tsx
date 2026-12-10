@@ -1,5 +1,7 @@
 "use client";
 
+import { useHere } from "../hooks/useEmailBack";
+import { emailMessageHref } from "../logic/emailBack";
 import { useState } from "react";
 import Link from "next/link";
 import { FillScreenScroll } from "@/components/FillScreenScroll";
@@ -65,6 +67,8 @@ function ContactEmailsList({
 }) {
   const { emails, isLoading } = useContactEmailMessages(contactUuid);
   const { state, pull } = usePullContactEmails();
+  // An email opened from here comes back here (a contact's page, or a quote's Communication tab).
+  const here = useHere();
 
   const busy =
     state.status === "searching" || state.status === "saving" || state.status === "bodies";
@@ -84,7 +88,7 @@ function ContactEmailsList({
             <EmailRow
               key={email.key}
               email={email}
-              href={`/contacts/${contactUuid}/email-message/${email.key}`}
+              href={emailMessageHref(contactUuid, email.key, here)}
             />
           ))}
         </ul>

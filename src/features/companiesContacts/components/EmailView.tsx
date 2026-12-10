@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Forward, Reply, ReplyAll } from "lucide-react";
 import { createErrorToastNoThrow } from "@/components/toasts/ErrorToast";
 import { discardUnsentEmail } from "../db/unsentEmail";
+import { useEmailBack } from "../hooks/useEmailBack";
 import { useEmailSendBlock } from "../hooks/useEmailSendBlock";
 import { useEmailThread } from "../hooks/useEmailThread";
 import type { ReplyMode } from "../logic/emailReply";
@@ -31,7 +32,9 @@ export function EmailView({
   emailMessageUuid: string;
 }) {
   const router = useRouter();
-  const backHref = `/contacts/${contactUuid}`;
+  // Back to where the email was opened from: a quote's Communication tab, or the contact's page.
+  const back = useEmailBack(contactUuid);
+  const backHref = back.href;
   const { messages, isLoading } = useEmailThread(emailMessageUuid);
 
   // A reply answers the newest email that was really sent or received. One still being sent, or
@@ -106,7 +109,7 @@ export function EmailView({
           className="inline-flex items-center gap-1.5 text-sm text-gray-500 transition-colors hover:text-gray-700"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          Back to emails
+          {back.label}
         </Link>
         <h1 className="text-xl font-semibold text-gray-900">{subject}</h1>
         {messages.length > 1 && (
