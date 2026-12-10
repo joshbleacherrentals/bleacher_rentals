@@ -45,7 +45,7 @@ test.describe("Quotes & Bookings (accountant)", () => {
   }) => {
     await page.goto(`${CARD}?tab=billing`);
 
-    for (const tab of ["Contract", "Billing", "Files", "Log", "Messages"]) {
+    for (const tab of ["Contract", "Billing", "Files", "Log", "Communication"]) {
       await expect(page.getByRole("tab", { name: tab }), tab).toBeVisible({ timeout: 60_000 });
     }
     await expect(edit(page)).toHaveCount(0);
