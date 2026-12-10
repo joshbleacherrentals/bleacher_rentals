@@ -3110,6 +3110,9 @@ isOneToOne: false
 "get_week_start":
 { Args: { "input_date": string }; Returns: string
                            },
+"is_address_shared_with_other_records":
+{ Args: { "p_address": string }; Returns: boolean
+                           },
 "is_current_user_account_manager":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
@@ -3121,6 +3124,12 @@ isOneToOne: false
                            },
 "is_own_draft_email":
 { Args: { "p_email": string }; Returns: boolean
+                           },
+"is_repair_work_tracker":
+{ Args: { "p_tracker": string }; Returns: boolean
+                           },
+"is_repair_work_tracker_type":
+{ Args: { "p_type": string }; Returns: boolean
                            },
 "is_subscribed_to_event":
 { Args: { "p_event_uuid": string }; Returns: boolean
