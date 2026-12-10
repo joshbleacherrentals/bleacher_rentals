@@ -49,7 +49,11 @@ const render = (
   sort: RoiSort = NUMBER_ASC,
   onSort = () => {},
   onOpen: (row: RoiRowNumbers, kind: RoiBreakdownKind) => void = () => {},
-) => renderToStaticMarkup(<RoiTable rows={rows} sort={sort} onSort={onSort} onOpen={onOpen} />);
+  currency: "USD" | "CAD" = "USD",
+) =>
+  renderToStaticMarkup(
+    <RoiTable rows={rows} sort={sort} onSort={onSort} onOpen={onOpen} currency={currency} />,
+  );
 
 /** The body rows of the table: the bleacher number of the attribute and the text of each cell. */
 function bodyRows(html: string) {
@@ -131,6 +135,7 @@ describe("the headers (D14)", () => {
       sort: NUMBER_ASC,
       onSort: (key) => keys.push(key),
       onOpen: () => {},
+      currency: "USD",
     });
     for (const key of ["number", "revenue", "costs", "profit", "roi", "margin"]) {
       findByTestId(tree, `roi-sort-${key}`).props.onClick();
@@ -152,11 +157,11 @@ describe("the (i) of the headings (D17)", () => {
     ]);
   });
 
-  it("gives Revenue the text of spec 06 §2.4: a booking with no line items shares its contract amount without tax equally", () => {
+  it("gives Revenue the text of spec 08 §2.4: a booking with no line items shares its contract amount without tax equally", () => {
     render([e11("a", 1)]);
     expect(tips[0].label).toBe("About Revenue");
     expect(tips[0].content).toBe(
-      "Money received in the range from bookings that are booked or have unsigned changes, shared over the bleachers of each booking. A payment earns each bleacher the price of its type after the discount, times the part of the booking total, with tax, that the payment is. So tax is never revenue, and a booking that is half paid is half earned. A booking with no line items has no prices: its contract amount without tax is shared equally over all the bleachers attached to it, deleted ones included, and earned the same way as it is paid. A refund or a deleted payment lowers it.",
+      "What the bookings are expected to bring, counted in full on the day each booking starts. Every booking that is booked or has unsigned changes counts, whether it has been paid or not; payments are not used. Each bleacher of a booking earns the price of its type after the discount, without tax. A booking with no line items has no prices: its contract amount without tax is shared equally over all the bleachers attached to it, deleted ones included.",
     );
   });
 
@@ -281,7 +286,7 @@ describe("the Revenue and Costs buttons (D32, D42)", () => {
   const tableOf = (
     rows: RoiRowNumbers[],
     onOpen: (r: RoiRowNumbers, k: RoiBreakdownKind) => void,
-  ) => RoiTable({ rows, sort: NUMBER_ASC, onSort: () => {}, onOpen });
+  ) => RoiTable({ rows, sort: NUMBER_ASC, onSort: () => {}, onOpen, currency: "USD" });
 
   it("every row has a Revenue button and a Costs button, with the test ids of the spec", () => {
     const html = render([e11("a", 1), e11("b", 2)]);
@@ -391,6 +396,7 @@ describe("the Revenue and Costs buttons (D32, D42)", () => {
       sort: NUMBER_ASC,
       onSort: (key) => sorted.push(key),
       onOpen: () => {},
+      currency: "USD",
     });
     findAllByTestId(tree, "roi-open-revenue")[0].props.onClick();
     expect(sorted).toEqual([]);
@@ -422,5 +428,63 @@ describe("the empty state (§1.4)", () => {
 
   it("still draws the headers", () => {
     expect(render([])).toContain('data-testid="roi-sort-roi"');
+  });
+});
+
+// docs/specs/accountant-roi-09-currency-switch.md §1 (R31), §2.1 and §3 (E46) (D52): the table writes
+// $ in USD and C$ in CAD; the percents are the same.
+describe("the shown currency (D52)", () => {
+  const cells = (currency: "USD" | "CAD", r: RoiRowNumbers) =>
+    bodyRows(
+      render(
+        [r],
+        NUMBER_ASC,
+        () => {},
+        () => {},
+        currency,
+      ),
+    )[0].cells.map((c) => c.text);
+
+  it("USD: $3,895, $810, $3,085, as before", () => {
+    expect(cells("USD", e11("a", 7))).toEqual([
+      "7",
+      "$3,895",
+      "$810",
+      "$3,085",
+      "380.86%",
+      "79.20%",
+    ]);
+  });
+
+  it("CAD: C$3,895, C$810, C$3,085, and the same percents", () => {
+    expect(cells("CAD", e11("a", 7))).toEqual([
+      "7",
+      "C$3,895",
+      "C$810",
+      "C$3,085",
+      "380.86%",
+      "79.20%",
+    ]);
+  });
+
+  it("CAD: a loss is -C$200, nothing is C$0, and a value that rounds to 0 has no sign", () => {
+    const lost = row("a", 8, { costsCents: 20000, profitCents: -20000, roi: -100 });
+    expect(cells("CAD", lost)).toEqual(["8", "C$0", "C$200", "-C$200", "-100.00%", "—"]);
+    const tiny = row("a", 1, { profitCents: -40, revenueCents: 0, costsCents: 40 });
+    const out = cells("CAD", tiny);
+    expect(out[3]).toBe("C$0");
+    expect(out.join(" ")).not.toContain("-C$0");
+  });
+
+  it("the buttons of Revenue and Costs carry the amount in the shown currency", () => {
+    const html = render(
+      [e11("a", 7)],
+      NUMBER_ASC,
+      () => {},
+      () => {},
+      "CAD",
+    );
+    expect(html).toMatch(/data-testid="roi-open-revenue"[^>]*>C\$3,895</);
+    expect(html).toMatch(/data-testid="roi-open-costs"[^>]*>C\$810</);
   });
 });

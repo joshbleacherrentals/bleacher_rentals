@@ -19,6 +19,8 @@ import { csvFilename, downloadCsv } from "@/lib/csv";
 export type CsvExportSpec = {
   /** The start of the file name; the day is added when the file is made (`csvFilename`). */
   filenamePrefix: string;
+  /** Optional: put after the day, as the ROI tab names its currency (`roi-2026-12-08-cad.csv`). */
+  filenameSuffix?: string;
   /** True while the table loads or has no rows, when there is nothing to export. */
   disabled: boolean;
   /** The file's text. Async for a table that has to read its rows first. */
@@ -32,7 +34,7 @@ export async function runCsvExport(
 ): Promise<void> {
   if (spec.disabled) return;
   const csv = await spec.getCsv();
-  download(csvFilename(spec.filenamePrefix, now), csv);
+  download(csvFilename(spec.filenamePrefix, now, spec.filenameSuffix), csv);
 }
 
 // Two contexts, so a table that only registers does not draw again each time the registration
@@ -58,13 +60,14 @@ export function useRegisterCsvExport(
   filenamePrefix: string,
   getCsv: CsvExportSpec["getCsv"],
   disabled: boolean,
+  filenameSuffix?: string,
 ): void {
   const register = useContext(RegisterContext);
   useEffect(() => {
     if (!register) return;
-    register({ filenamePrefix, getCsv, disabled });
+    register({ filenamePrefix, filenameSuffix, getCsv, disabled });
     return () => register(null);
-  }, [register, filenamePrefix, getCsv, disabled]);
+  }, [register, filenamePrefix, filenameSuffix, getCsv, disabled]);
 }
 
 export function ExportCsvButton() {

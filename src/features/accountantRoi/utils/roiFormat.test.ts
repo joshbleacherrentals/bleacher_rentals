@@ -7,7 +7,6 @@ import {
   formatDollars,
   formatMoney,
   formatPercent,
-  formatRate,
   roiRangeLabel,
 } from "./roiFormat";
 
@@ -25,41 +24,41 @@ describe("DASH", () => {
 
 describe("formatDollars (D16)", () => {
   it("writes whole dollars with a thousands separator", () => {
-    expect(formatDollars(389500)).toBe("$3,895"); // the revenue of E11
-    expect(formatDollars(81000)).toBe("$810");
-    expect(formatDollars(308500)).toBe("$3,085");
+    expect(formatDollars(389500, "USD")).toBe("$3,895"); // the revenue of E11
+    expect(formatDollars(81000, "USD")).toBe("$810");
+    expect(formatDollars(308500, "USD")).toBe("$3,085");
   });
 
   it("puts the minus sign before the dollar sign", () => {
-    expect(formatDollars(-123400)).toBe("-$1,234");
+    expect(formatDollars(-123400, "USD")).toBe("-$1,234");
   });
 
   it("writes $0 for zero", () => {
-    expect(formatDollars(0)).toBe("$0");
+    expect(formatDollars(0, "USD")).toBe("$0");
   });
 
   it("writes $0, never -$0, for 0.4 dollars and for -0.4 dollars", () => {
-    expect(formatDollars(40)).toBe("$0");
-    expect(formatDollars(-40)).toBe("$0");
+    expect(formatDollars(40, "USD")).toBe("$0");
+    expect(formatDollars(-40, "USD")).toBe("$0");
   });
 
   it("rounds a half dollar away from zero, both ways", () => {
-    expect(formatDollars(50)).toBe("$1");
-    expect(formatDollars(150)).toBe("$2");
-    expect(formatDollars(250)).toBe("$3"); // not the even 2
-    expect(formatDollars(-50)).toBe("-$1");
-    expect(formatDollars(-250)).toBe("-$3");
+    expect(formatDollars(50, "USD")).toBe("$1");
+    expect(formatDollars(150, "USD")).toBe("$2");
+    expect(formatDollars(250, "USD")).toBe("$3"); // not the even 2
+    expect(formatDollars(-50, "USD")).toBe("-$1");
+    expect(formatDollars(-250, "USD")).toBe("-$3");
   });
 
   it("rounds the exact dollars, not whole cents: cents may carry a fraction", () => {
-    expect(formatDollars(389549.9)).toBe("$3,895"); // 3,895.499 dollars
-    expect(formatDollars(389550)).toBe("$3,896"); // 3,895.50 dollars
-    expect(formatDollars(123456.7)).toBe("$1,235"); // 1,234.567 dollars
+    expect(formatDollars(389549.9, "USD")).toBe("$3,895"); // 3,895.499 dollars
+    expect(formatDollars(389550, "USD")).toBe("$3,896"); // 3,895.50 dollars
+    expect(formatDollars(123456.7, "USD")).toBe("$1,235"); // 1,234.567 dollars
   });
 
   it("groups thousands of thousands", () => {
-    expect(formatDollars(123456789)).toBe("$1,234,568");
-    expect(formatDollars(-123456789)).toBe("-$1,234,568");
+    expect(formatDollars(123456789, "USD")).toBe("$1,234,568");
+    expect(formatDollars(-123456789, "USD")).toBe("-$1,234,568");
   });
 });
 
@@ -179,22 +178,6 @@ describe("formatMoney (D39)", () => {
   });
 });
 
-describe("formatRate (D36)", () => {
-  it("writes four decimals", () => {
-    expect(formatRate(0.74)).toBe("0.7400");
-    expect(formatRate(0.7312345)).toBe("0.7312");
-    expect(formatRate(1)).toBe("1.0000");
-  });
-
-  it("writes the fixed rate 1 / 1.37 as 0.7299", () => {
-    expect(formatRate(1 / 1.37)).toBe("0.7299");
-  });
-
-  it("rounds half away from zero", () => {
-    expect(formatRate(0.12345)).toBe("0.1235");
-  });
-});
-
 describe("formatDay", () => {
   it("writes a day as Mar 5, 2031, with no zero before the day", () => {
     expect(formatDay("2031-03-05")).toBe("Mar 5, 2031");
@@ -233,5 +216,40 @@ describe("roiRangeLabel", () => {
     expect(roiRangeLabel({ from: "2026-11-10", to: "2026-11-10" })).toBe(
       "Nov 10, 2026 – Nov 10, 2026",
     );
+  });
+});
+
+// docs/specs/accountant-roi-09-currency-switch.md §1 (R31) and §3 (E46): the table in CAD.
+describe("formatDollars in CAD (D52)", () => {
+  it("writes C$ in front of whole dollars: C$3,895, C$810", () => {
+    expect(formatDollars(389500, "CAD")).toBe("C$3,895");
+    expect(formatDollars(81000, "CAD")).toBe("C$810");
+  });
+
+  it("puts the minus sign before the C$: -C$1,234", () => {
+    expect(formatDollars(-123400, "CAD")).toBe("-C$1,234");
+  });
+
+  it("writes C$0 for nothing, and never -C$0 for a value that rounds to 0", () => {
+    expect(formatDollars(0, "CAD")).toBe("C$0");
+    expect(formatDollars(40, "CAD")).toBe("C$0");
+    expect(formatDollars(-40, "CAD")).toBe("C$0");
+  });
+
+  it("rounds a half away from zero and groups thousands, as in USD", () => {
+    expect(formatDollars(250, "CAD")).toBe("C$3");
+    expect(formatDollars(-250, "CAD")).toBe("-C$3");
+    expect(formatDollars(123456789, "CAD")).toBe("C$1,234,568");
+  });
+
+  it("writes $ for USD and C$ for CAD, the same number differently", () => {
+    expect(formatDollars(670615, "USD")).toBe("$6,706");
+    expect(formatDollars(670615, "CAD")).toBe("C$6,706");
+  });
+
+  it("the file is the same in both currencies: no symbol (D23)", () => {
+    expect(csvDollars(389500)).toBe("3895");
+    expect(csvDollars(-123400)).toBe("-1234");
+    expect(csvDollars(0)).toBe("0");
   });
 });

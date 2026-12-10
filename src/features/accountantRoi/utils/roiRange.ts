@@ -1,4 +1,5 @@
 import { isRealIsoDate, type AuditRange } from "@/features/accountantAudit/utils/auditRange";
+import type { Currency } from "@/features/quotesAndBookings/types/quoteTypes";
 
 /**
  * The ROI tab's date range and how it lives in the URL: its own `roifrom` and `roito`, so the KPI
@@ -39,5 +40,23 @@ export function withRoiRange(current: URLSearchParams, range: AuditRange): strin
   const next = new URLSearchParams(current.toString());
   next.set(ROI_FROM_PARAM, range.from ?? "");
   next.set(ROI_TO_PARAM, range.to ?? "");
+  return next.toString();
+}
+
+/**
+ * The shown currency lives in the URL next to the range, as `roicur`.
+ * docs/specs/accountant-roi-09-currency-switch.md §2.1 (D51).
+ */
+export const ROI_CURRENCY_PARAM = "roicur";
+
+/** CAD for `cad` in any case; USD for anything else, an empty value and no parameter at all. */
+export function parseRoiCurrency(searchParams: { get(key: string): string | null }): Currency {
+  return searchParams.get(ROI_CURRENCY_PARAM)?.toLowerCase() === "cad" ? "CAD" : "USD";
+}
+
+/** Writes `roicur=usd` or `roicur=cad` and keeps every other parameter. */
+export function withRoiCurrency(current: URLSearchParams, currency: Currency): string {
+  const next = new URLSearchParams(current.toString());
+  next.set(ROI_CURRENCY_PARAM, currency.toLowerCase());
   return next.toString();
 }
