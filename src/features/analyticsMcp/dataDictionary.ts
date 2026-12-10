@@ -290,7 +290,12 @@ export const DATA_DICTIONARY: DataDictionary = {
   },
   Contacts: {
     purpose: "Customer people; belong to a Company.",
-    columns: { default_venue_uuid: "Venue pre-filled on new quotes." },
+    columns: {
+      default_venue_uuid: "Venue pre-filled on new quotes.",
+      emails_pulled_address:
+        "The address (lowercased) whose past emails the server has saved onto this contact from every company mailbox. When it differs from email (a new contact, a changed email, or not reached yet), the contact's older emails may be missing from ContactEmailMessages; newer ones arrive by themselves either way. Server-written; the app cannot change it.",
+      emails_pulled_at: "When emails_pulled_address was last set.",
+    },
   },
   Companies: { purpose: "Customer organisations." },
   AlloCommunications: {
@@ -722,10 +727,41 @@ export const DATA_DICTIONARY: DataDictionary = {
       "Each automatic email sent (or failed) for an event. trigger 'quote_sent_client' = the quote emailed to the client; 'quote_lost_client' = the rejection email after the quote was marked Lost.",
   },
   EmailMessages: {
-    purpose: "Customer emails synced from Gmail (direction sent/received).",
-    columns: { to_addresses: "Raw header text, e.g. 'Pat <pat@x.com>, …' — match with ILIKE." },
+    purpose:
+      "Customer emails synced from Gmail (direction sent/received), plus emails written in the app. status: success = a real email in Gmail; sending = written in the app, being sent; error = could not be sent (error_text says why); draft = still being written, seen only by its writer (draft_owner_uuid). Exclude drafts, sending and error rows when counting emails: only status 'success' (or null, an older row) was really sent or received.",
+    columns: {
+      to_addresses: "Raw header text, e.g. 'Pat <pat@x.com>, …' — match with ILIKE.",
+      draft_owner_uuid:
+        "Users.id of the writer while the email is a draft; null on every other email. Set exactly when status = 'draft'.",
+      draft_text:
+        "What the writer has typed so far, on a draft only (bodies of other emails are in EmailMessageDetails).",
+      draft_bcc: "A draft's Bcc addresses, comma separated.",
+      draft_mode: "What the draft is: reply, replyAll, forward or compose (a new email).",
+      draft_signature: "Whether the writer's Gmail signature will be added when the draft is sent.",
+    },
   },
-  EmailMessageDetails: { purpose: "Email bodies." },
+  EmailMessageDetails: {
+    purpose:
+      "Email bodies (text and HTML), one per email, saved by the server: when it saves an email from a Gmail push or the daily sync, when an email is sent, right after a contact's Pull from Gmail (as many as it gets through; the rest on the next pull), by the nightly job (up to about five minutes' worth of the ones still missing, newest first), or the first time an email without one is opened. Written only by the server; read by the app straight from Supabase, not synced. An email with no row here has simply not had its body saved yet. A row with both bodies empty is an email Gmail no longer had.",
+    columns: {
+      attachments_listed:
+        "True when the email's files were saved in EmailMessageAttachments with the body. Null on bodies saved before 2026-12-08, before files were listed; the Email Bodies backfill saves those again.",
+    },
+  },
+  EmailMessageAttachments: {
+    purpose:
+      "The files on an email (name, type, size), saved by the server with the email's body. Only the list: the files stay in Gmail. An email whose body is not saved yet has no rows, so no rows does not mean no attachments. Also the files a writer attaches to a draft in the app (storage_path set): those are uploaded to the email-draft-attachments storage bucket, seen only by the writer, and replaced by Gmail's own list once the email is sent.",
+    columns: {
+      storage_path:
+        "Where a file attached in the app is stored (bucket email-draft-attachments, '<Users.id>/<email id>/<file id>/<name>'); null for files listed from Gmail.",
+      draft_owner_uuid:
+        "Users.id of the writer for a file attached in the app (set exactly when storage_path is); null for files listed from Gmail.",
+      part_id: "Gmail's partId: where the file sits in the email, used to fetch it from Gmail.",
+      is_inline:
+        "Marked inline by the email (a logo, a signature picture). Shown inside the body when the body refers to it. Exclude these to count real attachments.",
+      content_id: "The cid: the body uses to show an inline picture.",
+    },
+  },
   ContactEmailMessages: { purpose: "Links emails to contacts." },
   EmailTemplates: { purpose: "Automatic email templates." },
   EmailTemplateAttachments: { purpose: INTERNAL },

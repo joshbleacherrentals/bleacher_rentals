@@ -24,6 +24,13 @@ export type SendRequest = {
   references: string | null;
   /** The reply's thread in one mailbox's Gmail, used only if that is the sender's own mailbox. */
   thread: { mailbox: string; threadId: string } | null;
+  /** Whether to add the sender's Gmail signature, which the server reads from Gmail itself. */
+  signature: boolean;
+  /**
+   * The files listed on the email (EmailMessageAttachments ids). The server reads them itself, and
+   * only the ones uploaded for this very email by its sender; the ids say how many to wait for.
+   */
+  attachments: string[];
 };
 
 export type ParsedSendRequest = { ok: true; value: SendRequest } | { ok: false; error: string };
@@ -58,6 +65,23 @@ function thread(value: unknown): SendRequest["thread"] {
     return null;
   }
   return { mailbox: checked.email, threadId };
+}
+
+/** At most this many files: the same limit the page keeps (see draftAttachments.ts). */
+const MAX_ATTACHMENTS = 50;
+
+function attachmentList(
+  value: unknown,
+): { ok: true; ids: string[] } | { ok: false; error: string } {
+  if (value === undefined || value === null) return { ok: true, ids: [] };
+  if (!Array.isArray(value) || value.some((id) => typeof id !== "string" || !UUID.test(id))) {
+    return { ok: false, error: "The attached files are not valid." };
+  }
+  const ids = [...new Set(value.map((id: string) => id.toLowerCase()))];
+  if (ids.length > MAX_ATTACHMENTS) {
+    return { ok: false, error: `Too many files: the most is ${MAX_ATTACHMENTS}.` };
+  }
+  return { ok: true, ids };
 }
 
 export function parseSendRequest(body: unknown): ParsedSendRequest {
@@ -97,6 +121,9 @@ export function parseSendRequest(body: unknown): ParsedSendRequest {
 
   const references = idsIn(input.references).slice(-MAX_REFERENCES);
 
+  const attachmentIds = attachmentList(input.attachments);
+  if (!attachmentIds.ok) return attachmentIds;
+
   return {
     ok: true,
     value: {
@@ -109,6 +136,8 @@ export function parseSendRequest(body: unknown): ParsedSendRequest {
       inReplyTo: idsIn(input.inReplyTo)[0] ?? null,
       references: references.length > 0 ? references.join(" ") : null,
       thread: thread(input.thread),
+      signature: input.signature === true,
+      attachments: attachmentIds.ids,
     },
   };
 }

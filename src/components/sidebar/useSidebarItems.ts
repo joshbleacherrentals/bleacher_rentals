@@ -401,6 +401,20 @@ const ALL_ITEMS: SidebarItemConfig[] = [
         href: "/dev-tools/allo-backfill",
         icon: DatabaseBackup,
       },
+      {
+        type: "button",
+        key: "email-bodies-backfill",
+        label: "Email Bodies Backfill",
+        href: "/dev-tools/email-bodies-backfill",
+        icon: DatabaseBackup,
+      },
+      {
+        type: "button",
+        key: "contact-emails-backfill",
+        label: "Contact Emails Backfill",
+        href: "/dev-tools/contact-emails-backfill",
+        icon: DatabaseBackup,
+      },
     ],
   },
   {

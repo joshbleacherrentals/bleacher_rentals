@@ -128,8 +128,9 @@ export function replyRecipients(
 }
 
 /**
- * Who a reply to everyone goes to. To is whoever a plain reply goes to (see replyRecipients) plus
- * everyone else the email went to; Cc is whoever it copied. The user's own address is left out of
+ * Who a reply to everyone goes to, as Gmail has it. To is whoever a plain reply goes to (see
+ * replyRecipients), then the email's sender (a colleague who wrote it is in the conversation too),
+ * then everyone else the email went to; Cc is whoever it copied. The user's own address is left out of
  * both unless it is the only one in To, and each address is listed once, an address in To not
  * being repeated in Cc. People who were blind-copied are not known to the recipients, so they are
  * not here.
@@ -154,6 +155,7 @@ export function replyAllRecipients(
 
   const to = unique([
     ...replyRecipients(email, ownAddress),
+    ...notOwn(withAddress(email.fromHeader)),
     ...notOwn(withAddress(email.toHeader)),
   ]);
   const inTo = new Set(to.map((person) => person.address.toLowerCase()));

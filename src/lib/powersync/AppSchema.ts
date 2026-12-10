@@ -1182,6 +1182,9 @@ const ContactsCols = {
   phone: column.text,
   preferred_language: column.text,
   default_venue_uuid: column.text,
+  // Which address's Gmail history the server has saved (see 20261209120000). Server-written only.
+  emails_pulled_address: column.text,
+  emails_pulled_at: column.text,
 } satisfies PowerSyncColsFor<"Contacts">;
 const Contacts = new Table(ContactsCols, {
   indexes: { company_uuid: ["company_uuid"], default_venue_uuid: ["default_venue_uuid"] },
@@ -1245,6 +1248,13 @@ const EmailMessagesCols = {
   status: column.text,
   error_text: column.text,
   email_message_details_uuid: column.text,
+  // A draft (status 'draft'): its writer, and what the box holds that the columns above do not.
+  // Only the writer's own drafts sync to them; nobody else's ever do.
+  draft_owner_uuid: column.text,
+  draft_text: column.text,
+  draft_bcc: column.text,
+  draft_mode: column.text,
+  draft_signature: column.integer,
 } satisfies PowerSyncColsFor<"EmailMessages">;
 const EmailMessages = new Table(EmailMessagesCols, {
   indexes: { google_message_id: ["google_message_id"], google_id: ["google_id"] },
@@ -1259,13 +1269,23 @@ const ContactEmailMessages = new Table(ContactEmailMessagesCols, {
   indexes: { contact_uuid: ["contact_uuid"], email_message_uuid: ["email_message_uuid"] },
 });
 
-const EmailMessageDetailsCols = {
+// EmailMessageDetails (an email's body) is not synced: bodies are big and would grow every
+// browser's database without end. It is read straight from Supabase (useEmailBody).
+
+const EmailMessageAttachmentsCols = {
   created_at: column.text,
   email_message_uuid: column.text,
-  body_text: column.text,
-  body_html: column.text,
-} satisfies PowerSyncColsFor<"EmailMessageDetails">;
-const EmailMessageDetails = new Table(EmailMessageDetailsCols, {
+  part_id: column.text,
+  file_name: column.text,
+  content_type: column.text,
+  size_bytes: column.integer,
+  content_id: column.text,
+  is_inline: column.integer,
+  // A file uploaded for a draft: where it is stored, and its writer (the only one it syncs to).
+  storage_path: column.text,
+  draft_owner_uuid: column.text,
+} satisfies PowerSyncColsFor<"EmailMessageAttachments">;
+const EmailMessageAttachments = new Table(EmailMessageAttachmentsCols, {
   indexes: { email_message_uuid: ["email_message_uuid"] },
 });
 
@@ -1752,7 +1772,7 @@ export const AppSchema = new Schema({
   AlloCommunicationAttachments,
   EmailMessages,
   ContactEmailMessages,
-  EmailMessageDetails,
+  EmailMessageAttachments,
   BlockedCustomerEmails,
   EventAttachments,
   EventChangeLog,

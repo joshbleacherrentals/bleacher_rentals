@@ -1,6 +1,7 @@
 import { db } from "@/components/providers/SystemProvider";
 import { typedExecute } from "@/lib/powersync/typedQuery";
 import type { PreferredLanguage } from "./preferredLanguage";
+import { requestContactEmailHistory } from "./requestContactEmailHistory";
 
 type UpdateContactParams = {
   firstName: string;
@@ -31,4 +32,6 @@ export async function updateContact(id: string, params: UpdateContactParams): Pr
       .where("id", "=", id)
       .compile(),
   );
+  // The server does nothing when this address is already done, so asking on every save is cheap.
+  if (params.email) void requestContactEmailHistory(id);
 }

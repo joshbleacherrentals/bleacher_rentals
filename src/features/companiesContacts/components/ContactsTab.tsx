@@ -82,7 +82,13 @@ export function ContactsTab() {
         </div>
       )}
 
-      <CreateContactModal isOpen={createOpen} onClose={() => setCreateOpen(false)} />
+      <CreateContactModal
+        isOpen={createOpen}
+        onClose={() => setCreateOpen(false)}
+        // A contact made here is one to work with: open it. (Made from a picker, in a quote or a
+        // work tracker, it fills the field instead and the page stays put: see ContactPicker.)
+        onCreated={(contact) => router.push(`/contacts/${contact.id}`)}
+      />
     </div>
   );
 }

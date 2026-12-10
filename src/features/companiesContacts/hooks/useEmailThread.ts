@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Expression, SqlBool } from "kysely";
 import { db } from "@/components/providers/SystemProvider";
 import { expect, useTypedQuery } from "@/lib/powersync/typedQuery";
+import { draftFromRow, type SavedDraft } from "../logic/emailDraft";
 import { storedToActivityEmail, type ActivityEmail } from "../logic/emailActivity";
-import { selectThread, threadRoot, type ThreadRow } from "../logic/emailThread";
+import { selectThread, threadKeysOf, type ThreadKeys, type ThreadRow } from "../logic/emailThread";
 
 const threadRows = () =>
   db
@@ -26,7 +27,21 @@ const threadRows = () =>
       "direction",
       "status",
       "error_text",
+      "draft_mode",
+      "draft_text",
+      "draft_bcc",
+      "draft_signature",
     ]);
+
+/** A thread's row, with what a draft keeps (only the signed-in user's own drafts are ever here). */
+type DraftFields = {
+  draft_mode: string | null;
+  draft_text: string | null;
+  draft_bcc: string | null;
+  draft_signature: number | null;
+};
+// Spelled out as one object type, which the typed query's exact-match check needs.
+type ThreadRowWithDraft = { [K in keyof (ThreadRow & DraftFields)]: (ThreadRow & DraftFields)[K] };
 
 /**
  * An email of a thread: what a row shows, plus the headers as saved: the addresses, for the details
@@ -45,6 +60,8 @@ export type ThreadMessage = ActivityEmail & {
   /** The mailbox this copy is in and Gmail's thread id for it there. */
   mailbox: string;
   gmailThreadId: string;
+  /** The signed-in user's draft, as the box opens it again; null for any other email. */
+  draft: SavedDraft | null;
 };
 
 /**
@@ -63,21 +80,27 @@ export function useEmailThread(emailMessageUuid: string): {
   );
   const { data: openedData, isLoading: openedLoading } = useTypedQuery(
     openedCompiled,
-    expect<ThreadRow>(),
+    expect<ThreadRowWithDraft>(),
   );
   const opened = openedData?.[0] ?? null;
-  const root = opened ? threadRoot(opened) : null;
-  const mailbox = opened?.mailbox ?? null;
-  const gmailThread = opened?.google_thread_id ?? null;
 
-  // Then everything that could be in it. LIKE over-fetches (a `_` in an ID matches any character)
-  // and selectThread keeps only the exact matches.
+  // Then everything tied to it. The keys start as the opened email's root and Gmail thread, and
+  // widen to those of everything found, until a lookup finds nothing new (selectThread follows the
+  // same links, so it decides what is in). Usually one widening, when a mail client restarted the
+  // References chain part-way through a conversation.
+  const openedKeys = useMemo(() => (opened ? threadKeysOf([opened]) : null), [opened]);
+  const [widened, setWidened] = useState<{ for: string; keys: ThreadKeys } | null>(null);
+  const keys = widened?.for === emailMessageUuid ? widened.keys : openedKeys;
+  const keysId = keys ? JSON.stringify(keys) : "";
+
+  // LIKE over-fetches (a `_` in an ID matches any character) and selectThread keeps only the exact
+  // matches.
   const threadCompiled = useMemo(
     () =>
       threadRows()
         .where((eb) => {
           const conditions: Expression<SqlBool>[] = [eb("id", "=", emailMessageUuid)];
-          if (root) {
+          for (const root of keys?.roots ?? []) {
             const pattern = `%${root}%`;
             conditions.push(
               eb("google_message_id", "like", pattern),
@@ -85,21 +108,39 @@ export function useEmailThread(emailMessageUuid: string): {
               eb("google_references", "like", pattern),
             );
           }
-          if (mailbox && gmailThread) {
+          for (const { mailbox, threadId } of keys?.gmailThreads ?? []) {
             conditions.push(
-              eb.and([eb("mailbox", "=", mailbox), eb("google_thread_id", "=", gmailThread)]),
+              eb.and([eb("mailbox", "=", mailbox), eb("google_thread_id", "=", threadId)]),
             );
           }
           return eb.or(conditions);
         })
         .compile(),
-    [emailMessageUuid, root, mailbox, gmailThread],
+    // `keysId` stands for `keys`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [emailMessageUuid, keysId],
   );
-  const { data, isLoading } = useTypedQuery(threadCompiled, expect<ThreadRow>());
+  const { data, isLoading } = useTypedQuery(threadCompiled, expect<ThreadRowWithDraft>());
+
+  const thread = useMemo(
+    () => selectThread(emailMessageUuid, data ?? []),
+    [data, emailMessageUuid],
+  );
+
+  // Widen when what was found is tied to more than was looked up.
+  const foundKeys = useMemo(() => (thread.length > 0 ? threadKeysOf(thread) : null), [thread]);
+  const foundId = foundKeys ? JSON.stringify(foundKeys) : "";
+  useEffect(() => {
+    if (foundKeys && foundId !== keysId && covers(foundKeys, keys)) {
+      setWidened({ for: emailMessageUuid, keys: foundKeys });
+    }
+    // `foundId` and `keysId` stand for the keys.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [foundId, keysId, emailMessageUuid]);
 
   const messages = useMemo(
     () =>
-      selectThread(emailMessageUuid, data ?? []).map((row) => ({
+      thread.map((row) => ({
         ...storedToActivityEmail(row),
         fromHeader: row.from_address ?? "",
         toHeader: row.to_addresses ?? "",
@@ -109,8 +150,20 @@ export function useEmailThread(emailMessageUuid: string): {
         referencesHeader: row.google_references ?? "",
         mailbox: row.mailbox ?? "",
         gmailThreadId: row.google_thread_id ?? "",
+        draft: draftFromRow(row),
       })),
-    [data, emailMessageUuid],
+    [thread],
   );
   return { messages, isLoading: openedLoading || isLoading };
+}
+
+/** Whether `found` has every key of `looked` (and so is a widening, never a narrowing). */
+function covers(found: ThreadKeys, looked: ThreadKeys | null): boolean {
+  if (!looked) return true;
+  const roots = new Set(found.roots);
+  const threads = new Set(found.gmailThreads.map((t) => `${t.mailbox}|${t.threadId}`));
+  return (
+    looked.roots.every((root) => roots.has(root)) &&
+    looked.gmailThreads.every((t) => threads.has(`${t.mailbox}|${t.threadId}`))
+  );
 }

@@ -110,6 +110,15 @@ describe("getDelegatedAccessToken", () => {
     expect(init.body.get("assertion")).toBe("signed.jwt.value");
   });
 
+  it("reuses the token for the same mailbox instead of asking Google again", async () => {
+    const fetchMock = stubTokenEndpoint(200, { access_token: "ya29.kept", expires_in: 3599 });
+    const input = { subject: "kept@tpi-3.ca", scopes: [GMAIL_READONLY_SCOPE] };
+
+    expect(await getDelegatedAccessToken(input)).toBe("ya29.kept");
+    expect(await getDelegatedAccessToken(input)).toBe("ya29.kept");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("explains an unauthorized_client refusal as a missing domain-wide delegation grant", async () => {
     stubTokenEndpoint(401, {
       error: "unauthorized_client",
@@ -117,7 +126,7 @@ describe("getDelegatedAccessToken", () => {
     });
 
     await expect(
-      getDelegatedAccessToken({ subject: "josh@tpi-3.ca", scopes: [GMAIL_READONLY_SCOPE] }),
+      getDelegatedAccessToken({ subject: "refused@tpi-3.ca", scopes: [GMAIL_READONLY_SCOPE] }),
     ).rejects.toThrow(/unauthorized_client[\s\S]*Admin console/);
   });
 
@@ -127,7 +136,7 @@ describe("getDelegatedAccessToken", () => {
     });
 
     await expect(
-      getDelegatedAccessToken({ subject: "josh@tpi-3.ca", scopes: [GMAIL_READONLY_SCOPE] }),
+      getDelegatedAccessToken({ subject: "unsigned@tpi-3.ca", scopes: [GMAIL_READONLY_SCOPE] }),
     ).rejects.toThrow(/signJwt' denied[\s\S]*Service Account Token Creator/);
   });
 
@@ -135,7 +144,7 @@ describe("getDelegatedAccessToken", () => {
     vi.stubEnv("GMAIL_DWD_SERVICE_ACCOUNT_EMAIL", "");
 
     await expect(
-      getDelegatedAccessToken({ subject: "josh@tpi-3.ca", scopes: [GMAIL_READONLY_SCOPE] }),
+      getDelegatedAccessToken({ subject: "unset@tpi-3.ca", scopes: [GMAIL_READONLY_SCOPE] }),
     ).rejects.toThrow("GMAIL_DWD_SERVICE_ACCOUNT_EMAIL is not set");
     expect(request).not.toHaveBeenCalled();
   });
@@ -225,7 +234,7 @@ describe("getDelegatedAccessToken on Vercel", () => {
     const input = { subject: "josh@tpi-3.ca", scopes: [GMAIL_READONLY_SCOPE] };
 
     await expect(run(input)).resolves.toBe("ya29.token");
-    await expect(run(input)).resolves.toBe("ya29.token");
+    await expect(run({ ...input, subject: "mike@tpi-3.ca" })).resolves.toBe("ya29.token");
 
     expect(fromJSON).toHaveBeenCalledTimes(1);
     expect(request).toHaveBeenCalledTimes(2);

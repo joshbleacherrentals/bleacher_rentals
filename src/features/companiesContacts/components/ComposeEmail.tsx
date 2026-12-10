@@ -7,8 +7,8 @@ import { ReplyBox } from "./ReplyBox";
  * The box for writing a new email to a contact (a Compose), floating over the bottom right of the
  * page the way a reply does on an email's page, and the same size: it stays put while the page
  * scrolls. It can be minimized to a small card and restored with what was typed. Once the email is
- * saved and on its way the box closes (`onClose`). Navigating away closes it too, and the draft
- * with it.
+ * saved and on its way the box closes (`onClose`). What is typed is kept as a draft (see
+ * useEmailDraft), so navigating away loses nothing.
  */
 export function ComposeEmail({
   contactUuid,
@@ -37,6 +37,7 @@ export function ComposeEmail({
         onMinimize={() => setMinimized(true)}
         onRestore={() => setMinimized(false)}
         onSent={onClose}
+        onClose={onClose}
       />
     </div>
   );
