@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { messageIdsIn, selectThread, threadRoot, type ThreadRow } from "./emailThread";
+import {
+  messageIdsIn,
+  selectThread,
+  threadKeysOf,
+  threadRoot,
+  type ThreadRow,
+} from "./emailThread";
 
 const row = (over: Partial<ThreadRow> & { id: string }): ThreadRow => ({
   mailbox: "paul@co.com",
@@ -65,6 +71,24 @@ describe("threadRoot", () => {
     expect(
       threadRoot({ google_message_id: null, google_in_reply_to: null, google_references: null }),
     ).toBeNull();
+  });
+});
+
+describe("threadKeysOf", () => {
+  it("lists each root and each mailbox's Gmail thread once, sorted", () => {
+    const keys = threadKeysOf([
+      row({ id: "1", mailbox: "b@co.com", google_thread_id: "T2", google_message_id: "<Z@x>" }),
+      row({ id: "2", mailbox: "a@co.com", google_thread_id: "T1", google_references: "<z@x>" }),
+      row({ id: "3", mailbox: null, google_thread_id: "T3", google_message_id: "<y@x>" }),
+    ]);
+
+    expect(keys).toEqual({
+      roots: ["<y@x>", "<z@x>"],
+      gmailThreads: [
+        { mailbox: "a@co.com", threadId: "T1" },
+        { mailbox: "b@co.com", threadId: "T2" },
+      ],
+    });
   });
 });
 
@@ -170,6 +194,43 @@ describe("selectThread", () => {
     // Two unsent emails with no Message-ID are two emails, not one.
     expect(ids(selectThread("p", [sending, alsoSending, parent]))).toEqual(["p", "s", "t"]);
     expect(ids(selectThread("s", [parent, sending, alsoSending]))).toEqual(["p", "s", "t"]);
+  });
+
+  it("is the same thread whichever email is opened, when a mail client restarted the References chain", () => {
+    // A conversation in Todd's and Chelsea's mailboxes. Part-way through, a reply's References
+    // starts over at <b@x>, so the later emails have another root; Gmail keeps them in one thread
+    // per mailbox. The last reply is only in Todd's.
+    const a1 = row({
+      id: "a1",
+      mailbox: "todd@co.com",
+      google_thread_id: "T",
+      google_message_id: "<a@x>",
+      date: "2026-12-01T09:00:00.000Z",
+    });
+    const a1c = { ...a1, id: "a1c", mailbox: "chelsea@co.com", google_thread_id: "C" };
+    const b1 = row({
+      id: "b1",
+      mailbox: "todd@co.com",
+      google_thread_id: "T",
+      google_message_id: "<b@x>",
+      google_references: "<b@x>",
+      date: "2026-12-02T09:00:00.000Z",
+    });
+    const b1c = { ...b1, id: "b1c", mailbox: "chelsea@co.com", google_thread_id: "C" };
+    const b2 = row({
+      id: "b2",
+      mailbox: "todd@co.com",
+      google_thread_id: "T",
+      google_message_id: "<c@x>",
+      google_references: "<b@x>",
+      date: "2026-12-08T09:00:00.000Z",
+    });
+    const all = [a1, a1c, b1, b1c, b2];
+
+    // Opening Chelsea's copy of the first email used to stop at Chelsea's mailbox and miss b2.
+    expect(ids(selectThread("a1c", all))).toEqual(["a1c", "b1", "b2"]);
+    expect(ids(selectThread("b2", all))).toEqual(["a1", "b1", "b2"]);
+    expect(selectThread("a1c", all)).toHaveLength(selectThread("b2", all).length);
   });
 
   it("opens a new email still being sent, with no headers and no Google ids, as a thread of its own", () => {
