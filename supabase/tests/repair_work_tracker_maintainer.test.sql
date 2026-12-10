@@ -12,7 +12,7 @@
 
 BEGIN;
 SET search_path TO extensions, public, "$user";
-SELECT plan(70);
+SELECT plan(72);
 
 -- ── Fixtures ────────────────────────────────────────────────────────────────
 INSERT INTO public."UserStatuses" (id, status)
@@ -68,6 +68,15 @@ INSERT INTO public."Addresses" (street, city, state_province)
 VALUES ('3 Event St', 'Toronto', 'ON') RETURNING id AS addr_event \gset
 INSERT INTO public."Events" (event_name, event_start, event_end, lenient, address_uuid)
 VALUES ('Some Event', '2026-12-05', '2026-12-06', false, :'addr_event');
+-- The two addresses a maintainer could already change before this migration: a repair's (20260923140000)
+-- and a vendor's (20261127120000). The migration rewrites that policy, so both must survive it.
+INSERT INTO public."Addresses" (street, city, state_province)
+VALUES ('4 Repair Shop St', 'Toronto', 'ON') RETURNING id AS addr_maint_event \gset
+INSERT INTO public."MaintenanceEvents" (event_start, event_end, address_uuid)
+VALUES (current_date, current_date, :'addr_maint_event');
+INSERT INTO public."Addresses" (street, city, state_province)
+VALUES ('5 Vendor St', 'Toronto', 'ON') RETURNING id AS addr_vendor \gset
+INSERT INTO public."Vendors" (display_name, address_uuid) VALUES ('RW vendor', :'addr_vendor');
 
 -- Two trackers, one per type, for the same driver and the same week.
 INSERT INTO public."WorkTrackers"
@@ -268,6 +277,13 @@ SELECT is((SELECT street FROM public."Addresses" WHERE id = :'addr_trip'), '2 Tr
 UPDATE public."Addresses" SET street = 'hijacked' WHERE id = :'addr_event';
 SELECT is((SELECT street FROM public."Addresses" WHERE id = :'addr_event'), '3 Event St',
   'a maintainer cannot change a customer''s event address');
+-- The branches that were already there stay: a repair's address and a vendor's address.
+UPDATE public."Addresses" SET street = '4 Repair Shop St EDITED' WHERE id = :'addr_maint_event';
+SELECT is((SELECT street FROM public."Addresses" WHERE id = :'addr_maint_event'), '4 Repair Shop St EDITED',
+  'a maintainer can still change the address of a repair');
+UPDATE public."Addresses" SET street = '5 Vendor St EDITED' WHERE id = :'addr_vendor';
+SELECT is((SELECT street FROM public."Addresses" WHERE id = :'addr_vendor'), '5 Vendor St EDITED',
+  'a maintainer can still change the address of a vendor (the Vendors page)');
 
 -- Notifications: saving, releasing or deleting a tracker tells the driver. A maintainer writes those,
 -- to a driver, and reads and changes nothing.

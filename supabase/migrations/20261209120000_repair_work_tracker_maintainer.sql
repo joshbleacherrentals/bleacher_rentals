@@ -130,12 +130,17 @@ alter policy driver_pay_ranges_select on public."DriverPayRanges"
 -- Without this, changing the address of a saved tracker is refused and PowerSync drops the change
 -- silently. The window copies an address it shares with an event, a venue or another tracker
 -- instead of editing it (fetchSharedAddressUuids). Delete is not touched.
+--
+-- ALTER POLICY replaces the whole USING, so it has to carry every branch already there: a repair's
+-- address (20260923140000) and a vendor's address (20261127120000, the Vendors page). Leaving the
+-- vendor branch out would silently stop a maintainer saving a vendor's address.
 
 alter policy maintainer_addresses_update on public."Addresses"
   using (
     public.get_user_roles() && '{maintainer}'::text[]
     and (
       exists (select 1 from public."MaintenanceEvents" me where me.address_uuid = "Addresses".id)
+      or exists (select 1 from public."Vendors" v where v.address_uuid = "Addresses".id)
       or exists (
         select 1
         from public."WorkTrackers" w

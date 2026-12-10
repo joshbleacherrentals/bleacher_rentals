@@ -1444,7 +1444,7 @@ describe("Repairs page rows", () => {
 
   it("tells the administrator, the account manager, the viewer and the maintainer what they do on the page", () => {
     expect(maintenance?.roles.admin.note).toMatch(
-      /Changes the status of any repair from the Repairs page\. On the Repairs page adds, edits, deletes and restores repairs, and adds, edits and deletes their services, which also set the repair's bleachers, zone and damage report links, and adds and deletes their files\. The window of a repair has a Work Tracker button that opens a new Repair \/ Maintenance work tracker\.$/,
+      /Changes the status of any repair from the Repairs page\. On the Repairs page adds, edits, deletes and restores repairs, and adds, edits and deletes their services, which also set the repair's bleachers, zone and damage report links, and adds and deletes their files\. The window of a repair has a Work Tracker button that opens a new Repair \/ Maintenance work tracker\. The window of a service has the same button, with that service's bleacher already chosen\.$/,
     );
     expect(maintenance?.roles.account_manager.note).toBe(
       "Can view every repair and its services, on the Repairs page and on the Dashboard, whoever created it, but cannot add, edit, delete or restore one, change its status, its services or its files.",
@@ -1452,7 +1452,7 @@ describe("Repairs page rows", () => {
     expect(maintenance?.roles.account_manager.note).not.toMatch(/status menu/);
     expect(maintenance?.roles.viewer.note).toMatch(/Sees the status but cannot change it\.$/);
     expect(maintenance?.roles.maintainer.note).toBe(
-      'Can create, edit, delete, and restore any repair, including its services, bleachers and files, regardless of who created it. Uses the Repairs page to look repairs up, add them, edit their details, status and services (which also set the repair\'s bleachers, zone and damage report links), delete and restore them, and add and delete their files. Also adds a repair from the Dashboard, with "+ Create" and with the maintenance icon of a cell. The window of a repair has a Work Tracker button that opens a new Repair / Maintenance work tracker.',
+      "Can create, edit, delete, and restore any repair, including its services, bleachers and files, regardless of who created it. Uses the Repairs page to look repairs up, add them, edit their details, status and services (which also set the repair's bleachers, zone and damage report links), delete and restore them, and add and delete their files. Also adds a repair from the Dashboard, with \"+ Create\" and with the maintenance icon of a cell. The window of a repair has a Work Tracker button that opens a new Repair / Maintenance work tracker. The window of a service has the same button, with that service's bleacher already chosen.",
     );
   });
 
@@ -1541,7 +1541,7 @@ describe("the Dashboard uses the repair window (spec 11)", () => {
       /only edit or delete ones they created/,
     );
     expect(maintenance?.roles.maintainer.note).toMatch(
-      /Also adds a repair from the Dashboard, with "\+ Create" and with the maintenance icon of a cell\. The window of a repair has a Work Tracker button that opens a new Repair \/ Maintenance work tracker\.$/,
+      /Also adds a repair from the Dashboard, with "\+ Create" and with the maintenance icon of a cell\. The window of a repair has a Work Tracker button that opens a new Repair \/ Maintenance work tracker\. The window of a service has the same button, with that service's bleacher already chosen\.$/,
     );
     expect(maintenance?.roles.maintainer.note).not.toMatch(
       /the Dashboard form can still change them/,
@@ -2123,6 +2123,17 @@ describe("Repair / Maintenance work trackers", () => {
     expect(roles?.admin.note).toContain(sentence);
     expect(roles?.maintainer.note).toContain(sentence);
     expect(roles?.account_manager.note).not.toContain("Work Tracker button");
+  });
+
+  // docs/specs/repair-work-tracker.md 4.6 (D22)
+  it("tells that the window of a service has the same button, with its bleacher already chosen", () => {
+    const sentence =
+      "The window of a service has the same button, with that service's bleacher already chosen.";
+    const roles = entry("Repairs & Maintenance")?.roles;
+    expect(roles?.admin.note).toContain(sentence);
+    expect(roles?.maintainer.note).toContain(sentence);
+    expect(roles?.account_manager.note).not.toContain("same button");
+    expect(entry("Work Trackers")?.roles.maintainer.note).toContain("from a service's window");
   });
 
   it("tells that the ROI does not count the type, because its pay is already inside the repair", () => {

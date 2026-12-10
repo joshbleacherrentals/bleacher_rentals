@@ -685,7 +685,7 @@ export const PERMISSIONS: PermissionEntry[] = [
       ),
       // docs/specs/repair-work-tracker.md §4.8: a maintainer works with the type Repair / Maintenance.
       maintainer: custom(
-        "Creates and manages work trackers of the type Repair / Maintenance, from a repair's window and from a Dashboard cell, and can change, delete, release and cancel any of them, whoever made it. Types the amount in the Line Items tab and sees the driver's rates there. Can choose any driver. Reads the other types in the same window, read-only. Has no Work Trackers page and no contact (POC) field.",
+        "Creates and manages work trackers of the type Repair / Maintenance, from a repair's window, from a service's window and from a Dashboard cell, and can change, delete, release and cancel any of them, whoever made it. Types the amount in the Line Items tab and sees the driver's rates there. Can choose any driver. Reads the other types in the same window, read-only. Has no Work Trackers page and no contact (POC) field.",
       ),
       accountant: custom(
         "Opens the Work Trackers pages and sees every week, every driver (without having to switch on 'See All Drivers') and every trip in full, and can open any work tracker to read it. Cannot create, edit, delete or release work trackers — there is no Release All button for them. Has no Dashboard.",
@@ -835,7 +835,7 @@ export const PERMISSIONS: PermissionEntry[] = [
     category: "Day to Day Operations",
     roles: {
       admin: full(
-        "Can create, edit, and delete any repair or maintenance event regardless of who created it. Changes the status of any repair from the Repairs page. On the Repairs page adds, edits, deletes and restores repairs, and adds, edits and deletes their services, which also set the repair's bleachers, zone and damage report links, and adds and deletes their files. The window of a repair has a Work Tracker button that opens a new Repair / Maintenance work tracker.",
+        "Can create, edit, and delete any repair or maintenance event regardless of who created it. Changes the status of any repair from the Repairs page. On the Repairs page adds, edits, deletes and restores repairs, and adds, edits and deletes their services, which also set the repair's bleachers, zone and damage report links, and adds and deletes their files. The window of a repair has a Work Tracker button that opens a new Repair / Maintenance work tracker. The window of a service has the same button, with that service's bleacher already chosen.",
       ),
       account_manager: read(
         "Can view every repair and its services, on the Repairs page and on the Dashboard, whoever created it, but cannot add, edit, delete or restore one, change its status, its services or its files.",
@@ -848,7 +848,7 @@ export const PERMISSIONS: PermissionEntry[] = [
       ),
       driver: none("Drivers only have access to the Driver Mobile App."),
       maintainer: full(
-        'Can create, edit, delete, and restore any repair, including its services, bleachers and files, regardless of who created it. Uses the Repairs page to look repairs up, add them, edit their details, status and services (which also set the repair\'s bleachers, zone and damage report links), delete and restore them, and add and delete their files. Also adds a repair from the Dashboard, with "+ Create" and with the maintenance icon of a cell. The window of a repair has a Work Tracker button that opens a new Repair / Maintenance work tracker.',
+        "Can create, edit, delete, and restore any repair, including its services, bleachers and files, regardless of who created it. Uses the Repairs page to look repairs up, add them, edit their details, status and services (which also set the repair's bleachers, zone and damage report links), delete and restore them, and add and delete their files. Also adds a repair from the Dashboard, with \"+ Create\" and with the maintenance icon of a cell. The window of a repair has a Work Tracker button that opens a new Repair / Maintenance work tracker. The window of a service has the same button, with that service's bleacher already chosen.",
       ),
       // docs/specs/accountant-roi-01-access.md §2.3 (D21): read for the ROI tab, no page, no write.
       accountant: custom(

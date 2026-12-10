@@ -1,9 +1,9 @@
 # Repair / Maintenance work tracker for the maintainer
 
-Status: **WRITTEN 2026-12-09, awaiting "Approved".** 0 open decisions; D1 to D21 are the user's
+Status: **WRITTEN 2026-12-09, awaiting "Approved".** 0 open decisions; D1 to D22 are the user's
 answers. Branch: `q4-sprint-4-finance`.
 Scope: a maintainer creates and manages work trackers of the type Repair / Maintenance (from the
-repair window and from a Dashboard cell), pays the driver through them, and the ROI tab stops
+repair window, from the service window and from a Dashboard cell), pays the driver through them, and the ROI tab stops
 counting them. No new table, no new type, no change in the driver app.
 
 ## 1. The request
@@ -50,8 +50,8 @@ This file is the English copy; the full Ukrainian copy is a private artifact, no
   replaced the open policy of `20260226192530`; this spec first took it for open, and the first
   test of the feature showed otherwise, D21). `Alerts` can be written by an administrator and an
   account manager only.
-  `Addresses`: a maintainer inserts, and changes only an address a `MaintenanceEvents` row points
-  at.
+  `Addresses`: a maintainer inserts, and changes only an address a `MaintenanceEvents` row or a
+  `Vendors` row points at (`20260923140000`, `20261127120000`).
 - **The week of a driver.** Inserting a tracker with a driver and a date fires two triggers on
   `WorkTrackers` (`20260226223420_paying_drivers.sql`): `assign_worktracker_to_group` finds or
   creates the `WorkTrackerGroups` row of that driver's week, and `validate_worktracker_group`
@@ -134,6 +134,12 @@ Each is the user's answer. Where the user gave a free-text answer the wording is
 
 Consequences of the decisions that need no question (listed in the closing message): section 4.9.
 
+- **D22, a Work Tracker button in the service window.** User, after the first version: the window
+  of a service gets a Work Tracker button too, and since the service knows its bleacher, that
+  bleacher is put into the new tracker automatically. The button follows the repair window's
+  (D1, D13): the users who manage repairs, a live service of a live repair, view mode, the type
+  fixed to Repair / Maintenance, the date and the rest left empty, no link to the service (D2).
+
 ## 4. Changes
 
 Build order: 4.1 ROI, 4.2 database, 4.3 PowerSync, 4.4 and 4.5 the window and its entries, 4.6
@@ -191,7 +197,10 @@ sync is needed. `Drivers` already lists the maintainer.
 type points at, through `pickup_address_uuid` or `dropoff_address_uuid`. Without it, changing the
 address of a saved tracker is refused, and PowerSync drops the change silently. An address shared
 with an event, a venue or another tracker is copied, not edited (`fetchSharedAddressUuids`), so a
-customer's address is still never changed. Delete is not touched.
+customer's address is still never changed. Delete is not touched. `alter policy` replaces the whole
+`using`, so the rewritten policy keeps both branches that were already there, a repair's address and
+a vendor's address; dropping the vendor one would stop a maintainer saving a vendor's address on the
+Vendors page.
 
 **The two group triggers.** `assign_worktracker_to_group` and `validate_worktracker_group` are
 recreated with the same bodies and `security definer` plus `set search_path = public`, the pattern
@@ -335,7 +344,18 @@ neither, for D13); the Dashboard callers still pass both.
   `initialTypeCode="repair_maintenance"` (D13). `RepairWindowsHost` owns the window's state and
   mounts its own `WorkTrackerModal`; the layer of the repair window (z 1150) is below the Work
   Tracker window (z 2000). After a save the Work Tracker window closes and the repair window stays
-  open. The two records are not linked (D2).
+  open. The two records are not linked (D2). A repair window is a modal Radix dialog, so the Work
+  Tracker window is mounted inside `WorkTrackerLayer`, a Radix dialog of its own that makes it the
+  top layer: a plain element beside the repair window lost its first click to the dialog's overlay,
+  and the dialog's scroll lock cancelled the wheel over the lists the window portals to `body`
+  (Bleacher, Driver, the type of a line).
+- **Service window (D22).** In the footer of a live service of a live repair, in view mode, the same
+  Work Tracker button, before Edit, for the same users. It opens the Work Tracker window with a
+  draft that has the service's bleacher (`serviceWorkTrackerDraft`, pure, in
+  `repairs/utils/serviceWorkTrackerDraft.ts`) and no date, and `initialTypeCode="repair_maintenance"`.
+  The host (`RepairWindowsHost`) gives it through `ServiceEditing.onCreateWorkTracker` and opens the
+  window in the same layer as for a repair. The service windows of a repair's draft in Edit mode do
+  not get it: nothing is stored there yet. A service with no bleacher opens an empty draft.
 - **Not changed:** dragging a tracker on the grid (`moveWorkTracker`) stays administrator and
   account manager.
 
@@ -353,15 +373,16 @@ header shows nothing for a maintainer (`Alerts` is not synced to them).
 `userAccess/permissionPageData.ts`:
 
 - **Work Trackers** row, maintainer: `read` becomes `custom`: "Creates and manages work trackers
-  of the type Repair / Maintenance, from a repair's window and from a Dashboard cell, and can
-  change, delete, release and cancel any of them, whoever made it. Types the amount in the Line
+  of the type Repair / Maintenance, from a repair's window, from a service's window and from a
+  Dashboard cell, and can change, delete, release and cancel any of them, whoever made it. Types the amount in the Line
   Items tab and sees the driver's rates there. Can choose any driver. Reads the other types in
   the same window, read-only. Has no Work Trackers page and no contact (POC) field."
 - **Dashboard Cells** row, maintainer: the sentence "...but not events, work trackers or
   sub-rentals" becomes "...and a Repair / Maintenance work tracker with the truck icon, but not
   events or sub-rentals".
 - **Repairs & Maintenance** row, maintainer and administrator: add "The window of a repair has a
-  Work Tracker button that opens a new Repair / Maintenance work tracker."
+  Work Tracker button that opens a new Repair / Maintenance work tracker. The window of a service
+  has the same button, with that service's bleacher already chosen."
 - **ROI** row (the description and the notes of the roles that open it): "costs are the bleacher's
   completed work trackers, its repairs and GPS" becomes "costs are the bleacher's completed work
   trackers, except those of the type Repair / Maintenance (their pay is already inside the repair),
@@ -411,7 +432,10 @@ not run locally unless the user says so.
 5. A maintainer opens a Trip in a cell: the read-only banner, every field disabled, no Save.
 6. An administrator opens a Repair / Maintenance tracker: no swap panel, the POC field is there,
    no Driver rates block; switching the type to Trip brings the Pickup column back.
-7. After a Repair / Maintenance tracker is completed, the ROI tab of its bleacher does not list it
+7. A maintainer opens a service of a repair and presses Work Tracker: the window opens with the
+   service's bleacher already chosen in the Bleacher field and no date; they pick a date and a
+   driver, add a line and save.
+8. After a Repair / Maintenance tracker is completed, the ROI tab of its bleacher does not list it
    among the work trackers of the Costs breakdown, and the bleacher's costs are unchanged.
 
 ## 6. Edge cases and errors
@@ -444,8 +468,8 @@ rolled-back transaction, as the other role tests):
   type to Trip: refused; updates a Trip: no row. T4 deletes a tracker of the type: accepted; a
   Trip: no row. T5 line items: all four operations on a tracker of the type are accepted, and on
   a Trip's are refused or empty. T6 `DriverPayRanges`: a maintainer reads, cannot write. T7
-  `Addresses`: a maintainer updates an address of a tracker of the type, not one of a Trip or an
-  event. T8 other roles are unchanged: a viewer insert refused, an account manager and a driver
+  `Addresses`: a maintainer updates an address of a tracker of the type, of a repair and of a
+  vendor, not one of a Trip or an event. T8 other roles are unchanged: a viewer insert refused, an account manager and a driver
   keep what they had. T9 a maintainer with `is_active = false` is refused everywhere. T10 `Notifications` (D21): a
   maintainer writes a notification to a driver, not to a user who is not one, reads the ones
   addressed to drivers and no other, and changes and deletes none; a viewer is still refused, an
@@ -463,7 +487,9 @@ repair tracker in the data. Component tests: the window for a maintainer (type l
 swap, rates block, Save needs bleacher and date), for an administrator on the type (no swap, POC
 there, no rates block), for a maintainer on a Trip (read-only); `CellEditor` shows the truck
 button to a maintainer; `RepairWindow` footer shows Work Tracker to an administrator and a
-maintainer, not to an account manager or a viewer; the save of a maintainer does not call the
+maintainer, not to an account manager or a viewer; `ServiceWindowFooter` draws Work Tracker before
+Edit in view mode only, when the host gives it (D22); `serviceWorkTrackerDraft` puts the service's
+bleacher in the draft, no date, an empty one for a service with no bleacher; the save of a maintainer does not call the
 triage. `permissionPageData.test.ts` and `accessConfig.test.ts` stay green.
 
 ## 8. Deploy order and notes
