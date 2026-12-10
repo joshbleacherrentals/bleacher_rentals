@@ -14,9 +14,11 @@
 -- write is dropped silently by PowerSync.
 -- =============================================================
 
--- ── 1. Two helpers ──────────────────────────────────────────────────────────
+-- ── 1. Three helpers ────────────────────────────────────────────────────────
 -- A policy cannot read WorkTrackerTypes itself: a maintainer has no SELECT on it. SECURITY DEFINER
--- helpers answer "is this the Repair / Maintenance type?" without giving that read away.
+-- helpers answer "is this the Repair / Maintenance type?" without giving that read away. The third
+-- answers "does anything else use this address?" for the same reason: a maintainer cannot read
+-- Venues, Companies or SalesOffices, and a subquery inside a policy runs with his rights.
 
 create or replace function public.is_repair_work_tracker_type(p_type uuid)
 returns boolean
@@ -49,10 +51,40 @@ as $$
   );
 $$;
 
+-- True when a record that is not a repair tracker, a repair (MaintenanceEvents) or a vendor uses the
+-- address: an event, a venue, a company, a driver, a sales office, a storage location, or a work
+-- tracker of another type. A repair and a vendor are left out on purpose: the policy admits them on
+-- their own branches.
+create or replace function public.is_address_shared_with_other_records(p_address uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (select 1 from public."Events" x where x.address_uuid = p_address)
+      or exists (select 1 from public."Venues" x where x.address_uuid = p_address)
+      or exists (
+        select 1 from public."Companies" x
+        where x.billing_address_uuid = p_address or x.shipping_address_uuid = p_address
+      )
+      or exists (select 1 from public."Drivers" x where x.address_uuid = p_address)
+      or exists (select 1 from public."SalesOffices" x where x.address_uuid = p_address)
+      or exists (select 1 from public."StorageLocations" x where x.address_uuid = p_address)
+      or exists (
+        select 1
+        from public."WorkTrackers" w
+        where (w.pickup_address_uuid = p_address or w.dropoff_address_uuid = p_address)
+          and not public.is_repair_work_tracker_type(w.work_tracker_type_uuid)
+      );
+$$;
+
 revoke all on function public.is_repair_work_tracker_type(uuid) from public, anon;
 revoke all on function public.is_repair_work_tracker(uuid) from public, anon;
+revoke all on function public.is_address_shared_with_other_records(uuid) from public, anon;
 grant execute on function public.is_repair_work_tracker_type(uuid) to authenticated;
 grant execute on function public.is_repair_work_tracker(uuid) to authenticated;
+grant execute on function public.is_address_shared_with_other_records(uuid) to authenticated;
 
 -- ── 2. WorkTrackers ─────────────────────────────────────────────────────────
 -- USING on update and delete: a maintainer cannot touch a Trip or a Site Visit.
@@ -151,22 +183,10 @@ alter policy maintainer_addresses_update on public."Addresses"
         -- RLS must hold what the client only does by copying (fetchSharedAddressUuids): a
         -- maintainer can point a tracker of the type at any address id, so a tracker's address is
         -- editable only while nothing else uses it. Without this, linking a tracker to a
-        -- customer's address would let a maintainer rewrite it.
-        and not exists (select 1 from public."Events" x where x.address_uuid = "Addresses".id)
-        and not exists (select 1 from public."Venues" x where x.address_uuid = "Addresses".id)
-        and not exists (
-          select 1 from public."Companies" x
-          where x.billing_address_uuid = "Addresses".id or x.shipping_address_uuid = "Addresses".id
-        )
-        and not exists (select 1 from public."Drivers" x where x.address_uuid = "Addresses".id)
-        and not exists (select 1 from public."SalesOffices" x where x.address_uuid = "Addresses".id)
-        and not exists (select 1 from public."StorageLocations" x where x.address_uuid = "Addresses".id)
-        and not exists (
-          select 1
-          from public."WorkTrackers" w2
-          where (w2.pickup_address_uuid = "Addresses".id or w2.dropoff_address_uuid = "Addresses".id)
-            and not public.is_repair_work_tracker_type(w2.work_tracker_type_uuid)
-        )
+        -- customer's address would let a maintainer rewrite it. The helper reads the owners with
+        -- its own rights: inline subqueries ran as the maintainer, who cannot read Venues,
+        -- Companies or SalesOffices, saw no rows there and let the edit through.
+        and not public.is_address_shared_with_other_records("Addresses".id)
       )
     )
   );

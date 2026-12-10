@@ -12,7 +12,7 @@
 
 BEGIN;
 SET search_path TO extensions, public, "$user";
-SELECT plan(73);
+SELECT plan(80);
 
 -- ── Fixtures ────────────────────────────────────────────────────────────────
 INSERT INTO public."UserStatuses" (id, status)
@@ -77,6 +77,29 @@ VALUES (current_date, current_date, :'addr_maint_event');
 INSERT INTO public."Addresses" (street, city, state_province)
 VALUES ('5 Vendor St', 'Toronto', 'ON') RETURNING id AS addr_vendor \gset
 INSERT INTO public."Vendors" (display_name, address_uuid) VALUES ('RW vendor', :'addr_vendor');
+-- Every other owner of an address. A maintainer cannot read Venues, Companies or SalesOffices, so a
+-- check written as a plain subquery inside the policy sees nothing there and lets the edit through.
+INSERT INTO public."Addresses" (street, city, state_province)
+VALUES ('6 Venue St', 'Toronto', 'ON') RETURNING id AS addr_venue \gset
+INSERT INTO public."Venues" (name, address_uuid) VALUES ('RW venue', :'addr_venue');
+INSERT INTO public."Addresses" (street, city, state_province)
+VALUES ('7 Billing St', 'Toronto', 'ON') RETURNING id AS addr_co_bill \gset
+INSERT INTO public."Addresses" (street, city, state_province)
+VALUES ('8 Shipping St', 'Toronto', 'ON') RETURNING id AS addr_co_ship \gset
+INSERT INTO public."Companies" (company_name, billing_address_uuid, shipping_address_uuid)
+VALUES ('RW company', :'addr_co_bill', :'addr_co_ship');
+INSERT INTO public."QboConnections" (display_name, encrypted_token_value)
+VALUES ('RW connection', 'x') RETURNING id AS qbo_conn \gset
+INSERT INTO public."Addresses" (street, city, state_province)
+VALUES ('9 Office St', 'Toronto', 'ON') RETURNING id AS addr_office \gset
+INSERT INTO public."SalesOffices" (name, quickbook_uuid, address_uuid)
+VALUES ('RW office', :'qbo_conn', :'addr_office');
+INSERT INTO public."Addresses" (street, city, state_province)
+VALUES ('10 Home St', 'Toronto', 'ON') RETURNING id AS addr_driver_home \gset
+INSERT INTO public."Drivers" (address_uuid) VALUES (:'addr_driver_home');
+INSERT INTO public."Addresses" (street, city, state_province)
+VALUES ('11 Yard St', 'Toronto', 'ON') RETURNING id AS addr_storage \gset
+INSERT INTO public."StorageLocations" (name, address_uuid) VALUES ('RW yard', :'addr_storage');
 
 -- Two trackers, one per type, for the same driver and the same week.
 INSERT INTO public."WorkTrackers"
@@ -118,13 +141,17 @@ SELECT is(
   (SELECT bool_and(prosecdef) FROM pg_proc
     WHERE pronamespace = 'public'::regnamespace
       AND proname IN ('is_repair_work_tracker_type', 'is_repair_work_tracker',
+                      'is_address_shared_with_other_records',
                       'assign_worktracker_to_group', 'validate_worktracker_group')),
   true,
-  'the two helpers and the two week-group trigger functions are SECURITY DEFINER'
+  'the three helpers and the two week-group trigger functions are SECURITY DEFINER'
 );
 SELECT is(
-  has_function_privilege('anon', 'public.is_repair_work_tracker_type(uuid)', 'execute'), false,
-  'the helper is not callable by anon'
+  has_function_privilege('anon', 'public.is_repair_work_tracker_type(uuid)', 'execute')
+    OR has_function_privilege('anon', 'public.is_repair_work_tracker(uuid)', 'execute')
+    OR has_function_privilege('anon', 'public.is_address_shared_with_other_records(uuid)', 'execute'),
+  false,
+  'no helper is callable by anon'
 );
 
 SET LOCAL ROLE authenticated;
@@ -289,6 +316,38 @@ UPDATE public."WorkTrackers" SET pickup_address_uuid = :'addr_event' WHERE id = 
 UPDATE public."Addresses" SET street = 'hijacked via link' WHERE id = :'addr_event';
 SELECT is((SELECT street FROM public."Addresses" WHERE id = :'addr_event'), '3 Event St',
   'linking a tracker to an event''s address does not let a maintainer change that address');
+UPDATE public."WorkTrackers" SET pickup_address_uuid = NULL WHERE id = :'tr_repair';
+-- The same hole for every other owner of an address: a venue, a company (billing and shipping), a
+-- sales office, a driver's home, a storage location, and a Trip. The maintainer reads only some of
+-- those tables, so the policy must not depend on what he can read.
+UPDATE public."WorkTrackers" SET pickup_address_uuid = :'addr_venue' WHERE id = :'tr_repair';
+UPDATE public."Addresses" SET street = 'hijacked via link' WHERE id = :'addr_venue';
+SELECT is((SELECT street FROM public."Addresses" WHERE id = :'addr_venue'), '6 Venue St',
+  'linking a tracker to a venue''s address does not let a maintainer change that address');
+UPDATE public."WorkTrackers" SET pickup_address_uuid = :'addr_co_bill' WHERE id = :'tr_repair';
+UPDATE public."Addresses" SET street = 'hijacked via link' WHERE id = :'addr_co_bill';
+SELECT is((SELECT street FROM public."Addresses" WHERE id = :'addr_co_bill'), '7 Billing St',
+  'linking a tracker to a company''s billing address does not let a maintainer change that address');
+UPDATE public."WorkTrackers" SET pickup_address_uuid = :'addr_co_ship' WHERE id = :'tr_repair';
+UPDATE public."Addresses" SET street = 'hijacked via link' WHERE id = :'addr_co_ship';
+SELECT is((SELECT street FROM public."Addresses" WHERE id = :'addr_co_ship'), '8 Shipping St',
+  'linking a tracker to a company''s shipping address does not let a maintainer change that address');
+UPDATE public."WorkTrackers" SET pickup_address_uuid = :'addr_office' WHERE id = :'tr_repair';
+UPDATE public."Addresses" SET street = 'hijacked via link' WHERE id = :'addr_office';
+SELECT is((SELECT street FROM public."Addresses" WHERE id = :'addr_office'), '9 Office St',
+  'linking a tracker to a sales office''s address does not let a maintainer change that address');
+UPDATE public."WorkTrackers" SET pickup_address_uuid = :'addr_driver_home' WHERE id = :'tr_repair';
+UPDATE public."Addresses" SET street = 'hijacked via link' WHERE id = :'addr_driver_home';
+SELECT is((SELECT street FROM public."Addresses" WHERE id = :'addr_driver_home'), '10 Home St',
+  'linking a tracker to a driver''s home address does not let a maintainer change that address');
+UPDATE public."WorkTrackers" SET pickup_address_uuid = :'addr_storage' WHERE id = :'tr_repair';
+UPDATE public."Addresses" SET street = 'hijacked via link' WHERE id = :'addr_storage';
+SELECT is((SELECT street FROM public."Addresses" WHERE id = :'addr_storage'), '11 Yard St',
+  'linking a tracker to a storage location''s address does not let a maintainer change that address');
+UPDATE public."WorkTrackers" SET pickup_address_uuid = :'addr_trip' WHERE id = :'tr_repair';
+UPDATE public."Addresses" SET street = 'hijacked via link' WHERE id = :'addr_trip';
+SELECT is((SELECT street FROM public."Addresses" WHERE id = :'addr_trip'), '2 Trip St',
+  'linking a tracker to a Trip''s address does not let a maintainer change that address');
 UPDATE public."WorkTrackers" SET pickup_address_uuid = NULL WHERE id = :'tr_repair';
 
 -- Notifications: saving, releasing or deleting a tracker tells the driver. A maintainer writes those,

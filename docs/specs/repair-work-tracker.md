@@ -159,15 +159,20 @@ today leave the ROI. `WorkTrackerTypes` is already synced to the roles that open
 
 One migration, `supabase/migrations/20261211120000_repair_work_tracker_maintainer.sql`.
 
-**Two helpers**, `SECURITY DEFINER`, `STABLE`, `set search_path = public`, executable by
+**Three helpers**, `SECURITY DEFINER`, `STABLE`, `set search_path = public`, executable by
 `authenticated` only. A policy cannot read `WorkTrackerTypes` itself: a maintainer has no
-`SELECT` on it.
+`SELECT` on it. The same goes for the owners of an address: a subquery inside a policy runs with the
+maintainer's rights, and he cannot read `Venues`, `Companies` or `SalesOffices`, so a check written
+inline saw no rows there and let the edit through.
 
 ```sql
 public.is_repair_work_tracker_type(p_type uuid) returns boolean
   -- true when WorkTrackerTypes.id = p_type and code = 'repair_maintenance'
 public.is_repair_work_tracker(p_tracker uuid) returns boolean
   -- true when the tracker exists and its type is that type
+public.is_address_shared_with_other_records(p_address uuid) returns boolean
+  -- true when an event, a venue, a company (billing or shipping), a driver, a sales office, a
+  -- storage location or a work tracker of another type uses the address
 ```
 
 **`WorkTrackers`**, three new permissive policies beside the existing ones (they are OR-ed, so the
@@ -197,7 +202,9 @@ sync is needed. `Drivers` already lists the maintainer.
 type points at, through `pickup_address_uuid` or `dropoff_address_uuid`. Without it, changing the
 address of a saved tracker is refused, and PowerSync drops the change silently. An address shared
 with an event, a venue or another tracker is copied, not edited (`fetchSharedAddressUuids`), so a
-customer's address is still never changed. Delete is not touched. `alter policy` replaces the whole
+customer's address is still never changed. The database holds this too, because a maintainer can
+point a tracker at any address id: the new branch also requires
+`not is_address_shared_with_other_records(id)`. Delete is not touched. `alter policy` replaces the whole
 `using`, so the rewritten policy keeps both branches that were already there, a repair's address and
 a vendor's address; dropping the vendor one would stop a maintainer saving a vendor's address on the
 Vendors page.
@@ -469,14 +476,18 @@ rolled-back transaction, as the other role tests):
   Trip: no row. T5 line items: all four operations on a tracker of the type are accepted, and on
   a Trip's are refused or empty. T6 `DriverPayRanges`: a maintainer reads, cannot write. T7
   `Addresses`: a maintainer updates an address of a tracker of the type, of a repair and of a
-  vendor, not one of a Trip or an event. T8 other roles are unchanged: a viewer insert refused, an account manager and a driver
+  vendor, not one of a Trip or an event; and a tracker linked to an address of an event, a venue, a
+  company (billing and shipping), a sales office, a driver, a storage location or a Trip does not
+  make that address editable. T8 other roles are unchanged: a viewer insert refused, an account manager and a driver
   keep what they had. T9 a maintainer with `is_active = false` is refused everywhere. T10 `Notifications` (D21): a
   maintainer writes a notification to a driver, not to a user who is not one, reads the ones
   addressed to drivers and no other, and changes and deletes none; a viewer is still refused, an
   account manager still writes. T11 the writes of a save in the form PowerSync uploads them, an
   upsert of a new row (`INSERT ... ON CONFLICT DO UPDATE`): a tracker of the type, a line, an
   address and a notification are accepted, a Trip and a notification to a non-driver are refused.
-- Mutation checks: dropping `WITH CHECK` on the update policy makes T3 fail; opening the
+- Mutation checks: dropping `WITH CHECK` on the update policy makes T3 fail; removing the address
+  guard, dropping a table from the address helper, or making it not `SECURITY DEFINER` makes T7
+  fail; opening the
   `Notifications` policies to any recipient, or letting a maintainer update them, makes T10 fail.
 
 **Vitest:** `canMaintainerEditWorkTracker`, `canMaintainerReleaseWorkTracker`,
