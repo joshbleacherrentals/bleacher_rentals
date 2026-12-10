@@ -32,19 +32,25 @@ const MAX_HEIGHT_REPORTS = 40;
  * The images are posted into the frame as they arrive, never written into a new document, because
  * a changed `srcdoc` reloads the frame and a reload while it is still loading can leave it blank.
  */
-function EmailHtmlFrame({
+export function EmailHtmlFrame({
   title,
   html,
   source,
   attachments,
+  minHeight = MIN_FRAME_HEIGHT,
+  inset = "pl-15 pr-3",
 }: {
   title: string;
   html: string;
   source: { mailbox: string; googleId: string };
   attachments: EmailAttachmentView[];
+  /** The least height before the frame reports its own. */
+  minHeight?: number;
+  /** Padding around the frame; by default it lines the email up under its header row. */
+  inset?: string;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
-  const [height, setHeight] = useState(MIN_FRAME_HEIGHT);
+  const [height, setHeight] = useState(minHeight);
   // Once per email: a new document (it carries a new nonce) would reload the frame.
   const srcDoc = useMemo(() => buildEmailFrameDocument(markCidImages(html)), [html]);
 
@@ -76,17 +82,17 @@ function EmailHtmlFrame({
       if (event.data?.type !== EMAIL_FRAME_HEIGHT_MESSAGE) return;
       const reported = Number(event.data.height);
       if (!Number.isFinite(reported) || reports++ >= MAX_HEIGHT_REPORTS) return;
-      setHeight(Math.min(MAX_FRAME_HEIGHT, Math.max(MIN_FRAME_HEIGHT, Math.ceil(reported))));
+      setHeight(Math.min(MAX_FRAME_HEIGHT, Math.max(minHeight, Math.ceil(reported))));
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [srcDoc]);
+  }, [srcDoc, minHeight]);
 
   // The email's text starts 12px inside the frame (its body margin), so the frame is inset 12px
   // short of where the row above puts the sender (pl-18: see EmailMessageBody) and, on the right,
   // 12px short of the row's px-6, which lines the body up with the header.
   return (
-    <div className="pl-15 pr-3">
+    <div className={inset}>
       <iframe
         ref={frame}
         title={title}

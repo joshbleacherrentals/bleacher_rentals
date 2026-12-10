@@ -152,4 +152,29 @@ describe("buildRawMessage", () => {
     expect(headers.has("References")).toBe(false);
     expect(headers.has("Bcc")).toBe(false);
   });
+
+  it("sends text and HTML as alternatives when there is HTML, each part in base64", () => {
+    const { headers, message } = read(
+      buildRawMessage(email({ text: "Hi\n-- \nJosh", html: "<div>Hi</div><b>Josh é</b>" })),
+    );
+
+    const boundary = /boundary="([^"]+)"/.exec(headers.get("Content-Type")!)?.[1];
+    expect(headers.get("Content-Type")).toMatch(
+      /^multipart\/alternative; boundary="br-[0-9a-f]+"$/,
+    );
+    expect(headers.get("MIME-Version")).toBe("1.0");
+
+    const parts = message.split(`--${boundary}`).slice(1, -1);
+    const decoded = parts.map((part) => {
+      const [head, body] = part.replace(/^\r\n/, "").split("\r\n\r\n");
+      return { head, content: Buffer.from(body.replace(/\r\n/g, ""), "base64").toString("utf8") };
+    });
+    expect(decoded.map((part) => part.head.split("\r\n")[0])).toEqual([
+      'Content-Type: text/plain; charset="UTF-8"',
+      'Content-Type: text/html; charset="UTF-8"',
+    ]);
+    expect(decoded[0].content).toBe("Hi\r\n-- \r\nJosh");
+    expect(decoded[1].content).toBe("<div>Hi</div><b>Josh é</b>");
+    expect(message.trimEnd().endsWith(`--${boundary}--`)).toBe(true);
+  });
 });

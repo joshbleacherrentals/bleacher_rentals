@@ -34,10 +34,12 @@ vi.mock("@/features/gmail-integration/server/delegatedAuth", () => ({
 
 const sendRawMessage = vi.fn();
 const getMessageSummary = vi.fn();
+const getSendAsSignature = vi.fn();
 vi.mock("@/features/gmail-integration/server/gmailMessages", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/gmail-integration/server/gmailMessages")>()),
   sendRawMessage: (...args: unknown[]) => sendRawMessage(...args),
   getMessageSummary: (...args: unknown[]) => getMessageSummary(...args),
+  getSendAsSignature: (...args: unknown[]) => getSendAsSignature(...args),
 }));
 
 // The database half is tested in unsentEmail.test.ts; here only the calls the route makes to it.
@@ -113,6 +115,7 @@ beforeEach(() => {
     internalDate: 1761494400000,
     labelIds: ["SENT"],
   });
+  getSendAsSignature.mockResolvedValue("<b>Josh Redgrift</b><br>Bleacher Rentals");
   findEmailRow.mockResolvedValue(pendingRow);
   recordSentEmail.mockResolvedValue("updated");
   recordFailedEmail.mockResolvedValue(undefined);
@@ -296,6 +299,36 @@ describe("POST /api/gmail/send", () => {
     expect(message).not.toContain("In-Reply-To:");
     expect(message).not.toContain("References:");
     expect(threadId).toBeUndefined();
+  });
+
+  it("adds the sender's own Gmail signature when asked, sending text and HTML", async () => {
+    const res = await post({ ...valid, signature: true });
+
+    expect(res.status).toBe(200);
+    expect(getSendAsSignature).toHaveBeenCalledWith("ya29.token", "josh@bleacherrentals.com");
+    const message = decode(sendRawMessage.mock.calls[0][1]);
+    expect(message).toMatch(/Content-Type: multipart\/alternative; boundary=/);
+    const parts = [...message.matchAll(/\r\n\r\n([A-Za-z0-9+/=\r\n]+?)\r\n--/g)].map((m) =>
+      Buffer.from(m[1].replace(/\r\n/g, ""), "base64").toString("utf8"),
+    );
+    expect(parts[0]).toBe("Sounds good.\r\n\r\n-- \r\nJosh Redgrift\r\nBleacher Rentals");
+    expect(parts[1]).toContain('class="gmail_signature"');
+    expect(parts[1]).toContain("<b>Josh Redgrift</b>");
+  });
+
+  it("sends without a signature when none is asked for, or Gmail will not give it", async () => {
+    await post(valid);
+    expect(getSendAsSignature).not.toHaveBeenCalled();
+    expect(decode(sendRawMessage.mock.calls[0][1])).toContain(
+      'Content-Type: text/plain; charset="UTF-8"',
+    );
+
+    getSendAsSignature.mockRejectedValue(new GmailApiError(403, "Insufficient Permission"));
+    const res = await post({ ...valid, signature: true });
+    expect(res.status).toBe(200);
+    const message = decode(sendRawMessage.mock.calls[1][1]);
+    expect(message).not.toContain("multipart");
+    expect(recordFailedEmail).not.toHaveBeenCalled();
   });
 
   it("puts the reply in the thread only when the thread is the sender's own mailbox's", async () => {

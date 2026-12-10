@@ -24,6 +24,8 @@ export type SendRequest = {
   references: string | null;
   /** The reply's thread in one mailbox's Gmail, used only if that is the sender's own mailbox. */
   thread: { mailbox: string; threadId: string } | null;
+  /** Whether to add the sender's Gmail signature, which the server reads from Gmail itself. */
+  signature: boolean;
 };
 
 export type ParsedSendRequest = { ok: true; value: SendRequest } | { ok: false; error: string };
@@ -109,6 +111,7 @@ export function parseSendRequest(body: unknown): ParsedSendRequest {
       inReplyTo: idsIn(input.inReplyTo)[0] ?? null,
       references: references.length > 0 ? references.join(" ") : null,
       thread: thread(input.thread),
+      signature: input.signature === true,
     },
   };
 }

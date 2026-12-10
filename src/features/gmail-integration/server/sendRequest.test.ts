@@ -44,6 +44,7 @@ describe("parseSendRequest", () => {
       inReplyTo: "<b@x>",
       references: "<a@x> <b@x>",
       thread: { mailbox: "josh@co.com", threadId: "19abc123def" },
+      signature: false,
     });
   });
 
@@ -69,7 +70,17 @@ describe("parseSendRequest", () => {
       inReplyTo: null,
       references: null,
       thread: null,
+      signature: false,
     });
+  });
+
+  it("adds the signature only when asked for with true", () => {
+    expect(ok({ to: ["a@x.com"], subject: "Hi", text: "Hello", signature: true }).signature).toBe(
+      true,
+    );
+    expect(ok({ to: ["a@x.com"], subject: "Hi", text: "Hello", signature: "yes" }).signature).toBe(
+      false,
+    );
   });
 
   it("accepts a request with only a Cc or only a Bcc, but not with nobody to send to", () => {

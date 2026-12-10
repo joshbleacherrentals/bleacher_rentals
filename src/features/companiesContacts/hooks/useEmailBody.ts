@@ -53,7 +53,7 @@ export function useEmailBody(
   });
 
   if (typed !== null)
-    return { body: { bodyText: typed, bodyHtml: null }, error: null, retry: () => {} };
+    return { body: { bodyText: typed.text, bodyHtml: typed.html }, error: null, retry: () => {} };
   return {
     body: query.data ?? null,
     error: query.error ? query.error.message : null,

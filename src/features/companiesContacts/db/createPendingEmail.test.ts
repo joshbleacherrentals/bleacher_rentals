@@ -88,6 +88,6 @@ describe("createPendingEmail", () => {
 
   it("keeps the text in this tab, so the email opens to it until the server saves its body", async () => {
     const id = await createPendingEmail(params);
-    expect(pendingBody(id)).toBe("Sounds good.");
+    expect(pendingBody(id)).toEqual({ text: "Sounds good.", html: null });
   });
 });

@@ -269,3 +269,18 @@ export async function listLatestMessages(
   const { ids } = await listMessageIds(accessToken, undefined, count);
   return Promise.all(ids.map((id) => getMessageSummary(accessToken, id)));
 }
+
+/**
+ * The signature set in Gmail for `address` (Settings > Signature: the default signature of that
+ * send-as address), as Gmail's HTML, or null when it has none. Needs only read access.
+ */
+export async function getSendAsSignature(
+  accessToken: string,
+  address: string,
+): Promise<string | null> {
+  const sendAs = await gmailGet<{ signature?: string }>(
+    accessToken,
+    `/settings/sendAs/${encodeURIComponent(address)}`,
+  );
+  return sendAs.signature?.trim() ? sendAs.signature : null;
+}

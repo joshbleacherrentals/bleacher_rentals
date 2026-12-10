@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Maximize2, Minus } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Maximize2, Minus, X } from "lucide-react";
+import { AppTooltip } from "@/components/AppTooltip";
 import { createErrorToastNoThrow } from "@/components/toasts/ErrorToast";
 import { Button } from "@/components/ui/button";
 import { useCurrentUser } from "@/hooks/db/useCurrentUser";
@@ -9,11 +10,14 @@ import { createPendingEmail } from "../db/createPendingEmail";
 import { sendPendingEmail } from "../db/sendPendingEmail";
 import { useContactDirectory } from "../hooks/useContactDirectory";
 import type { ThreadMessage } from "../hooks/useEmailThread";
+import { useEmailSignature } from "../hooks/useEmailSignature";
 import { useForwardedText } from "../hooks/useForwardedText";
 import { personWithAddress, replyAllRecipients, replyRecipients } from "../logic/emailActivity";
 import { forwardedMessageText } from "../logic/emailForward";
+import { composeEmailBodies } from "../logic/emailSignature";
 import { forwardSubject, replyReferences, replySubject, type ReplyMode } from "../logic/emailReply";
 import { namesByAddress, recipientSummary } from "../logic/recipientList";
+import { EmailHtmlFrame } from "./EmailMessageBody";
 import { ReplyRecipients } from "./ReplyRecipients";
 
 /** What the minimized card says: what it is, and to whom once that is known. */
@@ -145,6 +149,19 @@ export function ReplyBox({
   );
   const [text, setText] = useState("");
   const textarea = useRef<HTMLTextAreaElement>(null);
+  // The text area grows with the text and the area around it scrolls, the signature under it.
+  const writing = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const box = textarea.current;
+    if (!box) return;
+    box.style.height = "auto";
+    box.style.height = `${box.scrollHeight}px`;
+  }, [text, minimized]);
+
+  // The sender's signature from their own Gmail, under what they type, as it will be sent; it can
+  // be left off this one email. The server reads it again from Gmail when it sends.
+  const signature = useEmailSignature();
+  const [withSignature, setWithSignature] = useState(true);
 
   // A Compose has a subject of its own to write; a reply's is made from the email it answers.
   const [subjectText, setSubjectText] = useState("");
@@ -171,7 +188,7 @@ export function ReplyBox({
     if (wasEmpty) {
       requestAnimationFrame(() => {
         textarea.current?.setSelectionRange(0, 0);
-        if (textarea.current) textarea.current.scrollTop = 0;
+        if (writing.current) writing.current.scrollTop = 0;
       });
     }
   }, [mode, forwarded.text, replyingTo, text]);
@@ -215,17 +232,22 @@ export function ReplyBox({
         ? { mailbox: replyingTo.mailbox, threadId: replyingTo.gmailThreadId }
         : null;
 
+    const addSignature = withSignature && signature.html !== null;
     try {
-      const emailMessageUuid = await createPendingEmail({
-        contactUuid,
-        sender: { address: ownAddress, name: fullName || null },
-        to: recipients,
-        cc,
-        subject,
-        text,
-        inReplyTo,
-        references,
-      });
+      const emailMessageUuid = await createPendingEmail(
+        {
+          contactUuid,
+          sender: { address: ownAddress, name: fullName || null },
+          to: recipients,
+          cc,
+          subject,
+          text,
+          inReplyTo,
+          references,
+        },
+        // Shown until the server saves what it sent, which has the signature read afresh.
+        composeEmailBodies(text, addSignature ? signature.html : null),
+      );
       onSent();
 
       // Not awaited: the box is gone by now. The email itself shows how it went; the toast makes
@@ -240,6 +262,7 @@ export function ReplyBox({
         inReplyTo,
         references,
         thread,
+        signature: addSignature,
       }).then((result) => {
         if (!result.ok) createErrorToastNoThrow([result.message]);
       });
@@ -345,16 +368,59 @@ export function ReplyBox({
           className="block w-full shrink-0 border-b border-gray-200 px-4 py-2 text-sm font-medium text-gray-900 outline-none placeholder:font-normal placeholder:text-gray-400"
         />
       )}
-      <textarea
-        ref={textarea}
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-        // Going to type folds the header back to the one line.
-        onFocus={() => setShowAddresses(false)}
-        aria-label={mode === "compose" ? "Message" : "Reply"}
-        placeholder={mode === "compose" ? "Write your email..." : "Write your reply..."}
-        className="block min-h-0 w-full flex-1 resize-none overflow-y-auto p-4 text-sm text-gray-900 outline-none placeholder:text-gray-400"
-      />
+      <div
+        ref={writing}
+        // A click below the text, in the empty part, is a click in the text.
+        onClick={(event) => {
+          if (event.target === event.currentTarget) textarea.current?.focus();
+        }}
+        className="min-h-0 flex-1 cursor-text overflow-y-auto"
+      >
+        <textarea
+          ref={textarea}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          // Going to type folds the header back to the one line.
+          onFocus={() => setShowAddresses(false)}
+          aria-label={mode === "compose" ? "Message" : "Reply"}
+          placeholder={mode === "compose" ? "Write your email..." : "Write your reply..."}
+          rows={4}
+          className="block min-h-24 w-full resize-none overflow-hidden p-4 text-sm text-gray-900 outline-none placeholder:text-gray-400"
+        />
+        {signature.html !== null &&
+          (withSignature ? (
+            <div className="group relative cursor-default px-4 pb-4" aria-label="Your signature">
+              <div className="text-sm text-gray-500">--</div>
+              {/* The email frame, as the email shows it; its own 12px margin is taken back here. */}
+              <EmailHtmlFrame
+                title="Your signature"
+                html={signature.html}
+                source={{ mailbox: "", googleId: "" }}
+                attachments={[]}
+                minHeight={40}
+                inset="-mx-3 -mt-3"
+              />
+              <AppTooltip content="Leave the signature off this email">
+                <button
+                  type="button"
+                  onClick={() => setWithSignature(false)}
+                  aria-label="Remove the signature"
+                  className="absolute right-3 top-0 inline-flex size-6 cursor-pointer items-center justify-center rounded text-gray-400 opacity-0 transition-opacity hover:bg-gray-100 hover:text-gray-900 focus-visible:opacity-100 group-hover:opacity-100"
+                >
+                  <X className="size-4" />
+                </button>
+              </AppTooltip>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setWithSignature(true)}
+              className="mx-4 mb-4 cursor-pointer text-xs text-gray-500 underline-offset-2 hover:text-gray-900 hover:underline"
+            >
+              Add signature
+            </button>
+          ))}
+      </div>
       {/* The text area scrolls on its own, so this stays at the bottom of the box in view. */}
       <div className="flex shrink-0 items-center gap-3 border-t border-gray-200 px-4 py-3">
         {/* bg-darkBlue is the brand's dark blue (see globals.css); px-8 is 32px each side. */}

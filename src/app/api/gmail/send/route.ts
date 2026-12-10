@@ -9,9 +9,11 @@ import {
 } from "@/features/gmail-integration/server/delegatedAuth";
 import {
   getMessageSummary,
+  getSendAsSignature,
   GmailApiError,
   sendRawMessage,
 } from "@/features/gmail-integration/server/gmailMessages";
+import { composeEmailBodies } from "@/features/companiesContacts/logic/emailSignature";
 import {
   detailsRowsFor,
   saveDetailsRows,
@@ -54,7 +56,12 @@ import { NextRequest, NextResponse } from "next/server";
  *
  *   POST /api/gmail/send
  *   { emailMessageUuid: string, to: string[], cc?: string[], bcc?: string[], subject: string,
- *     text: string, inReplyTo?: string, references?: string, thread?: { mailbox, threadId } }
+ *     text: string, inReplyTo?: string, references?: string, thread?: { mailbox, threadId },
+ *     signature?: boolean }
+ *
+ * With `signature: true` the sender's signature is read from their own Gmail (never taken from the
+ * request) and the email goes out as text and HTML, the signature after the text (see
+ * emailSignature.ts). If Gmail will not give the signature, the email is sent without it.
  *   -> { ok: true, recorded: boolean }  (recorded is false when its row could not be updated)
  */
 export async function POST(req: NextRequest) {
@@ -160,6 +167,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // A missing signature is no reason not to send.
+    let signatureHtml: string | null = null;
+    if (request.signature) {
+      try {
+        signatureHtml = await getSendAsSignature(accessToken, sender);
+      } catch (error) {
+        console.error(`Gmail send: could not read ${sender}'s signature; sending without:`, error);
+      }
+    }
+    const bodies = composeEmailBodies(request.text, signatureHtml);
+
     const name = [user.first_name, user.last_name].filter(Boolean).join(" ") || null;
     const raw = buildRawMessage({
       from: { name, address: sender },
@@ -167,7 +185,8 @@ export async function POST(req: NextRequest) {
       cc: request.cc,
       bcc: request.bcc,
       subject: request.subject,
-      text: request.text,
+      text: bodies.text,
+      html: bodies.html,
       inReplyTo: request.inReplyTo,
       references: request.references,
     });
@@ -203,14 +222,14 @@ export async function POST(req: NextRequest) {
           `Gmail send: sent, but there was no unsent email ${request.emailMessageUuid} to update.`,
         );
       } else {
-        // Its body, which the page does not save (bodies are not synced). What was sent is the
-        // text, so that is the body: no need to read it back from Gmail.
+        // Its body, which the page does not save (bodies are not synced). What was sent is known,
+        // so that is the body: no need to read it back from Gmail.
         try {
           await saveDetailsRows(
             supabaseDetailsStore(admin),
             detailsRowsFor(
               request.emailMessageUuid,
-              { text: request.text, html: null, attachments: [] },
+              { text: bodies.text, html: bodies.html, attachments: [] },
               new Date().toISOString(),
             ),
           );

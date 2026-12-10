@@ -13,6 +13,8 @@ export type SendReplyPayload = {
   inReplyTo: string | null;
   references: string | null;
   thread: { mailbox: string; threadId: string } | null;
+  /** Add the sender's Gmail signature: the server reads it from Gmail. */
+  signature: boolean;
 };
 
 /**

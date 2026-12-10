@@ -1,4 +1,6 @@
-// Builds the message Gmail is asked to send: plain UTF-8 text with a From, To, Cc, Bcc, Subject and
+import { randomUUID } from "node:crypto";
+
+// Builds the message Gmail is asked to send: UTF-8 text, or text and HTML, with a From, To, Cc, Bcc, Subject and
 // the reply headers, as the base64url string `users.messages.send` takes. Every value that goes into
 // a header is checked or cleaned here as well as by the request check (sendRequest.ts), so no
 // input can add a header or a recipient of its own.
@@ -10,6 +12,8 @@ export type OutgoingEmail = {
   bcc: string[];
   subject: string;
   text: string;
+  /** The same email as HTML (with the sender's signature), sent alongside the text; or null. */
+  html?: string | null;
   /** The Message-ID of the email being answered, as saved: `<id@host>`. */
   inReplyTo: string | null;
   /** Message-IDs, space separated: the conversation so far. */
@@ -78,15 +82,33 @@ export function buildRawMessage(email: OutgoingEmail): string {
   const references = idsIn(email.references);
   if (references.length > 0) headers.push(`References: ${references.join(" ")}`);
 
-  headers.push(
-    "MIME-Version: 1.0",
-    'Content-Type: text/plain; charset="UTF-8"',
-    "Content-Transfer-Encoding: base64",
+  headers.push("MIME-Version: 1.0");
+
+  if (!email.html) {
+    headers.push(...textPartHeaders("plain"));
+    return encode(`${headers.join("\r\n")}\r\n\r\n${base64Lines(email.text)}`);
+  }
+
+  // Text and HTML, the reader's mail app showing the one it can.
+  const boundary = `br-${randomUUID().replace(/-/g, "")}`;
+  headers.push(`Content-Type: multipart/alternative; boundary="${boundary}"`);
+  const part = (kind: "plain" | "html", content: string) =>
+    `--${boundary}\r\n${textPartHeaders(kind).join("\r\n")}\r\n\r\n${base64Lines(content)}`;
+  const body = [part("plain", email.text), part("html", email.html), `--${boundary}--`].join(
+    "\r\n",
   );
-
-  // CRLF line breaks, then base64 in lines of at most 76 characters.
-  const body = Buffer.from(email.text.replace(/\r?\n/g, "\r\n"), "utf8").toString("base64");
-  const wrapped = body.match(/.{1,76}/g)?.join("\r\n") ?? "";
-
-  return Buffer.from(`${headers.join("\r\n")}\r\n\r\n${wrapped}`, "utf8").toString("base64url");
+  return encode(`${headers.join("\r\n")}\r\n\r\n${body}\r\n`);
 }
+
+const textPartHeaders = (kind: "plain" | "html") => [
+  `Content-Type: text/${kind}; charset="UTF-8"`,
+  "Content-Transfer-Encoding: base64",
+];
+
+/** CRLF line breaks, then base64 in lines of at most 76 characters. */
+function base64Lines(content: string): string {
+  const body = Buffer.from(content.replace(/\r?\n/g, "\r\n"), "utf8").toString("base64");
+  return body.match(/.{1,76}/g)?.join("\r\n") ?? "";
+}
+
+const encode = (message: string) => Buffer.from(message, "utf8").toString("base64url");
