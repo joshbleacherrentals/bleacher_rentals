@@ -300,6 +300,24 @@ describe("replyAllRecipients", () => {
     );
   });
 
+  it("keeps a colleague who sent the email in the conversation", () => {
+    // Mike answered the client from his mailbox; Josh's Reply all reaches both of them.
+    const fromColleague = {
+      direction: "sent" as const,
+      fromHeader: "Mike <mike@co.com>",
+      toHeader: "Pat Smith <pat@xyz.com>",
+      ccHeader: "",
+    };
+
+    expect(replyAllRecipients(fromColleague, "josh@co.com")).toEqual({
+      to: [
+        { name: "Pat Smith", address: "pat@xyz.com" },
+        { name: "Mike", address: "mike@co.com" },
+      ],
+      cc: [],
+    });
+  });
+
   it("answers whoever an email we sent went to, and copies whoever we copied", () => {
     const sent = {
       direction: "sent" as const,
