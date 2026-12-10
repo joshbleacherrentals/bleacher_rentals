@@ -7,7 +7,7 @@ const TABS = [
   { value: "billing", label: "Billing" },
   { value: "files", label: "Files" },
   { value: "log", label: "Log" },
-  { value: "messages", label: "Messages" },
+  { value: "messages", label: "Communication" },
 ] as const;
 
 const SUBMISSION_TAB = { value: "submission", label: "Submission" } as const;

@@ -6,8 +6,8 @@
 const SNIPPET_LENGTH = 100;
 
 export type PendingEmailInput = {
-  /** New ids for the EmailMessages row, its link to the contact and its body. */
-  ids: { message: string; link: string; details: string };
+  /** New ids for the EmailMessages row and its link to the contact. */
+  ids: { message: string; link: string };
   /** When it was written, as an ISO time. */
   now: string;
   contactUuid: string;
@@ -43,13 +43,6 @@ export type PendingEmail = {
     error_text: null;
   };
   link: { id: string; created_at: string; contact_uuid: string; email_message_uuid: string };
-  details: {
-    id: string;
-    created_at: string;
-    email_message_uuid: string;
-    body_text: string;
-    body_html: null;
-  };
 };
 
 /** `"Name" <address>`, or just the address: the way Gmail returns the From of an email we send. */
@@ -63,7 +56,10 @@ export function pendingSnippet(text: string): string {
   return text.replace(/\s+/g, " ").trim().slice(0, SNIPPET_LENGTH);
 }
 
-/** The rows to save at once when a reply is sent: the email, its link to the contact, its body. */
+/**
+ * The rows to save at once when a reply is sent: the email and its link to the contact. Its body is
+ * saved by the server once Gmail has taken it (bodies are not synced; see pendingBodies.ts).
+ */
 export function buildPendingEmail(input: PendingEmailInput): PendingEmail {
   const mailbox = input.sender.address.trim().toLowerCase();
   const { message: id } = input.ids;
@@ -93,13 +89,6 @@ export function buildPendingEmail(input: PendingEmailInput): PendingEmail {
       created_at: input.now,
       contact_uuid: input.contactUuid,
       email_message_uuid: id,
-    },
-    details: {
-      id: input.ids.details,
-      created_at: input.now,
-      email_message_uuid: id,
-      body_text: input.text,
-      body_html: null,
     },
   };
 }

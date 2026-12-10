@@ -6,8 +6,10 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Forward, Reply, ReplyAll } from "lucide-react";
 import { createErrorToastNoThrow } from "@/components/toasts/ErrorToast";
 import { discardUnsentEmail } from "../db/unsentEmail";
+import { useEmailBack } from "../hooks/useEmailBack";
 import { useEmailSendBlock } from "../hooks/useEmailSendBlock";
 import { useEmailThread } from "../hooks/useEmailThread";
+import type { SavedDraft } from "../logic/emailDraft";
 import type { ReplyMode } from "../logic/emailReply";
 import { EmailActionButton } from "./EmailActionButton";
 import { EmailThreadMessage } from "./EmailThreadMessage";
@@ -31,14 +33,18 @@ export function EmailView({
   emailMessageUuid: string;
 }) {
   const router = useRouter();
-  const backHref = `/contacts/${contactUuid}`;
+  // Back to where the email was opened from: a quote's Communication tab, or the contact's page.
+  const back = useEmailBack(contactUuid);
+  const backHref = back.href;
   const { messages, isLoading } = useEmailThread(emailMessageUuid);
 
   // A reply answers the newest email that was really sent or received. One still being sent, or
-  // that failed, has no Message-ID yet to thread a reply under.
+  // that failed, has no Message-ID yet to thread a reply under; a draft answers nothing yet.
+  const sentOrReceived = messages.filter((message) => message.status !== "draft");
   const replyTarget =
-    [...messages].reverse().find((message) => message.status === "success") ??
-    messages[messages.length - 1];
+    [...sentOrReceived].reverse().find((message) => message.status === "success") ??
+    sentOrReceived[sentOrReceived.length - 1] ??
+    null;
 
   // Throws away an email that could not be sent. Discarding the one this page was opened on leaves
   // nothing to show, so it goes back to the contact.
@@ -62,6 +68,41 @@ export function EmailView({
   // show), and whether that box is minimized to a small card.
   const [replyMode, setReplyMode] = useState<ReplyMode | null>(null);
   const [minimized, setMinimized] = useState(false);
+  // The draft open in the box, if the box was opened from one (only the user's own are synced).
+  const [openDraft, setOpenDraft] = useState<SavedDraft | null>(null);
+  const closeBox = () => {
+    setReplyMode(null);
+    setOpenDraft(null);
+    setMinimized(false);
+  };
+  const openDraftBox = (draft: SavedDraft) => {
+    // The box already open is the one writing it (or another draft, to close first).
+    if (replyMode) {
+      setMinimized(false);
+      return;
+    }
+    setOpenDraft(draft);
+    setReplyMode(draft.mode);
+    setMinimized(false);
+  };
+  // A thread with a draft in it opens with the box on that draft, as it was left.
+  const draftOpened = useRef(false);
+  useEffect(() => {
+    if (isLoading || draftOpened.current) return;
+    draftOpened.current = true;
+    const draft =
+      messages.find((message) => message.key === emailMessageUuid)?.draft ??
+      messages.find((message) => message.draft)?.draft;
+    if (draft) openDraftBox(draft);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLoading, messages, emailMessageUuid]);
+
+  // A thread that was only a draft is gone once that draft is discarded: back to where it came from.
+  const hadMessages = useRef(false);
+  useEffect(() => {
+    if (messages.length > 0) hadMessages.current = true;
+    else if (!isLoading && hadMessages.current) router.push(backHref);
+  }, [messages.length, isLoading, router, backHref]);
   // The footer's buttons, in order.
   const footerActions = [
     { label: "Reply", Icon: Reply, onClick: () => setReplyMode("reply") },
@@ -106,7 +147,7 @@ export function EmailView({
           className="inline-flex items-center gap-1.5 text-sm text-gray-500 transition-colors hover:text-gray-700"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          Back to emails
+          {back.label}
         </Link>
         <h1 className="text-xl font-semibold text-gray-900">{subject}</h1>
         {messages.length > 1 && (
@@ -123,8 +164,10 @@ export function EmailView({
           <div key={message.key} ref={message.key === emailMessageUuid ? opened : undefined}>
             <EmailThreadMessage
               message={message}
-              open={open.has(message.key)}
-              onToggle={() => toggle(message.key)}
+              // A draft has no body on the server to load: it is read in the box.
+              open={!message.draft && open.has(message.key)}
+              // A draft opens in the box rather than as a row.
+              onToggle={() => (message.draft ? openDraftBox(message.draft) : toggle(message.key))}
               onDiscard={() => void discard(message.key)}
             />
           </div>
@@ -147,19 +190,20 @@ export function EmailView({
             }`}
           >
             <ReplyBox
+              // A different draft is a different box.
+              key={openDraft?.id ?? "new"}
               contactUuid={contactUuid}
               replyingTo={replyTarget}
               mode={replyMode}
               minimized={minimized}
               onMinimize={() => setMinimized(true)}
               onRestore={() => setMinimized(false)}
-              onSent={() => {
-                setReplyMode(null);
-                setMinimized(false);
-              }}
+              onSent={closeBox}
+              onClose={closeBox}
+              draft={openDraft}
             />
           </div>
-        ) : (
+        ) : replyTarget === null ? null : (
           <div className="sticky bottom-0 z-10 mt-auto flex flex-wrap gap-2 border-t border-gray-200 bg-white pb-5 pl-18 pr-6 pt-3">
             {footerActions.map(({ label, Icon, onClick }) => (
               <EmailActionButton

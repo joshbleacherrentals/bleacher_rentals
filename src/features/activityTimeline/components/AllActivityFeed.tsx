@@ -1,5 +1,7 @@
 "use client";
 
+import { useHere } from "@/features/companiesContacts/hooks/useEmailBack";
+import { emailMessageHref } from "@/features/companiesContacts/logic/emailBack";
 import { useMemo } from "react";
 import Link from "next/link";
 import { Lock, Mail, MessageSquare } from "lucide-react";
@@ -34,6 +36,8 @@ export function AllActivityFeed({
   onOpen: (filter: TimelineFilter) => void;
 }) {
   const emails = useContactEmailMessages(contactUuid ?? NOTHING);
+  // An email opened from here comes back here (a contact's page, or a quote's Messages).
+  const here = useHere();
   const calls = useCalls(phoneE164);
   const texts = useTexts(phoneE164);
   const chat = useEventMessages(internalEventUuid ?? NOTHING);
@@ -84,7 +88,7 @@ export function AllActivityFeed({
                 <EmailItem
                   key={item.key}
                   email={item.email}
-                  href={`/contacts/${contactUuid}/email-message/${item.email.key}`}
+                  href={emailMessageHref(contactUuid ?? "", item.email.key, here)}
                 />
               );
             case "text":

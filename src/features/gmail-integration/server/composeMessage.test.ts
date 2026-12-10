@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildRawMessage, type OutgoingEmail } from "./composeMessage";
+import { buildMimeMessage, buildRawMessage, type OutgoingEmail } from "./composeMessage";
 
 const email = (over: Partial<OutgoingEmail> = {}): OutgoingEmail => ({
   from: { name: "Josh Redgrift", address: "josh@co.com" },
@@ -151,5 +151,67 @@ describe("buildRawMessage", () => {
     expect(headers.has("In-Reply-To")).toBe(false);
     expect(headers.has("References")).toBe(false);
     expect(headers.has("Bcc")).toBe(false);
+  });
+
+  it("sends text and HTML as alternatives when there is HTML, each part in base64", () => {
+    const { headers, message } = read(
+      buildRawMessage(email({ text: "Hi\n-- \nJosh", html: "<div>Hi</div><b>Josh é</b>" })),
+    );
+
+    const boundary = /boundary="([^"]+)"/.exec(headers.get("Content-Type")!)?.[1];
+    expect(headers.get("Content-Type")).toMatch(
+      /^multipart\/alternative; boundary="br-[0-9a-f]+"$/,
+    );
+    expect(headers.get("MIME-Version")).toBe("1.0");
+
+    const parts = message.split(`--${boundary}`).slice(1, -1);
+    const decoded = parts.map((part) => {
+      const [head, body] = part.replace(/^\r\n/, "").split("\r\n\r\n");
+      return { head, content: Buffer.from(body.replace(/\r\n/g, ""), "base64").toString("utf8") };
+    });
+    expect(decoded.map((part) => part.head.split("\r\n")[0])).toEqual([
+      'Content-Type: text/plain; charset="UTF-8"',
+      'Content-Type: text/html; charset="UTF-8"',
+    ]);
+    expect(decoded[0].content).toBe("Hi\r\n-- \r\nJosh");
+    expect(decoded[1].content).toBe("<div>Hi</div><b>Josh é</b>");
+    expect(message.trimEnd().endsWith(`--${boundary}--`)).toBe(true);
+  });
+
+  it("sends files after the text, in a mixed message, each named and in base64", () => {
+    const pdf = Buffer.from("%PDF-1.4 bytes");
+    const mime = buildMimeMessage(
+      email({
+        html: "<div>Hi</div>",
+        attachments: [
+          { fileName: "Lien discharge.pdf", contentType: "application/pdf", bytes: pdf },
+          { fileName: 'Résumé "final".docx', contentType: "not a type", bytes: Buffer.from("x") },
+        ],
+      }),
+    );
+
+    const outer = /Content-Type: multipart\/mixed; boundary="([^"]+)"/.exec(mime)?.[1];
+    expect(outer).toBeDefined();
+    const parts = mime.split(`--${outer}`).slice(1, -1);
+    expect(parts).toHaveLength(3);
+    expect(parts[0]).toMatch(/Content-Type: multipart\/alternative; boundary=/);
+    expect(parts[1]).toContain('Content-Type: application/pdf; name="Lien discharge.pdf"');
+    expect(parts[1]).toContain('Content-Disposition: attachment; filename="Lien discharge.pdf"');
+    expect(Buffer.from(parts[1].split("\r\n\r\n")[1].replace(/\r\n/g, ""), "base64")).toEqual(pdf);
+    // Quotes dropped; a name that is not ASCII is also given in UTF-8.
+    expect(parts[2]).toContain('Content-Type: application/octet-stream; name="R_sum_ final.docx"');
+    expect(parts[2]).toContain(
+      "filename=\"R_sum_ final.docx\"; filename*=UTF-8''R%C3%A9sum%C3%A9%20final.docx",
+    );
+    expect(mime.trimEnd().endsWith(`--${outer}--`)).toBe(true);
+    expect(/^[\x00-\x7f]*$/.test(mime)).toBe(true);
+  });
+
+  it("is the same message, encoded, for the JSON endpoint", () => {
+    const one = email({ text: "Hi" });
+    const raw = Buffer.from(buildRawMessage(one), "base64url").toString("utf8");
+    expect(raw.replace(/br-[0-9a-f]+/g, "B")).toBe(
+      buildMimeMessage(one).replace(/br-[0-9a-f]+/g, "B"),
+    );
   });
 });
