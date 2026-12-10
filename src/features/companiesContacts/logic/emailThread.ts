@@ -55,29 +55,74 @@ const timeOf = (row: ThreadRow) => {
   return Number.isNaN(time) ? -Infinity : time;
 };
 
+/** A Gmail thread is only a thread inside one mailbox, so it is named by both. */
+const gmailThreadOf = (row: Pick<ThreadRow, "mailbox" | "google_thread_id">) =>
+  row.mailbox && row.google_thread_id ? `${row.mailbox}|${row.google_thread_id}` : null;
+
+/** What ties rows to a thread: their roots, and their Gmail threads (as `mailbox|thread id`). */
+export type ThreadKeys = { roots: string[]; gmailThreads: { mailbox: string; threadId: string }[] };
+
+/** The roots and Gmail threads of `rows`, each once, sorted: what to look up to widen a thread. */
+export function threadKeysOf(rows: ThreadRow[]): ThreadKeys {
+  const roots = new Set<string>();
+  const gmailThreads = new Map<string, { mailbox: string; threadId: string }>();
+  for (const row of rows) {
+    const root = threadRoot(row);
+    if (root) roots.add(root);
+    const key = gmailThreadOf(row);
+    if (key) gmailThreads.set(key, { mailbox: row.mailbox!, threadId: row.google_thread_id! });
+  }
+  return {
+    roots: [...roots].sort(),
+    gmailThreads: [...gmailThreads.entries()]
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([, v]) => v),
+  };
+}
+
 /**
- * The emails of `openedId`'s thread out of `rows`, oldest first. An email is in the thread when it
- * has the same root, or, for emails saved before the headers were kept, the same Gmail thread in the
- * same mailbox (Gmail's thread ids belong to one mailbox, so they are never compared across
- * mailboxes). An email in several mailboxes is listed once, as the opened copy if it is that one.
- * Empty when the opened email is not among `rows`.
+ * The emails of `openedId`'s thread out of `rows`, oldest first. Two emails are in one thread when
+ * they share a root, or sit in the same Gmail thread of the same mailbox (Gmail's thread ids belong
+ * to one mailbox, so they are never compared across mailboxes), and that is followed as far as it
+ * goes: an email joined through its Gmail thread brings its own root's emails, and so on. So the
+ * thread is the same whichever of its emails is opened, even when a mail client restarted the
+ * References chain part-way, or the emails were saved before the headers were kept. An email in
+ * several mailboxes is listed once, as the opened copy if it is that one. Empty when the opened
+ * email is not among `rows`.
  */
-export function selectThread(openedId: string, rows: ThreadRow[]): ThreadRow[] {
+export function selectThread<R extends ThreadRow>(openedId: string, rows: R[]): R[] {
   const opened = rows.find((row) => row.id === openedId);
   if (!opened) return [];
 
-  const root = threadRoot(opened);
-  const inThread = rows.filter(
-    (row) =>
-      row.id === opened.id ||
-      (root !== null && threadRoot(row) === root) ||
-      (row.mailbox === opened.mailbox &&
-        row.google_thread_id !== null &&
-        row.google_thread_id === opened.google_thread_id),
-  );
+  const roots = new Set<string>();
+  const gmailThreads = new Set<string>();
+  const inThread: R[] = [];
+  const taken = new Set<string>();
+  const take = (row: R) => {
+    taken.add(row.id);
+    inThread.push(row);
+    const root = threadRoot(row);
+    if (root) roots.add(root);
+    const thread = gmailThreadOf(row);
+    if (thread) gmailThreads.add(thread);
+  };
+
+  take(opened);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const row of rows) {
+      if (taken.has(row.id)) continue;
+      const root = threadRoot(row);
+      const thread = gmailThreadOf(row);
+      if ((root !== null && roots.has(root)) || (thread !== null && gmailThreads.has(thread))) {
+        take(row);
+        grew = true;
+      }
+    }
+  }
 
   // One entry per email: the opened copy, else the copy with the lowest id.
-  const byEmail = new Map<string, ThreadRow>();
+  const byEmail = new Map<string, R>();
   for (const row of [...inThread].sort((a, b) => (a.id < b.id ? -1 : 1))) {
     const key = messageIdsIn(row.google_message_id)[0] ?? `row:${row.id}`;
     const kept = byEmail.get(key);

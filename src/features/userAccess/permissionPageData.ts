@@ -29,7 +29,7 @@ export const ROLE_DESCRIPTIONS: Record<WebRole, string> = {
   account_manager:
     "Manages their own assigned bleachers, drivers, and events. Cannot delete or modify company-wide data, other managers' records, or anything outside their own scope. A low-risk role to add without worrying about unintended changes to shared data.",
   developer:
-    "Access to the product roadmap and the internal Dev Tools pages (Sync Health, Performance, Stripe Checkout, Damage Photos, QBO Sales Tax, Allowed Emails, Python Health).",
+    "Access to the product roadmap and the internal Dev Tools pages (Sync Health, Performance, Stripe Checkout, Damage Photos, QBO Sales Tax, Allowed Emails, Python Health, Allô Sample, Allô Backfill, Email Bodies Backfill, Contact Emails Backfill). The backfills save calls, texts, contacts' emails and email bodies into the database without showing them; developers still cannot read contacts' emails.",
   viewer: "Read-only access to operational data. Cannot create, edit, or delete anything.",
   driver:
     "Access to the mobile driver app only. Cannot access the web dashboard at all, and has no permissions related to the web dashboard features.",
@@ -601,7 +601,7 @@ export const PERMISSIONS: PermissionEntry[] = [
   {
     label: "Send Emails",
     description:
-      "Replying to a contact's email from their page (the Compose button on their Emails tab, also under Emails in a quote's Messages, and the Reply, Reply all and Forward buttons on an email, with their box). The email goes out from your own company mailbox, so it comes from you and nobody can send as someone else. That also means your account's email has to be a @bleacherrentals.com address, whatever your role: without one the buttons are dimmed and say so. Both rules are enforced on the server, not just by the page. In the development environment an email can only go to the addresses on the Allowed Emails list. This is separate from Send To Client, which sends a quote.",
+      "Replying to a contact's email from their page (the Compose button on their Emails tab, also under Emails in a quote's Communication tab, and the Reply, Reply all and Forward buttons on an email, with their box). The email goes out from your own company mailbox, so it comes from you and nobody can send as someone else. It carries the signature you set in your own Gmail (Settings > Signature), shown under what you type, with an x to leave it off one email; to change it, change it in Gmail. Files can be attached with the paperclip or dropped on the box, up to 25 MB in all (Gmail's limit); each uploads at once and Send waits until they have. What you write is saved as a draft from the first character or file, so it is still there after a reload: the x closes the box and keeps it, the bin throws it away. Your drafts and their files are seen only by you, enforced in the database. That also means your account's email has to be a @bleacherrentals.com address, whatever your role: without one the buttons are dimmed and say so. Both rules are enforced on the server, not just by the page. In the development environment an email can only go to the addresses on the Allowed Emails list. This is separate from Send To Client, which sends a quote.",
     category: "Day to Day Operations",
     roles: {
       admin: full("Can send a reply to any contact's email, from their own mailbox."),
@@ -624,7 +624,7 @@ export const PERMISSIONS: PermissionEntry[] = [
   {
     label: "Pull Emails from Gmail",
     description:
-      "The Pull from Gmail button on a contact's Emails tab. It searches every company mailbox for the contact's address and saves what it finds onto the contact, so the emails from before the app started following the mailboxes show up. New emails are added to a contact automatically; nobody has to press the button for those. It never pulls an address at a company domain or on the Blocked Emails list. Enforced on the server, not just by the page.",
+      "The Pull from Gmail button on a contact's Emails tab. Nobody needs it day to day: whenever anyone creates a contact or changes a contact's email, whatever their role, the server searches every company mailbox for that address and saves the contact's past emails, with their contents, by itself (and a daily check catches any it missed). New emails are added to a contact automatically too. The button is a manual refresh for the roles below. It never pulls an address at a company domain or on the Blocked Emails list. Enforced on the server, not just by the page.",
     category: "Day to Day Operations",
     roles: {
       admin: full("Can pull any contact's emails from Gmail."),
@@ -643,9 +643,28 @@ export const PERMISSIONS: PermissionEntry[] = [
     },
   },
   {
+    label: "Email Attachments",
+    description:
+      "The files on an email a contact sent or received, shown as cards under the email the way Gmail shows them. Pictures and PDFs open in a preview; anything else, and the download button on every card, downloads the file. Pictures inside an email's text, such as a logo, show in place. The files are fetched from the company mailbox each time someone opens one and are never stored in the app. Whoever can open the email can open its files; enforced on the server, not just by the page.",
+    category: "Day to Day Operations",
+    roles: {
+      admin: full("Can open and download the files on any contact's email."),
+      account_manager: full("Can open and download the files on any contact's email."),
+      developer: none(
+        "The Companies & Contacts page is hidden from this role, and the server refuses the files too.",
+      ),
+      viewer: full(
+        "Can open and download the files on any contact's email, as they can read the email.",
+      ),
+      driver: none("Drivers only have access to the Driver Mobile App."),
+      maintainer: none(MAINTAINER_NO_ACCESS_NOTE),
+      accountant: full("Can open and download the files on any contact's email."),
+    },
+  },
+  {
     label: "Calls and Texts from Allô",
     description:
-      "Calls and texts in a contact's Activities, which shows All (emails, calls and texts together, newest first) or one kind at a time. A quote's Messages tab, also on the accountant's invoice page, is the same timeline for one of the quote's contacts (a button each for main and finance), plus the quote's internal chat as read-only rows in All and in full under Internal; there it shows everything with that person, not only what is about the quote. Calls and texts list every Allô call and text with the contact's phone number, newest first, so every contact sharing an office number sees that number's history. A call opens to its AI summary, its recording and its transcript; a text shows its pictures when clicked. Recordings and pictures are fetched from Allô when opened, never stored. Read-only: calls and texts are made in Allô, and the app only copies them in. Enforced on the server and by the database, not just by the page.",
+      "Calls and texts in a contact's Activities, which shows All (emails, calls and texts together, newest first) or one kind at a time. A quote's Communication tab (the Messages tab on the accountant's invoice page) is the same timeline for one of the quote's contacts (a button each for main and finance), plus the quote's internal chat as read-only rows in All and in full under Internal; there it shows everything with that person, not only what is about the quote. Calls and texts list every Allô call and text with the contact's phone number, newest first, so every contact sharing an office number sees that number's history. A call opens to its AI summary, its recording and its transcript; a text shows its pictures when clicked. Recordings and pictures are fetched from Allô when opened, never stored. Read-only: calls and texts are made in Allô, and the app only copies them in. Enforced on the server and by the database, not just by the page.",
     category: "Day to Day Operations",
     roles: {
       admin: full("Can read every contact's calls and texts and play their recordings."),

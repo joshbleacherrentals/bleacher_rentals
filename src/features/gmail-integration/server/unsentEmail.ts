@@ -62,9 +62,9 @@ export function checkOwnUnsentEmail(row: UnsentEmailRow, sender: string): string
 }
 
 /**
- * The row for `id`, or null if there is none. The page saves a reply on the device and uploads it
- * in the background, so a request can arrive first: with `wait`, looks again every `everyMs` until
- * `totalMs` has passed.
+ * The row for `id`, or null if there is none (or it is still a draft). The page saves a reply on
+ * the device and uploads it in the background, so a request can arrive first: with `wait`, looks
+ * again every `everyMs` until `totalMs` has passed.
  */
 export async function findEmailRow(
   admin: Admin,
@@ -80,7 +80,9 @@ export async function findEmailRow(
       .eq("id", id)
       .maybeSingle();
     if (error) throw error;
-    if (data) return data as UnsentEmailRow;
+    // A draft being sent is turned into 'sending' on the device, and that change can arrive after
+    // the request: until it does, the row is not there yet as far as sending goes.
+    if (data && (data as UnsentEmailRow).status !== "draft") return data as UnsentEmailRow;
     if (attempt >= attempts) return null;
     await sleep(wait.everyMs);
   }
