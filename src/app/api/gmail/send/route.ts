@@ -47,6 +47,11 @@ import { createServerSupabaseClient } from "@/utils/supabase/getClerkSupabaseSer
 import { createServiceRoleClient } from "@/utils/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
 
+// Vercel stops a route after 10 s by default. A send with files waits for them, reads up to 25 MB
+// from storage, uploads it to Gmail and reads Gmail's copy back: cut off after Gmail sent it, the
+// email would stay "Sending..." and its uploads would never be cleaned up.
+export const maxDuration = 60;
+
 /**
  * Sends an email from the signed-in user's own mailbox, through domain-wide delegation.
  *
