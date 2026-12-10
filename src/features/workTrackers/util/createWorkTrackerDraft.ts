@@ -87,8 +87,10 @@ export function checkWorkTrackerOpenAccess(input: WorkTrackerAccessInput): WorkT
  * never backfilled and never will be.
  */
 export function buildWorkTrackerDraft(params: {
-  bleacherUuid: string;
-  date: string;
+  /** Null for the draft the repair window opens: the user picks the bleacher in the window. */
+  bleacherUuid: string | null;
+  /** Null for the draft the repair window opens: the user picks the date in the window. */
+  date: string | null;
   workTrackerUuid?: string | null;
 }): Tables<"WorkTrackers"> {
   const { bleacherUuid, date, workTrackerUuid } = params;

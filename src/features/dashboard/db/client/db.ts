@@ -30,6 +30,7 @@ import { fetchSharedAddressUuids } from "@/features/workTrackers/db/sharedAddres
 import { scheduleTriage } from "@/features/alerts/scheduleTriage";
 import { triage } from "@/features/alerts/triage";
 import { usePermissionsStore } from "@/features/userAccess/state/usePermissionsStore";
+import { canWriteAlerts } from "@/features/alerts/util/canWriteAlerts";
 import { buildActualBleacherUpdate } from "@/features/workTrackers/util/bleacherSwap";
 import {
   resolveStatusOnSave,
@@ -108,6 +109,17 @@ export async function fetchAddressFromUuid(
   }
   // console.log("fetchAddressFromId", data);
   return data;
+}
+
+/**
+ * The alert cascade writes `Alerts`, which the database lets only an administrator and an account
+ * manager do; a save by a maintainer would have those writes refused and dropped with an error toast.
+ * The nightly cron (`/api/cron/alerts`) refreshes the alerts instead
+ * (docs/specs/repair-work-tracker.md 4.7, D17).
+ */
+function currentUserCanWriteAlerts(): boolean {
+  const perms = usePermissionsStore.getState();
+  return canWriteAlerts({ isAdmin: perms.isAdmin, isAccountManager: perms.isAccountManager });
 }
 
 export async function saveWorkTracker(
@@ -215,10 +227,12 @@ export async function saveWorkTracker(
   // so traces stay comparable with the ones captured before this change — it
   // now measures scheduling, and the cascade reports its own trace when it
   // finishes.
-  scheduleTriage("WorkTrackers", {
-    id: savedWorkTrackerUuid,
-    previous_bleacher_uuid: previousBleacherUuid,
-  });
+  if (currentUserCanWriteAlerts()) {
+    scheduleTriage("WorkTrackers", {
+      id: savedWorkTrackerUuid,
+      previous_bleacher_uuid: previousBleacherUuid,
+    });
+  }
   trace.mark("alert triage");
 
   createSuccessToast(["Work Tracker saved"]);
@@ -280,10 +294,12 @@ export async function moveWorkTracker(params: {
   }
   trace.mark("driver notification");
 
-  scheduleTriage("WorkTrackers", {
-    id: params.workTrackerUuid,
-    previous_bleacher_uuid: params.previousBleacherUuid,
-  });
+  if (currentUserCanWriteAlerts()) {
+    scheduleTriage("WorkTrackers", {
+      id: params.workTrackerUuid,
+      previous_bleacher_uuid: params.previousBleacherUuid,
+    });
+  }
   trace.mark("alert triage");
 
   trace.end({ workTrackerUuid: params.workTrackerUuid });
@@ -337,7 +353,9 @@ export async function deleteWorkTracker(
   // and it is not dedup-keyed the way the save cascade is. Only the lazy import
   // is dropped here.
   try {
-    await triage("WorkTrackers_deleted", { id: workTrackerUuid, bleacher_uuid: bleacherUuid });
+    if (currentUserCanWriteAlerts()) {
+      await triage("WorkTrackers_deleted", { id: workTrackerUuid, bleacher_uuid: bleacherUuid });
+    }
   } catch (e) {
     console.error("[alerts] failed to triage after work tracker delete", e);
   }

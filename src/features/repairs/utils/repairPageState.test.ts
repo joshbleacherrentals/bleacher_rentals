@@ -20,6 +20,7 @@ const DEFAULT_STATE: RepairsUrlState = {
   search: "",
   bleacherUuids: [],
   zoneUuids: [],
+  typeUuids: [],
   vendorUuids: [],
   categoryUuids: [],
   sort: null,
@@ -66,10 +67,13 @@ describe("readRepairsUrlState", () => {
     expect(read("").search).toBe("");
   });
 
-  it("reads each of the four lists as uuids split on commas", () => {
-    expect(read("bleachers=b1,b2&zones=z1&vendors=v1,v2,v3&categories=c1")).toMatchObject({
+  it("reads each of the five lists as uuids split on commas", () => {
+    expect(
+      read("bleachers=b1,b2&zones=z1&types=t1,t2&vendors=v1,v2,v3&categories=c1"),
+    ).toMatchObject({
       bleacherUuids: ["b1", "b2"],
       zoneUuids: ["z1"],
+      typeUuids: ["t1", "t2"],
       vendorUuids: ["v1", "v2", "v3"],
       categoryUuids: ["c1"],
     });
@@ -121,6 +125,7 @@ describe("writeRepairsUrlState", () => {
       search: "caprock",
       bleacherUuids: ["b1", "b2"],
       zoneUuids: ["z1"],
+      typeUuids: [],
       vendorUuids: ["v1"],
       categoryUuids: ["c1", "c2"],
       sort: { key: "total", direction: "desc" },
@@ -168,6 +173,7 @@ describe("writeRepairsUrlState", () => {
       search: "tire",
       bleacherUuids: ["b1", "b2"],
       zoneUuids: ["z1"],
+      typeUuids: [],
       vendorUuids: ["v1"],
       categoryUuids: ["c1"],
       sort: { key: "vendor", direction: "asc" },
@@ -204,6 +210,7 @@ describe("narrowRepairsUrlState", () => {
     expect(narrowRepairsUrlState(state, { zoneUuids: ["z"] })).toMatchObject({
       page: 1,
       zoneUuids: ["z"],
+      typeUuids: [],
     });
     expect(narrowRepairsUrlState(state, { vendorUuids: ["v"] })).toMatchObject({
       page: 1,
@@ -280,6 +287,7 @@ describe("CLEAR_FILTERS_PATCH (D237)", () => {
     search: "tire",
     bleacherUuids: ["b-1", "b-2"],
     zoneUuids: ["z-1"],
+    typeUuids: [],
     vendorUuids: ["v-1"],
     categoryUuids: ["c-1"],
     sort: { key: "total", direction: "asc" },
@@ -291,6 +299,7 @@ describe("CLEAR_FILTERS_PATCH (D237)", () => {
       ...state,
       bleacherUuids: [],
       zoneUuids: [],
+      typeUuids: [],
       vendorUuids: [],
       categoryUuids: [],
       page: 1,
@@ -369,6 +378,7 @@ describe("buildRepairsView", () => {
         ...DEFAULT_STATE,
         tab: "completed",
         zoneUuids: ["z1"],
+        typeUuids: [],
         categoryUuids: ["c1"],
       }).tabRows.map((r) => r.id),
     ).toEqual(["c"]);

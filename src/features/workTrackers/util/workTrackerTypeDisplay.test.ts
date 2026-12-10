@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { getSelectableWorkTrackerTypes, isSingleFieldSetType } from "./workTrackerTypeDisplay";
+import {
+  getSelectableWorkTrackerTypes,
+  isSingleFieldSetType,
+  lockedWorkTrackerTypeCode,
+  showsBleacherSwap,
+} from "./workTrackerTypeDisplay";
 
 const ALL_TYPES = [
   { id: "trip-1", display_name: "Trip", code: "trip" },
@@ -89,5 +94,74 @@ describe("isSingleFieldSetType", () => {
 
   it("treats any non-null code other than trip as single-field-set", () => {
     expect(isSingleFieldSetType("some_future_code")).toBe(true);
+  });
+});
+
+// docs/specs/repair-work-tracker.md §4.4 (D7, D11).
+describe("lockedWorkTrackerTypeCode", () => {
+  it("fixes a maintainer who is neither admin nor account manager to Repair / Maintenance", () => {
+    expect(
+      lockedWorkTrackerTypeCode({ isAdmin: false, isAccountManager: false, isMaintainer: true }),
+    ).toBe("repair_maintenance");
+  });
+
+  it("leaves the choice free for an administrator, also one who is a maintainer", () => {
+    expect(
+      lockedWorkTrackerTypeCode({ isAdmin: true, isAccountManager: false, isMaintainer: true }),
+    ).toBeNull();
+  });
+
+  it("leaves the choice free for an account manager who is also a maintainer (the union of the roles)", () => {
+    expect(
+      lockedWorkTrackerTypeCode({ isAdmin: false, isAccountManager: true, isMaintainer: true }),
+    ).toBeNull();
+  });
+
+  it("locks nothing for a user who is not a maintainer", () => {
+    expect(
+      lockedWorkTrackerTypeCode({ isAdmin: false, isAccountManager: false, isMaintainer: false }),
+    ).toBeNull();
+  });
+});
+
+describe("getSelectableWorkTrackerTypes with a locked code", () => {
+  it("lists that type only", () => {
+    const result = getSelectableWorkTrackerTypes(ALL_TYPES, "repair-1", "repair_maintenance");
+    expect(result.map((t) => t.id)).toEqual(["repair-1"]);
+  });
+
+  it("still lists that type only when the open tracker is on another one", () => {
+    const result = getSelectableWorkTrackerTypes(ALL_TYPES, "trip-1", "repair_maintenance");
+    expect(result.map((t) => t.id)).toEqual(["repair-1"]);
+  });
+
+  it("lists nothing while the type has not synced yet", () => {
+    const result = getSelectableWorkTrackerTypes(
+      [{ id: "trip-1", display_name: "Trip", code: "trip" }],
+      null,
+      "repair_maintenance",
+    );
+    expect(result).toEqual([]);
+  });
+
+  it("is unchanged without a locked code", () => {
+    expect(getSelectableWorkTrackerTypes(ALL_TYPES, null, null).map((t) => t.id)).toEqual([
+      "trip-1",
+      "repair-1",
+      "other-1",
+    ]);
+  });
+});
+
+describe("showsBleacherSwap", () => {
+  it("hides the swap only for Repair / Maintenance (D11)", () => {
+    expect(showsBleacherSwap("repair_maintenance")).toBe(false);
+  });
+
+  it("keeps it for Trip, Site Visit, a legacy type with no code and an unknown tracker", () => {
+    expect(showsBleacherSwap("trip")).toBe(true);
+    expect(showsBleacherSwap("site_visit_cleaning_other")).toBe(true);
+    expect(showsBleacherSwap(null)).toBe(true);
+    expect(showsBleacherSwap(undefined)).toBe(true);
   });
 });

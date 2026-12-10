@@ -1,8 +1,8 @@
 import { db } from "@/components/providers/SystemProvider";
 
 /**
- * The four local queries behind the lists of the Repairs filters (Bleacher, Zone, Vendor,
- * Category). Each returns a compiled Kysely query with its own row type; `useRepairFilterOptions`
+ * The five local queries behind the lists of the Repairs filters (Bleacher, Zone, Bleacher
+ * Type, Vendor, Category). Each returns a compiled Kysely query with its own row type; `useRepairFilterOptions`
  * ties every one to its type with `expect<T>()`. What is listed, and in what order, is decided by
  * `buildRepairFilterOptions` in `../utils/repairFilters.ts`.
  * docs/specs/repairs-05-toolbar.md §3.
@@ -28,6 +28,16 @@ export type RawZoneOption = { id: string; name: string | null };
 
 export function buildZoneOptionsQuery() {
   return db.selectFrom("Zones").select(["id as id", "display_name as name"]).compile();
+}
+
+export type RawBleacherTypeOption = { id: string; name: string | null; deleted: number | null };
+
+/** Every bleacher type; a deleted one is left out of the list by `buildRepairFilterOptions`. */
+export function buildBleacherTypeOptionsQuery() {
+  return db
+    .selectFrom("BleacherTypes")
+    .select(["id as id", "name as name", "deleted as deleted"])
+    .compile();
 }
 
 export type RawVendorOption = { id: string; name: string | null; isActive: number | null };

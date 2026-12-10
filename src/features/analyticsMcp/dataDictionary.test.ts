@@ -109,6 +109,19 @@ describe("BUSINESS_RULES", () => {
     }
   });
 
+  // docs/specs/repair-work-tracker.md §4.8 (D6): a Repair / Maintenance work tracker pays a driver for a
+  // repair, and that amount is already inside the repair, so the ROI counts it once.
+  it("says the Bleacher ROI does not count the work trackers of the type Repair / Maintenance, and why", () => {
+    const rule = BUSINESS_RULES.find((r) => r.topic === "Bleacher ROI (Accountant ROI tab)");
+    expect(rule!.rule).toContain("except those whose type is Repair / Maintenance");
+    expect(rule!.rule).toContain("repair_maintenance");
+    expect(rule!.rule).toContain("already inside the repair");
+    expect(rule!.source).toContain("src/features/accountantRoi/hooks/useRoiCostData.ts");
+    expect(DATA_DICTIONARY.WorkTrackers.columns?.work_tracker_type_uuid).toContain(
+      "repair_maintenance",
+    );
+  });
+
   // docs/specs/accountant-roi-06-events-without-lines.md §6 (D26 to D29): the rule of an event with
   // no line items.
   it("explains the Bleacher ROI of an event with no line items: the contract amount without tax, shared equally over all attached bleachers, earned in full on the start date", () => {

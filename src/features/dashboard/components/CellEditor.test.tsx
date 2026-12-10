@@ -95,12 +95,15 @@ describe("CellEditor toolbar", () => {
     expect(html).not.toContain("Create Event");
   });
 
-  it("offers Maintenance and nothing else to a maintainer, on a cell with someone else's note (D218, D231)", () => {
+  // docs/specs/repair-work-tracker.md 4.6 (D1): a maintainer opens a work tracker from a cell too (a
+  // new one is Repair / Maintenance, a Trip or a Site Visit opens read-only); sub-rentals and events
+  // stay out of reach.
+  it("offers Work Tracker and Maintenance, and no Create Sub-Rental, to a maintainer, on a cell with someone else's note (D218, D231)", () => {
     mocks.perms = { ...mocks.perms, isAdmin: false, isAccountManager: false, isMaintainer: true };
     const html = render();
 
     expect(html).toContain('aria-label="Maintenance"');
-    expect(html).not.toContain('aria-label="Work Tracker"');
+    expect(html).toContain('aria-label="Work Tracker"');
     expect(html).not.toContain('aria-label="Create Sub-Rental"');
     expect(html).not.toContain("Create Event");
   });

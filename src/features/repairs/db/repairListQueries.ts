@@ -116,6 +116,7 @@ export type RawRepairBleacherRow = {
   bleacherNumber: number | null;
   zoneUuid: string | null;
   zoneName: string | null;
+  typeUuid: string | null;
 };
 
 /** The bleachers of the repairs of the view, from the junction, with each bleacher's zone (D29). */
@@ -131,6 +132,7 @@ export function buildRepairBleachersQuery({ showDeleted }: ViewParams) {
       "b.bleacher_number as bleacherNumber",
       "b.zone_uuid as zoneUuid",
       "z.display_name as zoneName",
+      "b.bleacher_type_uuid as typeUuid",
     ])
     .where("me.deleted", "=", showDeleted ? 1 : 0)
     .compile();
