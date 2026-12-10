@@ -64,6 +64,7 @@ function junction(
     bleacherNumber,
     zoneUuid: zone?.uuid ?? null,
     zoneName: zone?.name ?? null,
+    typeUuid: null,
   };
 }
 
@@ -199,7 +200,7 @@ describe("buildRepairRows: an old repair with no services (D30)", () => {
         bleachers: [junction("r1", "b1", 12)],
       }),
     );
-    expect(row.bleachers).toEqual([{ uuid: "b1", number: 12 }]);
+    expect(row.bleachers).toEqual([{ uuid: "b1", number: 12, typeUuid: null }]);
     expect(row.services).toEqual([]);
     expect(row.categories).toEqual([]);
     expect(row.severities).toEqual([]);

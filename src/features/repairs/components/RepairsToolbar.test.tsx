@@ -6,7 +6,7 @@ import { SEARCH_HINT } from "../utils/repairFilters";
 // docs/specs/repairs-05-toolbar.md §2.1, §2.2, §2.6 and §7 (D57, D60, D65). Rendered on the server:
 // the 300 ms pause, the clearing and the clicks are effects, covered by e2e.
 
-const EMPTY_OPTIONS = { bleacher: [], zone: [], vendor: [], category: [] };
+const EMPTY_OPTIONS = { bleacher: [], zone: [], type: [], vendor: [], category: [] };
 
 const render = (props: Partial<RepairsToolbarProps> = {}) =>
   renderToStaticMarkup(
@@ -14,6 +14,7 @@ const render = (props: Partial<RepairsToolbarProps> = {}) =>
       search=""
       bleacherUuids={[]}
       zoneUuids={[]}
+      typeUuids={[]}
       vendorUuids={[]}
       categoryUuids={[]}
       options={EMPTY_OPTIONS}

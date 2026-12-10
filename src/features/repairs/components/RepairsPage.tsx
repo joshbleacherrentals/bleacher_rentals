@@ -142,6 +142,7 @@ export default function RepairsPage() {
         search={urlState.search}
         bleacherUuids={urlState.bleacherUuids}
         zoneUuids={urlState.zoneUuids}
+        typeUuids={urlState.typeUuids}
         vendorUuids={urlState.vendorUuids}
         categoryUuids={urlState.categoryUuids}
         options={options}

@@ -34,7 +34,7 @@ export const ROLE_DESCRIPTIONS: Record<WebRole, string> = {
   driver:
     "Access to the mobile driver app only. Cannot access the web dashboard at all, and has no permissions related to the web dashboard features.",
   maintainer:
-    "Looks after the condition of the fleet. Owns the Annual Inspections queue, and has full access to Damage Reports and Repairs. Can add and edit bleachers and the driver-app documents on the Assets page, and write notes in Dashboard cells, editing only the ones they wrote themselves. Can read the events and work trackers the Dashboard shows but cannot change them. Also has the Vendors page, where they add and edit vendors. Also has the Parts Inventory page, where they list, add, change and delete the spare parts drivers hold and create and rename part categories. Also has the Maintenance Settings page under Configuration, which they share with administrators: its Damage Categories tab, where they add, rename, deactivate and reactivate damage categories (a name is locked once a damage report or repair uses it), and its Budget tab, where they add and edit the yearly maintenance budget. Reads the Dashboard & Analytics page of maintenance figures. No quotes, payments, or team management.",
+    "Looks after the condition of the fleet. Owns the Annual Inspections queue, and has full access to Damage Reports and Repairs. Can add and edit bleachers and the driver-app documents on the Assets page, and write notes in Dashboard cells, editing only the ones they wrote themselves. Reads the events the Dashboard shows, and creates and manages Repair / Maintenance work trackers. Also has the Vendors page, where they add and edit vendors. Also has the Parts Inventory page, where they list, add, change and delete the spare parts drivers hold and create and rename part categories. Also has the Maintenance Settings page under Configuration, which they share with administrators: its Damage Categories tab, where they add, rename, deactivate and reactivate damage categories (a name is locked once a damage report or repair uses it), and its Budget tab, where they add and edit the yearly maintenance budget. Reads the Dashboard & Analytics page of maintenance figures. No quotes, payments, or team management.",
   accountant:
     "For the people who handle finances. Sees every week and every driver on the Work Trackers pages, with each work tracker open for reading only, marks a driver's week Ready for Payment, creates its QuickBooks bill, and records it as Paid or Unpaid. Also has the Accountant page, which lists what each booking still owes on its AR Deposits tab, and Quotes & Bookings, read-only: the list and any quote or booking, plus its Files. On a quote or booking they can change its status and the QuickBooks Invoice Flag, and they can record, edit and delete manual payments, change its payment schedule and the date of its first installment, and create or update a quote's QuickBooks invoice. Also has the internal chat: they join, read and post, but cannot add anyone to a chat or remove anyone from one. Also has Companies & Contacts, where they create, edit and delete companies, contacts and venues. Also has the Team page: they see every team member, edit a driver's payment info and vendor, and manage the vendor companies. Cannot create, edit, delete or release work trackers. Also has the Quote Types page under Configuration, where they choose the QuickBooks Product/Service of each quote type. Also has the Collections tab and the invoice page behind it, where they follow up overdue payments with tasks. Also has the Audit tab of the Accountant page, where they see each driver's totals for a date range and open a driver to read that driver's work trackers with their Paid or Not paid status. Also has the KPI tab of the Accountant page, where they see the average number of days it takes to collect a booking's Deposit and Final Payment for a date range. Also has the ROI tab of the Accountant page, where they see the revenue, costs, profit, ROI and margin of every bleacher for a date range. Also has the Vendors page, where they add, edit, delete and restore vendors. Everything else on the web dashboard is hidden from this role.",
 };
@@ -364,7 +364,7 @@ export const PERMISSIONS: PermissionEntry[] = [
   {
     label: "Bleacher ROI",
     description:
-      "The ROI tab of the Accountant page. A table of every bleacher with its revenue, costs, profit, ROI and margin for a date range the user chooses (a preset such as This month, or any From and To dates), in US dollars or in Canadian dollars as the user chooses with a switch next to the dates, a CAD amount being converted at the fixed rate 1 USD = 1.37 CAD. Revenue is what each booked event is expected to bring, counted in full on the day the event starts, shared over its bleachers; costs are the bleacher's completed work trackers, its repairs and GPS. The table sorts by any column, both ways. A click on the Revenue or the Costs of a bleacher opens a list of what the number is made of for the range: the events, work trackers, repairs and GPS days. The numbers follow the events, work trackers and repairs as they are now. Read-only.",
+      "The ROI tab of the Accountant page. A table of every bleacher with its revenue, costs, profit, ROI and margin for a date range the user chooses (a preset such as This month, or any From and To dates), in US dollars or in Canadian dollars as the user chooses with a switch next to the dates, a CAD amount being converted at the fixed rate 1 USD = 1.37 CAD. Revenue is what each booked event is expected to bring, counted in full on the day the event starts, shared over its bleachers; costs are the bleacher's completed work trackers, except those of the type Repair / Maintenance (their pay is already inside the repair), its repairs and GPS. The table sorts by any column, both ways. A click on the Revenue or the Costs of a bleacher opens a list of what the number is made of for the range: the events, work trackers, repairs and GPS days. The numbers follow the events, work trackers and repairs as they are now. Read-only.",
     category: "Day to Day Operations",
     roles: {
       admin: read(
@@ -516,7 +516,7 @@ export const PERMISSIONS: PermissionEntry[] = [
       ),
       driver: none("Drivers only have access to the Driver Mobile App."),
       maintainer: custom(
-        "Maintainers can add a note to any empty cell, and edit or delete only the notes they wrote themselves. Notes written by anyone else, or written before this rule existed, are read-only for them. They can create a repair from a cell with the maintenance icon, but not events, work trackers or sub-rentals.",
+        "Maintainers can add a note to any empty cell, and edit or delete only the notes they wrote themselves. Notes written by anyone else, or written before this rule existed, are read-only for them. They can create a repair from a cell with the maintenance icon, and a Repair / Maintenance work tracker with the truck icon, but not events or sub-rentals.",
       ),
       accountant: none(ACCOUNTANT_NO_ACCESS_NOTE),
     },
@@ -702,8 +702,9 @@ export const PERMISSIONS: PermissionEntry[] = [
       driver: custom(
         "(in the mobile app only) Drivers only have access to work trackers that have been released and are assigned to them. They only have the ability to change the status and submit inspection forms to this work tracker. They cannot delete a work tracker or change any other information.",
       ),
-      maintainer: read(
-        "The Dashboard shows work trackers, and a maintainer can read them there, but cannot create, edit or delete any. They still have no Work Trackers page.",
+      // docs/specs/repair-work-tracker.md §4.8: a maintainer works with the type Repair / Maintenance.
+      maintainer: custom(
+        "Creates and manages work trackers of the type Repair / Maintenance, from a repair's window, from a service's window and from a Dashboard cell, and can change, delete, release and cancel any of them, whoever made it. Types the amount in the Line Items tab and sees the driver's rates there. Can choose any driver. Reads the other types in the same window, read-only. Has no Work Trackers page and no contact (POC) field.",
       ),
       accountant: custom(
         "Opens the Work Trackers pages and sees every week, every driver (without having to switch on 'See All Drivers') and every trip in full, and can open any work tracker to read it. Cannot create, edit, delete or release work trackers — there is no Release All button for them. Has no Dashboard.",
@@ -853,7 +854,7 @@ export const PERMISSIONS: PermissionEntry[] = [
     category: "Day to Day Operations",
     roles: {
       admin: full(
-        "Can create, edit, and delete any repair or maintenance event regardless of who created it. Changes the status of any repair from the Repairs page. On the Repairs page adds, edits, deletes and restores repairs, and adds, edits and deletes their services, which also set the repair's bleachers, zone and damage report links, and adds and deletes their files.",
+        "Can create, edit, and delete any repair or maintenance event regardless of who created it. Changes the status of any repair from the Repairs page. On the Repairs page adds, edits, deletes and restores repairs, and adds, edits and deletes their services, which also set the repair's bleachers, zone and damage report links, and adds and deletes their files. The window of a repair has a Work Tracker button that opens a new Repair / Maintenance work tracker. The window of a service has the same button, with that service's bleacher already chosen.",
       ),
       account_manager: read(
         "Can view every repair and its services, on the Repairs page and on the Dashboard, whoever created it, but cannot add, edit, delete or restore one, change its status, its services or its files.",
@@ -866,7 +867,7 @@ export const PERMISSIONS: PermissionEntry[] = [
       ),
       driver: none("Drivers only have access to the Driver Mobile App."),
       maintainer: full(
-        'Can create, edit, delete, and restore any repair, including its services, bleachers and files, regardless of who created it. Uses the Repairs page to look repairs up, add them, edit their details, status and services (which also set the repair\'s bleachers, zone and damage report links), delete and restore them, and add and delete their files. Also adds a repair from the Dashboard, with "+ Create" and with the maintenance icon of a cell.',
+        "Can create, edit, delete, and restore any repair, including its services, bleachers and files, regardless of who created it. Uses the Repairs page to look repairs up, add them, edit their details, status and services (which also set the repair's bleachers, zone and damage report links), delete and restore them, and add and delete their files. Also adds a repair from the Dashboard, with \"+ Create\" and with the maintenance icon of a cell. The window of a repair has a Work Tracker button that opens a new Repair / Maintenance work tracker. The window of a service has the same button, with that service's bleacher already chosen.",
       ),
       // docs/specs/accountant-roi-01-access.md §2.3 (D21): read for the ROI tab, no page, no write.
       accountant: custom(
@@ -1331,7 +1332,9 @@ export const PERMISSIONS: PermissionEntry[] = [
       ),
       viewer: read("Can view all team member profiles and details, but cannot make any changes."),
       driver: none("Drivers only have access to the Driver Mobile App."),
-      maintainer: none(MAINTAINER_NO_ACCESS_NOTE),
+      maintainer: none(
+        `${MAINTAINER_NO_ACCESS_NOTE} The one exception: a maintainer sees a driver's rates inside a Repair / Maintenance work tracker, and the Team page stays closed.`,
+      ),
       accountant: custom(
         "Sees every team member in the list but opens only drivers. On a driver they can change the payment info (currency, unit, tax, rates and tiers, deadhead, setup, teardown), the vendor company and the driver type, and can read the zones, phone, home address, vehicle and documents without changing them. They can also create, edit and delete vendor companies (a deleted vendor is hidden, not removed), including the QuickBooks connection and QuickBooks vendor it is linked to. They cannot change a driver's name, zones or roles, and cannot open anyone who is not a driver. Roles add up: someone who is also an account manager can also add a driver to their own zones. The vendor window also holds a vendor's type, address, contact, services, status and notes, and the same vendors are managed on the Vendors page.",
       ),

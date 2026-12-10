@@ -134,6 +134,18 @@ describe("buildWorkTrackerDraft", () => {
     expect(draft.teardown_required).toBe(false);
   });
 
+  // docs/specs/repair-work-tracker.md 4.5 (D13): the repair window opens a draft with no bleacher and
+  // no date; the user picks them in the window.
+  it("can be empty of a bleacher and a date", () => {
+    const draft = buildWorkTrackerDraft({ bleacherUuid: null, date: null });
+
+    expect(draft.id).toBe("-1");
+    expect(draft.bleacher_uuid).toBeNull();
+    expect(draft.date).toBeNull();
+    expect(draft.status).toBe("draft");
+    expect(draft.work_tracker_type_uuid).toBeNull();
+  });
+
   it("keeps an existing uuid when the cell already has a tracker", () => {
     const draft = buildWorkTrackerDraft({
       bleacherUuid: "bleacher-1",

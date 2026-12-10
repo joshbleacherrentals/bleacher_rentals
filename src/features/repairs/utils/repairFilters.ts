@@ -1,5 +1,6 @@
 import type {
   RawBleacherOption,
+  RawBleacherTypeOption,
   RawCategoryOption,
   RawVendorOption,
   RawZoneOption,
@@ -7,7 +8,7 @@ import type {
 import type { RepairListRow } from "./repairRows";
 
 /**
- * Narrowing the Repairs list: the search text, the four filters (Bleacher, Zone, Vendor, Category)
+ * Narrowing the Repairs list: the search text, the five filters (Bleacher, Zone, Bleacher Type, Vendor, Category)
  * and the lists of values the filters offer. Pure, so it is tested without React.
  * docs/specs/repairs-05-toolbar.md §2.2 to §2.4 and §3 (D57, D58, D61, D68, D77; the signatures
  * here are locked by that spec).
@@ -44,6 +45,7 @@ export type RepairFilterCriteria = {
   search: string;
   bleacherUuids: readonly string[];
   zoneUuids: readonly string[];
+  typeUuids: readonly string[];
   vendorUuids: readonly string[];
   categoryUuids: readonly string[];
 };
@@ -51,7 +53,8 @@ export type RepairFilterCriteria = {
 /**
  * The repairs that pass the search and all four filters, in the order they came in. Inside one
  * filter a repair passes on any ticked value; an empty filter passes everything (D14, D62).
- * Bleacher uses the bleachers of the junction (D29), Zone the zones of the row (D33).
+ * Bleacher uses the bleachers of the junction (D29), Zone the zones of the row (D33), Bleacher Type
+ * the types of those same bleachers.
  */
 export function filterRepairs(
   rows: readonly RepairListRow[],
@@ -59,6 +62,7 @@ export function filterRepairs(
 ): RepairListRow[] {
   const bleachers = new Set(criteria.bleacherUuids);
   const zones = new Set(criteria.zoneUuids);
+  const types = new Set(criteria.typeUuids);
   const vendors = new Set(criteria.vendorUuids);
   const categories = new Set(criteria.categoryUuids);
   return rows.filter(
@@ -66,12 +70,14 @@ export function filterRepairs(
       repairMatchesSearch(row, criteria.search) &&
       (bleachers.size === 0 || row.bleachers.some((b) => bleachers.has(b.uuid))) &&
       (zones.size === 0 || row.zones.some((z) => zones.has(z.uuid))) &&
+      (types.size === 0 ||
+        row.bleachers.some((b) => b.typeUuid != null && types.has(b.typeUuid))) &&
       (vendors.size === 0 || (row.vendorUuid !== null && vendors.has(row.vendorUuid))) &&
       (categories.size === 0 || row.categories.some((c) => categories.has(c.uuid))),
   );
 }
 
-export type FilterKey = "bleacher" | "zone" | "vendor" | "category";
+export type FilterKey = "bleacher" | "zone" | "type" | "vendor" | "category";
 export type FilterOption = { value: string; label: string; inactive: boolean };
 export type RepairFilterOptions = Record<FilterKey, FilterOption[]>;
 
@@ -92,6 +98,7 @@ function byLabel(a: FilterOption, b: FilterOption): number {
 export function buildRepairFilterOptions(raw: {
   bleachers: readonly RawBleacherOption[];
   zones: readonly RawZoneOption[];
+  bleacherTypes: readonly RawBleacherTypeOption[];
   vendors: readonly RawVendorOption[];
   categories: readonly RawCategoryOption[];
 }): RepairFilterOptions {
@@ -112,6 +119,11 @@ export function buildRepairFilterOptions(raw: {
     .map((z) => ({ value: z.id, label: z.name ?? "Unnamed zone", inactive: false }))
     .sort(byLabel);
 
+  const type = raw.bleacherTypes
+    .filter((t) => !t.deleted)
+    .map((t) => ({ value: t.id, label: t.name ?? "Unnamed type", inactive: false }))
+    .sort(byLabel);
+
   const vendor = raw.vendors
     .map((v) => ({ value: v.id, label: v.name ?? "Unnamed vendor", inactive: v.isActive === 0 }))
     .sort(byLabel);
@@ -120,7 +132,7 @@ export function buildRepairFilterOptions(raw: {
     .map((c) => ({ value: c.id, label: c.name ?? "Unnamed category", inactive: c.isActive === 0 }))
     .sort(byLabel);
 
-  return { bleacher, zone, vendor, category };
+  return { bleacher, zone, type, vendor, category };
 }
 
 /**

@@ -61,7 +61,9 @@ vi.mock("@/components/toasts/ErrorToast", () => ({
   ErrorToast: () => null,
 }));
 
-import { saveWorkTracker } from "./db";
+import { moveWorkTracker, saveWorkTracker } from "./db";
+import { scheduleTriage } from "@/features/alerts/scheduleTriage";
+import { usePermissionsStore } from "@/features/userAccess/state/usePermissionsStore";
 
 const tracker = (overrides: Record<string, unknown> = {}) =>
   ({
@@ -88,6 +90,8 @@ beforeEach(() => {
   singleExecutes.length = 0;
   batches.length = 0;
   driverUserRows = [{ user_uuid: "driver-user-1" }];
+  vi.mocked(scheduleTriage).mockClear();
+  usePermissionsStore.setState({ isAdmin: false, isAccountManager: false, isMaintainer: false });
 });
 
 describe("saveWorkTracker", () => {
@@ -126,5 +130,54 @@ describe("saveWorkTracker", () => {
 
     expect(batches).toHaveLength(1);
     expect(batches[0]).toHaveLength(1);
+  });
+});
+
+// docs/specs/repair-work-tracker.md 4.7 (D17): the alert cascade writes Alerts, which only an
+// administrator and an account manager may do, so a save by anyone else must not start it.
+describe("the alert cascade after a save", () => {
+  it("runs for an administrator", async () => {
+    usePermissionsStore.setState({ isAdmin: true });
+    await saveWorkTracker(tracker(), null, null);
+    expect(scheduleTriage).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs for an account manager", async () => {
+    usePermissionsStore.setState({ isAccountManager: true });
+    await saveWorkTracker(tracker(), null, null);
+    expect(scheduleTriage).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not run for a maintainer, who has no right to write alerts", async () => {
+    usePermissionsStore.setState({ isMaintainer: true });
+    await saveWorkTracker(tracker(), null, null);
+    expect(scheduleTriage).not.toHaveBeenCalled();
+    // The save itself is untouched.
+    expect(batches).toHaveLength(1);
+  });
+
+  it("runs for a user who is a maintainer and also an account manager", async () => {
+    usePermissionsStore.setState({ isMaintainer: true, isAccountManager: true });
+    await saveWorkTracker(tracker(), null, null);
+    expect(scheduleTriage).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not run after a move by a maintainer either, and runs after one by an administrator", async () => {
+    const move = () =>
+      moveWorkTracker({
+        workTrackerUuid: "wt-1",
+        targetBleacherUuid: "b-2",
+        targetDate: "2026-03-02",
+        previousStatus: "draft",
+        previousBleacherUuid: "b-1",
+      });
+
+    usePermissionsStore.setState({ isMaintainer: true });
+    await move();
+    expect(scheduleTriage).not.toHaveBeenCalled();
+
+    usePermissionsStore.setState({ isMaintainer: false, isAdmin: true });
+    await move();
+    expect(scheduleTriage).toHaveBeenCalledTimes(1);
   });
 });

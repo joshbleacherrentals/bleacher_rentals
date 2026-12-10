@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ElementType, type ReactNode } from "react";
-import { AlertTriangle, ArrowUpRight } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, Truck } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -283,12 +283,18 @@ export type ServiceWindowFooterProps = {
   onDelete: () => void;
   onCancel: () => void;
   onSave: () => void;
+  /**
+   * Opens a new Repair / Maintenance work tracker on this service's bleacher
+   * (docs/specs/repair-work-tracker.md 4.6, D22). Passed only to the users who manage repairs; the
+   * button is drawn in the view mode only.
+   */
+  onCreateWorkTracker?: () => void;
 };
 
 /**
  * The footer of the window (spec 09b1 §2.1): Delete at the left and Edit at the right in the view
- * mode, Cancel and Save in Edit, Cancel and Add service in Add. A plain component, so that a test can
- * render it.
+ * mode, with Work Tracker before Edit when the host gives it, Cancel and Save in Edit, Cancel and Add
+ * service in Add. A plain component, so that a test can render it.
  */
 export function ServiceWindowFooter({
   mode,
@@ -297,6 +303,7 @@ export function ServiceWindowFooter({
   onDelete,
   onCancel,
   onSave,
+  onCreateWorkTracker,
 }: ServiceWindowFooterProps) {
   return (
     <div
@@ -317,14 +324,27 @@ export function ServiceWindowFooter({
       </div>
       <div className="flex items-center gap-2">
         {mode === "view" ? (
-          <button
-            type="button"
-            data-testid="service-edit"
-            onClick={onEdit}
-            className={BUTTON_PRIMARY}
-          >
-            Edit
-          </button>
+          <>
+            {onCreateWorkTracker && (
+              <button
+                type="button"
+                data-testid="service-work-tracker"
+                onClick={onCreateWorkTracker}
+                className={BUTTON_PLAIN + " gap-1.5"}
+              >
+                <Truck className="h-4 w-4" aria-hidden="true" />
+                Work Tracker
+              </button>
+            )}
+            <button
+              type="button"
+              data-testid="service-edit"
+              onClick={onEdit}
+              className={BUTTON_PRIMARY}
+            >
+              Edit
+            </button>
+          </>
         ) : (
           <>
             <button
@@ -375,6 +395,12 @@ export type ServiceEditing = {
     values: ServiceFormValues,
   ) => Promise<ServiceFormErrors | null>;
   onDelete: () => Promise<void>;
+  /**
+   * The Work Tracker button of the footer: the page opens a new Repair / Maintenance work tracker
+   * with this service's bleacher chosen (docs/specs/repair-work-tracker.md 4.6, D22). Absent for a
+   * service of a repair's draft in Edit mode, which is not stored yet: there is no button there.
+   */
+  onCreateWorkTracker?: () => void;
 };
 
 /**
@@ -678,6 +704,7 @@ export function ServiceWindow({
                   onDelete={() => setConfirmDelete(true)}
                   onCancel={() => {}}
                   onSave={() => {}}
+                  onCreateWorkTracker={editing.onCreateWorkTracker}
                 />
               )}
             </>

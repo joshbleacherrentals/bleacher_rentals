@@ -1,7 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createErrorToastNoThrow } from "@/components/toasts/ErrorToast";
 import { useTeamPermissions } from "@/features/manageTeam/hooks/useTeamPermissions";
 import { canManageDamageAndMaintenance } from "@/features/userAccess/logic/canManageDamageAndMaintenance";
@@ -23,6 +23,11 @@ import type { RepairListRow, RepairService } from "../utils/repairRows";
 import { DamageReportWindow } from "./DamageReportWindow";
 import { NewRepairWindow, RepairWindow, type RepairEditing } from "./RepairWindow";
 import { NewServiceWindow, ServiceWindow, type ServiceEditing } from "./ServiceWindow";
+import WorkTrackerModal from "@/features/workTrackers/components/WorkTrackerModal";
+import { serviceWorkTrackerDraft } from "../utils/serviceWorkTrackerDraft";
+import { WorkTrackerLayer } from "./WorkTrackerLayer";
+import { buildWorkTrackerDraft } from "@/features/workTrackers/util/createWorkTrackerDraft";
+import type { Tables } from "../../../../database.types";
 
 export type RepairWindowsHostProps = {
   /**
@@ -80,6 +85,10 @@ function RepairWindowsView({ rows }: { rows: readonly RepairListRow[] }) {
 
   // An administrator and a maintainer write (spec 09a D124); everyone else reads.
   const { isAdmin, isMaintainer, userId } = useTeamPermissions();
+  // The new Repair / Maintenance work tracker the Work Tracker button opens: with nothing filled in
+  // from a repair window (docs/specs/repair-work-tracker.md 4.6, D13), with the service's bleacher
+  // chosen from a service window (D22). The window is mounted only while it is open.
+  const [workTracker, setWorkTracker] = useState<Tables<"WorkTrackers"> | null>(null);
   const canManage = canManageDamageAndMaintenance({ isAdmin, isMaintainer });
 
   // The files of a repair go straight to Supabase, after the local write of a Save (spec 09b3).
@@ -119,6 +128,8 @@ function RepairWindowsView({ rows }: { rows: readonly RepairListRow[] }) {
   const editingFor = (repair: RepairListRow): RepairEditing | undefined =>
     canManage
       ? {
+          onCreateWorkTracker: () =>
+            setWorkTracker(buildWorkTrackerDraft({ bleacherUuid: null, date: null })),
           vendors: options.vendor,
           bleachers: options.bleacher,
           categories: options.category,
@@ -169,6 +180,9 @@ function RepairWindowsView({ rows }: { rows: readonly RepairListRow[] }) {
   ): ServiceEditing | undefined =>
     canManage && !repair.deleted && !service.deleted
       ? {
+          // The service knows its bleacher, so the new tracker starts with it chosen
+          // (docs/specs/repair-work-tracker.md 4.6, D22).
+          onCreateWorkTracker: () => setWorkTracker(serviceWorkTrackerDraft(service)),
           bleachers: options.bleacher,
           categories: options.category,
           onSave: (initial, values) =>
@@ -197,6 +211,18 @@ function RepairWindowsView({ rows }: { rows: readonly RepairListRow[] }) {
   return (
     <>
       {closeReportsDialog}
+      {workTracker && (
+        // Its own Radix layer: a repair window is a modal dialog, and a plain element beside it would
+        // lose its first click to the dialog's overlay (WorkTrackerLayer).
+        <WorkTrackerLayer>
+          <WorkTrackerModal
+            selectedWorkTracker={workTracker}
+            setSelectedWorkTracker={setWorkTracker}
+            setSelectedBlock={() => {}}
+            initialTypeCode="repair_maintenance"
+          />
+        </WorkTrackerLayer>
+      )}
       {windows.map((w) => {
         if (w.kind === "new") {
           // A repair is made only by an administrator or a maintainer, whoever asked for the window.
