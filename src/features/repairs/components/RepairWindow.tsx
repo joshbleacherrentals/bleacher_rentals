@@ -10,7 +10,7 @@ import {
   type ReactNode,
   type SetStateAction,
 } from "react";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Truck } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -357,6 +357,11 @@ export type RepairWindowFooterProps = {
   onRestore: () => void;
   onCancel: () => void;
   onSave: () => void;
+  /**
+   * Opens a new Repair / Maintenance work tracker (docs/specs/repair-work-tracker.md 4.6). Passed only to
+   * the users who manage repairs; the button is drawn on a live repair in view mode only.
+   */
+  onCreateWorkTracker?: () => void;
 };
 
 /**
@@ -373,6 +378,7 @@ export function RepairWindowFooter({
   onRestore,
   onCancel,
   onSave,
+  onCreateWorkTracker,
 }: RepairWindowFooterProps) {
   return (
     <div
@@ -392,6 +398,17 @@ export function RepairWindowFooter({
         )}
       </div>
       <div className="flex items-center gap-2">
+        {mode === "view" && !deleted && onCreateWorkTracker && (
+          <button
+            type="button"
+            data-testid="repair-work-tracker"
+            onClick={onCreateWorkTracker}
+            className={BUTTON_PLAIN + " inline-flex items-center gap-1.5"}
+          >
+            <Truck className="h-4 w-4" aria-hidden="true" />
+            Work Tracker
+          </button>
+        )}
         {mode === "view" && !deleted && (
           <button
             type="button"
@@ -464,6 +481,8 @@ export type RepairEditing = {
   onOpenServiceReports: (reported: ReportedReport[]) => void;
   /** Called before a service goes into the draft: the refusal text of a zone conflict, or null (09b2 D176). */
   checkServiceZone: ServiceZoneCheck;
+  /** The Work Tracker button of the footer: the page opens a new Repair / Maintenance work tracker (no link to this repair, D2). */
+  onCreateWorkTracker: () => void;
 };
 
 /**
@@ -990,6 +1009,7 @@ export function RepairWindow({
                   onRestore={() => void editing.onRestore().catch(() => {})}
                   onCancel={() => {}}
                   onSave={() => {}}
+                  onCreateWorkTracker={editing.onCreateWorkTracker}
                 />
               )}
             </>

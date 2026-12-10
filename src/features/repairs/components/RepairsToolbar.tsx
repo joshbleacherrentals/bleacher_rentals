@@ -20,6 +20,7 @@ export type RepairsToolbarProps = {
   search: string;
   bleacherUuids: readonly string[];
   zoneUuids: readonly string[];
+  typeUuids: readonly string[];
   vendorUuids: readonly string[];
   categoryUuids: readonly string[];
   options: RepairFilterOptions;
@@ -35,14 +36,15 @@ export type RepairsToolbarProps = {
 const normalized = (text: string) => (text.trim() === "" ? "" : text);
 
 /**
- * The toolbar of the Repairs page: the search box, the filters Bleacher, Zone, Vendor and
- * Category, "Clear All Filters" while any of them is ticked, and Show Deleted at the right end.
+ * The toolbar of the Repairs page: the search box, the filters Bleacher, Zone, Bleacher Type,
+ * Vendor and Category, "Clear All Filters" while any of them is ticked, and Show Deleted at the right end.
  * docs/specs/repairs-05-toolbar.md §2.1 to §2.3, §2.6 and §2.8 (D237).
  */
 export function RepairsToolbar({
   search,
   bleacherUuids,
   zoneUuids,
+  typeUuids,
   vendorUuids,
   categoryUuids,
   options,
@@ -95,6 +97,12 @@ export function RepairsToolbar({
       patch: (v) => ({ bleacherUuids: v }),
     },
     { key: "zone", label: "Zone", selected: zoneUuids, patch: (v) => ({ zoneUuids: v }) },
+    {
+      key: "type",
+      label: "Bleacher Type",
+      selected: typeUuids,
+      patch: (v) => ({ typeUuids: v }),
+    },
     { key: "vendor", label: "Vendor", selected: vendorUuids, patch: (v) => ({ vendorUuids: v }) },
     {
       key: "category",
@@ -155,7 +163,7 @@ export function RepairsToolbar({
         />
       ))}
 
-      {hasActiveFilters({ bleacherUuids, zoneUuids, vendorUuids, categoryUuids }) && (
+      {hasActiveFilters({ bleacherUuids, zoneUuids, typeUuids, vendorUuids, categoryUuids }) && (
         <button
           type="button"
           data-testid="repairs-clear-filters"

@@ -335,6 +335,26 @@ describe("ServiceWindowFooter (D155, D156)", () => {
     expect(markup).not.toContain('data-testid="service-cancel"');
   });
 
+  // docs/specs/repair-work-tracker.md 4.6 (D22): the footer of a live service has a Work Tracker button
+  // for the users who manage repairs; the host passes `onCreateWorkTracker` only to them.
+  it("draws Work Tracker, between Delete and Edit, when the host passes onCreateWorkTracker", () => {
+    const markup = footer({ onCreateWorkTracker: () => {} });
+    expect(markup).toContain('data-testid="service-work-tracker"');
+    expect(markup.indexOf("service-delete")).toBeLessThan(markup.indexOf("service-work-tracker"));
+    expect(markup.indexOf("service-work-tracker")).toBeLessThan(markup.indexOf("service-edit"));
+    expect(text(markup)).toBe("Delete Work Tracker Edit");
+  });
+
+  it("draws no Work Tracker when the host does not pass onCreateWorkTracker", () => {
+    expect(footer()).not.toContain("service-work-tracker");
+  });
+
+  it("draws no Work Tracker in Edit or in Add", () => {
+    const onCreateWorkTracker = () => {};
+    expect(footer({ mode: "edit", onCreateWorkTracker })).not.toContain("service-work-tracker");
+    expect(footer({ mode: "new", onCreateWorkTracker })).not.toContain("service-work-tracker");
+  });
+
   it("Edit draws Cancel and Save", () => {
     const markup = footer({ mode: "edit" });
     expect(text(markup)).toBe("Cancel Save");

@@ -17,6 +17,7 @@ const NONE: RepairFilterCriteria = {
   search: "",
   bleacherUuids: [],
   zoneUuids: [],
+  typeUuids: [],
   vendorUuids: [],
   categoryUuids: [],
 };
@@ -120,8 +121,8 @@ describe("filterRepairs", () => {
       vendorUuid: "v1",
       vendorName: "Caprock",
       bleachers: [
-        { uuid: "b1", number: 1 },
-        { uuid: "b2", number: 2 },
+        { uuid: "b1", number: 1, typeUuid: "t1" },
+        { uuid: "b2", number: 2, typeUuid: "t2" },
       ],
       zones: [{ uuid: "z1", name: "Zone 1" }],
       categories: [
@@ -134,7 +135,7 @@ describe("filterRepairs", () => {
       id: "b",
       vendorUuid: "v2",
       vendorName: "Dallas",
-      bleachers: [{ uuid: "b3", number: 3 }],
+      bleachers: [{ uuid: "b3", number: 3, typeUuid: "t2" }],
       zones: [
         { uuid: "z1", name: "Zone 1" },
         { uuid: "z2", name: "Zone 2" },
@@ -155,6 +156,12 @@ describe("filterRepairs", () => {
     expect(ids(filterRepairs(rows, { ...NONE, zoneUuids: ["z2"] }))).toEqual(["b"]);
     expect(ids(filterRepairs(rows, { ...NONE, vendorUuids: ["v2"] }))).toEqual(["b"]);
     expect(ids(filterRepairs(rows, { ...NONE, categoryUuids: ["c2"] }))).toEqual(["a"]);
+  });
+
+  it("filters by bleacher type, on any bleacher of the repair; an untyped bleacher never matches", () => {
+    expect(ids(filterRepairs(rows, { ...NONE, typeUuids: ["t1"] }))).toEqual(["a"]);
+    expect(ids(filterRepairs(rows, { ...NONE, typeUuids: ["t2"] }))).toEqual(["a", "b"]);
+    expect(ids(filterRepairs(rows, { ...NONE, typeUuids: ["t1", "t9"] }))).toEqual(["a"]);
   });
 
   it("takes several values in one filter as any of them", () => {
@@ -222,6 +229,11 @@ describe("buildRepairFilterOptions", () => {
       { id: "v4", name: "CURA", isActive: null },
       { id: "vn", name: null, isActive: 1 },
     ],
+    bleacherTypes: [
+      { id: "t2", name: "15 row", deleted: 0 },
+      { id: "t1", name: "5 row", deleted: null },
+      { id: "t3", name: "Old", deleted: 1 },
+    ],
     categories: [
       { id: "c2", name: "Welding", isActive: 1 },
       { id: "c1", name: "Tires", isActive: 0 },
@@ -233,6 +245,10 @@ describe("buildRepairFilterOptions", () => {
   it("lists the bleachers that are not deleted, as #N, by number, smallest first", () => {
     expect(options.bleacher.map((o) => o.label)).toEqual(["#2", "#2", "#9", "#10", "#?"]);
     expect(options.bleacher.map((o) => o.value)).not.toContain("gone");
+  });
+
+  it("lists the bleacher types that are not deleted, by name, numbers as numbers", () => {
+    expect(options.type.map((o) => o.label)).toEqual(["5 row", "15 row"]);
   });
 
   it("breaks a tie of bleacher numbers by id", () => {
@@ -280,8 +296,14 @@ describe("buildRepairFilterOptions", () => {
 
   it("gives empty lists for empty input", () => {
     expect(
-      buildRepairFilterOptions({ bleachers: [], zones: [], vendors: [], categories: [] }),
-    ).toEqual({ bleacher: [], zone: [], vendor: [], category: [] });
+      buildRepairFilterOptions({
+        bleachers: [],
+        zones: [],
+        bleacherTypes: [],
+        vendors: [],
+        categories: [],
+      }),
+    ).toEqual({ bleacher: [], zone: [], type: [], vendor: [], category: [] });
   });
 });
 

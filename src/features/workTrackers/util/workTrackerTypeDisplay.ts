@@ -25,6 +25,9 @@ const CANONICAL_TYPE_CODES: WorkTrackerTypeCode[] = [
  * `types` (shouldn't happen; the migration backfills all 3) is silently
  * skipped rather than shown as broken.
  *
+ * With `lockedCode` the list holds that type only (a maintainer, who can create and edit
+ * Repair / Maintenance work trackers and no other type).
+ *
  * If `selectedTypeId` points at a type with no code (an existing work tracker
  * saved under a legacy type before the migration ran, or before it merges into
  * one of the 3), that type is appended at the end so the dropdown doesn't
@@ -33,7 +36,12 @@ const CANONICAL_TYPE_CODES: WorkTrackerTypeCode[] = [
 export function getSelectableWorkTrackerTypes(
   types: WorkTrackerTypeOption[],
   selectedTypeId?: string | null,
+  lockedCode?: WorkTrackerTypeCode | null,
 ): WorkTrackerTypeOption[] {
+  // A locked type is the only choice, whatever the open tracker holds
+  // (docs/specs/repair-work-tracker.md §4.4, D7).
+  if (lockedCode) return types.filter((t) => t.code === lockedCode);
+
   const result: WorkTrackerTypeOption[] = [];
 
   for (const code of CANONICAL_TYPE_CODES) {
@@ -60,4 +68,29 @@ export function getSelectableWorkTrackerTypes(
  */
 export function isSingleFieldSetType(code: string | null | undefined): boolean {
   return Boolean(code && code !== "trip");
+}
+
+/**
+ * The type a user's tracker is fixed to, or null when they may choose (D7). A user who has the
+ * maintainer role and neither administrator nor account manager works with Repair / Maintenance
+ * only; one who also has either of the other roles keeps the whole choice, and the database still
+ * decides what each role may save.
+ */
+export function lockedWorkTrackerTypeCode(params: {
+  isAdmin: boolean;
+  isAccountManager: boolean;
+  isMaintainer: boolean;
+}): WorkTrackerTypeCode | null {
+  return params.isMaintainer && !params.isAdmin && !params.isAccountManager
+    ? "repair_maintenance"
+    : null;
+}
+
+/**
+ * Whether the window offers the "actual bleacher and why not the assigned one" block. Not for
+ * Repair / Maintenance: the driver came to repair this bleacher, so there is nothing to swap (D11).
+ * The driver app has no such block for the type either.
+ */
+export function showsBleacherSwap(code: string | null | undefined): boolean {
+  return code !== "repair_maintenance";
 }

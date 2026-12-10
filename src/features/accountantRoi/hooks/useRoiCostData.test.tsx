@@ -62,8 +62,10 @@ beforeEach(() => {
   sqlite.exec(`
     create table "WorkTrackers" (
       id text primary key, status text, date text, pay_cents integer, bleacher_uuid text,
-      actual_bleacher_uuid text, driver_uuid text, distance_meters integer, drive_minutes integer
+      actual_bleacher_uuid text, driver_uuid text, distance_meters integer, drive_minutes integer,
+      work_tracker_type_uuid text
     );
+    create table "WorkTrackerTypes" (id text primary key, code text, is_deleted integer);
     create table "Drivers" (
       id text primary key, pay_rate_cents integer, pay_currency text, pay_per_unit text,
       is_active integer, user_uuid text
@@ -92,7 +94,7 @@ beforeEach(() => {
 describe("the work trackers query (R8)", () => {
   it("returns completed trackers only, with the eight columns and no status", () => {
     sqlite.exec(`
-      insert into "WorkTrackers" values
+      insert into "WorkTrackers" (id, status, date, pay_cents, bleacher_uuid, actual_bleacher_uuid, driver_uuid, distance_meters, drive_minutes) values
         ('T1', 'completed', '2026-11-10', 30000, 'B1', 'B2', 'D1', 160000, 120),
         ('T2', 'in_progress', '2026-11-10', 100, 'B1', null, 'D1', null, null),
         ('T3', 'declined', '2026-11-10', 100, 'B1', null, 'D1', null, null),
@@ -123,6 +125,61 @@ describe("the work trackers query (R8)", () => {
         drive_minutes: null,
       },
     ]);
+    expect(Object.keys(rows[0]).sort()).toEqual(
+      [
+        "actual_bleacher_uuid",
+        "bleacher_uuid",
+        "date",
+        "distance_meters",
+        "driver_uuid",
+        "drive_minutes",
+        "id",
+        "pay_cents",
+      ].sort(),
+    );
+  });
+});
+
+describe("the work trackers query, the type of the tracker (docs/specs/repair-work-tracker.md §4.1)", () => {
+  const ids = (rows: { id: string }[]) => rows.map((r) => r.id).sort();
+
+  beforeEach(() => {
+    sqlite.exec(`
+      insert into "WorkTrackerTypes" values
+        ('TY-trip', 'trip', 0),
+        ('TY-repair', 'repair_maintenance', 0),
+        ('TY-site', 'site_visit_cleaning_other', 0),
+        ('TY-legacy', null, 1);
+    `);
+  });
+
+  it("leaves out a completed tracker of the type Repair / Maintenance", () => {
+    sqlite.exec(`
+      insert into "WorkTrackers" (id, status, date, pay_cents, work_tracker_type_uuid) values
+        ('R1', 'completed', '2026-11-10', 30000, 'TY-repair'),
+        ('T1', 'completed', '2026-11-10', 30000, 'TY-trip');
+    `);
+    expect(ids(run(queries.buildRoiTrackersQuery().compile()))).toEqual(["T1"]);
+  });
+
+  it("still counts a Site Visit, a tracker with no type, one whose type row is missing, and one on a soft-deleted legacy type", () => {
+    sqlite.exec(`
+      insert into "WorkTrackers" (id, status, date, pay_cents, work_tracker_type_uuid) values
+        ('S1', 'completed', '2026-11-10', 100, 'TY-site'),
+        ('N1', 'completed', '2026-11-10', 100, null),
+        ('M1', 'completed', '2026-11-10', 100, 'TY-gone'),
+        ('L1', 'completed', '2026-11-10', 100, 'TY-legacy');
+    `);
+    expect(ids(run(queries.buildRoiTrackersQuery().compile()))).toEqual(["L1", "M1", "N1", "S1"]);
+  });
+
+  it("still returns each tracker once, with the same eight columns", () => {
+    sqlite.exec(`
+      insert into "WorkTrackers" (id, status, date, pay_cents, work_tracker_type_uuid) values
+        ('T1', 'completed', '2026-11-10', 100, 'TY-trip');
+    `);
+    const rows = run(queries.buildRoiTrackersQuery().compile());
+    expect(rows).toHaveLength(1);
     expect(Object.keys(rows[0]).sort()).toEqual(
       [
         "actual_bleacher_uuid",
@@ -316,7 +373,7 @@ describe("the queries together", () => {
     sqlite.exec(`
       insert into "Drivers" values ('D1', 530, 'USD', 'KM', 1, 'U1');
       insert into "DriverPayRanges" values ('R1', '2026-08-14 12:00:00+00', 'D1', 100, null, 3.5);
-      insert into "WorkTrackers" values
+      insert into "WorkTrackers" (id, status, date, pay_cents, bleacher_uuid, actual_bleacher_uuid, driver_uuid, distance_meters, drive_minutes) values
         ('T1', 'completed', '2026-11-10', null, 'B1', null, 'D1', 160000, 120),
         ('T2', 'completed', '2026-11-11', 30000, 'B1', 'B2', 'D1', null, null);
       insert into "MaintenanceEvents" values ('M1', '2026-11-03', 'USD', 0, 'completed', 'Brake repair', null);

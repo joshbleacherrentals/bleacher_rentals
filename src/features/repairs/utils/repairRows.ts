@@ -59,7 +59,7 @@ export type RepairListRow = {
   vendorName: string | null;
   completedOn: string | null; // YYYY-MM-DD; null while the repair is open
   zones: { uuid: string; name: string | null }[];
-  bleachers: { uuid: string; number: number | null }[]; // by number
+  bleachers: { uuid: string; number: number | null; typeUuid?: string | null }[]; // by number
   severities: RepairSeverity[]; // distinct: major, minor, routine
   categories: { uuid: string; name: string | null }[]; // distinct
   services: RepairService[];
@@ -193,12 +193,19 @@ export function buildRepairRows(raw: RawRepairData, timezone: string): RepairLis
 
     // Bleachers and zones come from the junction (D29, D33).
     const junction = junctionByRepair.get(repair.id) ?? [];
-    const bleacherByUuid = new Map<string, { uuid: string; number: number | null }>();
+    const bleacherByUuid = new Map<
+      string,
+      { uuid: string; number: number | null; typeUuid: string | null }
+    >();
     const zoneByUuid = new Map<string, { uuid: string; name: string | null }>();
     for (const j of junction) {
       if (!j.bleacherUuid) continue;
       if (!bleacherByUuid.has(j.bleacherUuid)) {
-        bleacherByUuid.set(j.bleacherUuid, { uuid: j.bleacherUuid, number: j.bleacherNumber });
+        bleacherByUuid.set(j.bleacherUuid, {
+          uuid: j.bleacherUuid,
+          number: j.bleacherNumber,
+          typeUuid: j.typeUuid,
+        });
       }
       if (j.zoneUuid && !zoneByUuid.has(j.zoneUuid)) {
         zoneByUuid.set(j.zoneUuid, { uuid: j.zoneUuid, name: j.zoneName });

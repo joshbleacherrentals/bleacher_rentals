@@ -28,21 +28,28 @@ import {
  * The builders are exported for the SQL test.
  */
 
-/** R8: completed work trackers. */
+/**
+ * R8: completed work trackers, except those of the type Repair / Maintenance: their pay is already
+ * inside the repair (docs/specs/repair-work-tracker.md §4.1, D6). The type is a left join on
+ * `WorkTrackerTypes`, soft-deleted rows included, so a tracker with no type, or whose type row is
+ * missing, still counts.
+ */
 export function buildRoiTrackersQuery() {
   return db
     .selectFrom("WorkTrackers")
+    .leftJoin("WorkTrackerTypes as t", "t.id", "WorkTrackers.work_tracker_type_uuid")
     .select([
-      "id",
-      "date",
-      "pay_cents",
-      "bleacher_uuid",
-      "actual_bleacher_uuid",
-      "driver_uuid",
-      "distance_meters",
-      "drive_minutes",
+      "WorkTrackers.id as id",
+      "WorkTrackers.date as date",
+      "WorkTrackers.pay_cents as pay_cents",
+      "WorkTrackers.bleacher_uuid as bleacher_uuid",
+      "WorkTrackers.actual_bleacher_uuid as actual_bleacher_uuid",
+      "WorkTrackers.driver_uuid as driver_uuid",
+      "WorkTrackers.distance_meters as distance_meters",
+      "WorkTrackers.drive_minutes as drive_minutes",
     ])
-    .where("status", "=", "completed");
+    .where("WorkTrackers.status", "=", "completed")
+    .where((eb) => eb.or([eb("t.code", "is", null), eb("t.code", "<>", "repair_maintenance")]));
 }
 
 /** Every driver, the inactive ones too: a finished driver's old trackers still cost money. */

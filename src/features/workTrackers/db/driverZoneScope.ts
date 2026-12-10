@@ -26,8 +26,10 @@ export function resolveDriverScope(input: {
   isAdmin: boolean;
   accountManagerUuid: string | null;
   showAll: boolean;
+  /** A maintainer may choose any driver, of any zone (docs/specs/repair-work-tracker.md D14). */
+  isMaintainer?: boolean;
 }): DriverScope {
-  if (input.showAll || input.isAdmin) return { kind: "all" };
+  if (input.showAll || input.isAdmin || input.isMaintainer) return { kind: "all" };
   if (input.accountManagerUuid) {
     return { kind: "zones", accountManagerUuid: input.accountManagerUuid };
   }

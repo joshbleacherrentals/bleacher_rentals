@@ -52,6 +52,10 @@ export default function CellEditor({ onWorkTrackerOpen }: CellEditorProps) {
   const perms = usePermissionsStore();
   const dashBleachers = useDashboardBleachersStore((s) => s.data);
   const isViewer = !perms.isAdmin && !perms.isAccountManager;
+  // The truck opens the Work Tracker window. A maintainer gets it too: a new tracker is of the type
+  // Repair / Maintenance, and a tracker of another type opens read-only
+  // (docs/specs/repair-work-tracker.md 4.6, D1, D12).
+  const canOpenWorkTracker = perms.isAdmin || perms.isAccountManager || perms.isMaintainer;
   // The maintenance icon opens the New repair window, so it follows who writes repairs: an
   // administrator and a maintainer, on every cell (docs/specs/repairs-11-dashboard.md D218, D231).
   const canCreateRepair = canManageDamageAndMaintenance({
@@ -319,7 +323,7 @@ export default function CellEditor({ onWorkTrackerOpen }: CellEditorProps) {
                 </button>
               </AppTooltip>
             )}
-            {!isViewer && (
+            {canOpenWorkTracker && (
               <AppTooltip content="Work Tracker">
                 <button
                   aria-label="Work Tracker"
