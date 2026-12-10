@@ -39,8 +39,15 @@ export const EMAIL_FRAME_SANDBOX = "allow-scripts allow-popups allow-popups-to-e
  */
 const FRAME_SCRIPT =
   "(function(){var root=document.documentElement;" +
-  `function send(){parent.postMessage({type:"${EMAIL_FRAME_HEIGHT_MESSAGE}",height:root.offsetHeight},"*")}` +
-  "new ResizeObserver(send).observe(root);send();" +
+  // The email's own height (its body, overflow and margins included, never the frame's), plus a
+  // sideways scrollbar's height when it is too wide to fit even after FIT_STYLE: measuring only the
+  // box left the frame that much short, so it scrolled up and down on its own. Measuring the body,
+  // not the page, lets the frame shrink again when a quote is folded.
+  "function size(){var b=document.body;if(!b)return root.offsetHeight;var st=getComputedStyle(b);" +
+  "return b.scrollHeight+parseFloat(st.marginTop)+parseFloat(st.marginBottom)+(innerHeight-root.clientHeight)}" +
+  `function send(){parent.postMessage({type:"${EMAIL_FRAME_HEIGHT_MESSAGE}",height:size()},"*")}` +
+  "var watch=new ResizeObserver(send);watch.observe(root);" +
+  'document.addEventListener("DOMContentLoaded",function(){watch.observe(document.body);send()});send();' +
   'addEventListener("message",function(e){var d=e.data;' +
   `if(e.source!==parent||!d||d.type!=="${EMAIL_FRAME_IMAGES_MESSAGE}"||!d.urls)return;` +
   'document.querySelectorAll("img[data-br-cid]").forEach(function(img){' +
@@ -81,6 +88,18 @@ function stripMetaRefresh(html: string): string {
   return html.replace(/<meta\b[^>]*http-equiv\s*=\s*["']?refresh["']?[^>]*>/gi, "");
 }
 
+/**
+ * Makes an email fit its column, as Gmail does: long words and links wrap, and tables, images and
+ * preformatted text are kept to the frame's width. The frame never scrolls up and down (it is as tall
+ * as the email); only an email that still cannot fit, such as a wide newsletter, scrolls sideways.
+ */
+const FIT_STYLE =
+  "html{overflow-y:hidden;overflow-x:auto}" +
+  "body{overflow-wrap:anywhere}" +
+  "table{max-width:100%}" +
+  "img,video{max-width:100%;height:auto}" +
+  "pre{white-space:pre-wrap}";
+
 // The "•••" button that folds an email's quoted earlier messages (see emailQuotes.ts).
 const QUOTE_BUTTON_STYLE =
   "details.br-quote>summary{list-style:none;display:inline-block;cursor:pointer;margin:6px 0;padding:1px 8px;border-radius:10px;background:#e8eaed;color:#5f6368;font-size:11px;line-height:12px;letter-spacing:1px;user-select:none}" +
@@ -102,7 +121,7 @@ export function buildEmailFrameDocument(html: string, nonce = crypto.randomUUID(
     '<base target="_blank">',
     // Before the email's markup, so nothing in it can swallow the script.
     `<script nonce="${nonce}">${FRAME_SCRIPT}</script>`,
-    `<style>body{margin:12px;font-family:system-ui,sans-serif;font-size:14px;word-wrap:break-word}img{max-width:100%;height:auto}${QUOTE_BUTTON_STYLE}</style>`,
+    `<style>body{margin:12px;font-family:system-ui,sans-serif;font-size:14px}${FIT_STYLE}${QUOTE_BUTTON_STYLE}</style>`,
     "</head><body>",
     collapseQuotedHtml(stripMetaRefresh(html)),
     "</body></html>",

@@ -83,6 +83,23 @@ describe("EMAIL_FRAME_SANDBOX", () => {
   });
 });
 
+describe("fitting the email to its column", () => {
+  const doc = buildEmailFrameDocument("<table width=900><tr><td>x</td></tr></table>", "n");
+
+  it("wraps long words and keeps tables, images and preformatted text to the frame's width", () => {
+    expect(doc).toContain("overflow-wrap:anywhere");
+    expect(doc).toContain("table{max-width:100%}");
+    expect(doc).toContain("img,video{max-width:100%;height:auto}");
+    expect(doc).toContain("pre{white-space:pre-wrap}");
+  });
+
+  it("never scrolls up and down, and reports a height that includes overflow and a sideways scrollbar", () => {
+    expect(doc).toContain("html{overflow-y:hidden;overflow-x:auto}");
+    expect(doc).toContain("b.scrollHeight");
+    expect(doc).toContain("innerHeight-root.clientHeight");
+  });
+});
+
 describe("markCidImages", () => {
   it("blanks each cid: image and marks it with its content id, in lower case and decoded", () => {
     const out = markCidImages(
