@@ -7,7 +7,7 @@
 -- draft_owner_uuid). Pressing Send turns it into 'sending' and clears the draft columns, after which
 -- it is an ordinary email.
 --
--- A file attached to a draft is uploaded to the private `email-attachments` bucket, under the
+-- A file attached to a draft is uploaded to the private `email-draft-attachments` bucket, under the
 -- uploader's own folder (<user uuid>/...), and listed in EmailMessageAttachments with its
 -- storage_path. Those rows are their owner's alone too, until the email is sent: the server then
 -- replaces them with the files of Gmail's copy and removes the uploads.
@@ -138,26 +138,27 @@ create policy "email_message_attachments_delete_own_draft" on public."EmailMessa
 -- ---------------------------------------------------------------------------------------------------
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('email-attachments', 'email-attachments', false, 26214400, null) -- 25 MB, any type
-on conflict (id) do nothing;
+values ('email-draft-attachments', 'email-draft-attachments', false, 26214400, null); -- 25 MB, any type
+-- No "on conflict": a bucket of this name must not already exist. (email-attachments is the
+-- automatic email templates' bucket, which admins can read in full.)
 
-create policy "email-attachments: insert own"
+create policy "email-draft-attachments: insert own"
 on storage.objects for insert to authenticated
 with check (
-  bucket_id = 'email-attachments'
+  bucket_id = 'email-draft-attachments'
   and (storage.foldername(name))[1] = public.get_current_user_uuid()::text
 );
 
-create policy "email-attachments: select own"
+create policy "email-draft-attachments: select own"
 on storage.objects for select to authenticated
 using (
-  bucket_id = 'email-attachments'
+  bucket_id = 'email-draft-attachments'
   and (storage.foldername(name))[1] = public.get_current_user_uuid()::text
 );
 
-create policy "email-attachments: delete own"
+create policy "email-draft-attachments: delete own"
 on storage.objects for delete to authenticated
 using (
-  bucket_id = 'email-attachments'
+  bucket_id = 'email-draft-attachments'
   and (storage.foldername(name))[1] = public.get_current_user_uuid()::text
 );

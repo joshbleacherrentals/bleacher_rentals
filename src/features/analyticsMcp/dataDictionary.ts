@@ -748,10 +748,10 @@ export const DATA_DICTIONARY: DataDictionary = {
   },
   EmailMessageAttachments: {
     purpose:
-      "The files on an email (name, type, size), saved by the server with the email's body. Only the list: the files stay in Gmail. An email whose body is not saved yet has no rows, so no rows does not mean no attachments. Also the files a writer attaches to a draft in the app (storage_path set): those are uploaded to the email-attachments storage bucket, seen only by the writer, and replaced by Gmail's own list once the email is sent.",
+      "The files on an email (name, type, size), saved by the server with the email's body. Only the list: the files stay in Gmail. An email whose body is not saved yet has no rows, so no rows does not mean no attachments. Also the files a writer attaches to a draft in the app (storage_path set): those are uploaded to the email-draft-attachments storage bucket, seen only by the writer, and replaced by Gmail's own list once the email is sent.",
     columns: {
       storage_path:
-        "Where a file attached in the app is stored (bucket email-attachments, '<Users.id>/<email id>/<file id>/<name>'); null for files listed from Gmail.",
+        "Where a file attached in the app is stored (bucket email-draft-attachments, '<Users.id>/<email id>/<file id>/<name>'); null for files listed from Gmail.",
       draft_owner_uuid:
         "Users.id of the writer for a file attached in the app (set exactly when storage_path is); null for files listed from Gmail.",
       part_id: "Gmail's partId: where the file sits in the email, used to fetch it from Gmail.",

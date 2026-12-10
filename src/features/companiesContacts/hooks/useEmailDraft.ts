@@ -13,7 +13,7 @@ import {
 import {
   acceptFiles,
   attachmentStoragePath,
-  EMAIL_ATTACHMENTS_BUCKET,
+  EMAIL_DRAFT_ATTACHMENTS_BUCKET,
 } from "../logic/draftAttachments";
 import { worthSaving, type DraftContent } from "../logic/emailDraft";
 import { useDraftAttachments, type DraftAttachment } from "./useDraftAttachments";
@@ -178,11 +178,11 @@ export function useEmailDraft(params: {
           if (!draft) return fail("The draft could not be saved.");
           const path = attachmentStoragePath(owner, draft, id, file.name);
           const { error } = await supabase.storage
-            .from(EMAIL_ATTACHMENTS_BUCKET)
+            .from(EMAIL_DRAFT_ATTACHMENTS_BUCKET)
             .upload(path, file, { contentType: file.type || undefined, upsert: false });
           if (error) return fail(error.message || "The upload failed.");
           if (cancelled.current.has(id) || finished.current) {
-            await supabase.storage.from(EMAIL_ATTACHMENTS_BUCKET).remove([path]);
+            await supabase.storage.from(EMAIL_DRAFT_ATTACHMENTS_BUCKET).remove([path]);
             return;
           }
           try {
@@ -197,7 +197,7 @@ export function useEmailDraft(params: {
             });
             setUploading((current) => current.filter((entry) => entry.id !== id));
           } catch (insertError: any) {
-            await supabase.storage.from(EMAIL_ATTACHMENTS_BUCKET).remove([path]);
+            await supabase.storage.from(EMAIL_DRAFT_ATTACHMENTS_BUCKET).remove([path]);
             fail(insertError?.message ?? "The file could not be listed on the draft.");
           }
         }),
@@ -216,7 +216,7 @@ export function useEmailDraft(params: {
           createErrorToastNoThrow([`Could not remove ${stored.fileName}`, error?.message ?? ""]);
           return;
         }
-        void supabase.storage.from(EMAIL_ATTACHMENTS_BUCKET).remove([stored.storagePath]);
+        void supabase.storage.from(EMAIL_DRAFT_ATTACHMENTS_BUCKET).remove([stored.storagePath]);
         return;
       }
       cancelled.current.add(id);
@@ -244,7 +244,7 @@ export function useEmailDraft(params: {
     await deleteDraft(id);
     const paths = uploaded.map((file) => file.storagePath);
     if (paths.length > 0) {
-      const { error } = await supabase.storage.from(EMAIL_ATTACHMENTS_BUCKET).remove(paths);
+      const { error } = await supabase.storage.from(EMAIL_DRAFT_ATTACHMENTS_BUCKET).remove(paths);
       if (error) console.error("Draft discarded, but its files could not be removed:", error);
     }
   }, [supabase, uploaded, uploading]);

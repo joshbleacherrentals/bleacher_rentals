@@ -1,12 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  EMAIL_ATTACHMENTS_BUCKET,
+  EMAIL_DRAFT_ATTACHMENTS_BUCKET,
   MAX_ATTACHMENTS_BYTES,
 } from "@/features/companiesContacts/logic/draftAttachments";
 import type { OutgoingAttachment } from "./composeMessage";
 
 // The files a writer attached to an email in the app (see draftAttachments.ts in companiesContacts):
-// uploaded to their own folder of the `email-attachments` bucket and listed on the email. The send
+// uploaded to their own folder of the `email-draft-attachments` bucket and listed on the email. The send
 // route reads them here with the service role, and once Gmail has the email, swaps them for the
 // files of Gmail's copy, which every reader of the email can open.
 
@@ -80,7 +80,7 @@ export async function downloadAttachments(
   return Promise.all(
     rows.map(async (row) => {
       const { data, error } = await admin.storage
-        .from(EMAIL_ATTACHMENTS_BUCKET)
+        .from(EMAIL_DRAFT_ATTACHMENTS_BUCKET)
         .download(row.storage_path);
       if (error || !data) {
         throw new Error(`Could not read ${row.file_name}: ${error?.message ?? "it is missing"}.`);
@@ -113,7 +113,7 @@ export async function removeUploadedAttachments(
     );
   if (error) console.error("Gmail send: sent, but could not drop the uploaded files' rows:", error);
   const removed = await admin.storage
-    .from(EMAIL_ATTACHMENTS_BUCKET)
+    .from(EMAIL_DRAFT_ATTACHMENTS_BUCKET)
     .remove(rows.map((row) => row.storage_path));
   if (removed.error) {
     console.error("Gmail send: sent, but could not remove the uploaded files:", removed.error);

@@ -1,9 +1,9 @@
 // Files attached to an email written in the app. Each is uploaded, as soon as it is added, to the
-// private `email-attachments` bucket under the writer's own folder, and listed on the draft (an
+// private `email-draft-attachments` bucket under the writer's own folder, and listed on the draft (an
 // EmailMessageAttachments row with its storage_path). The server reads them from there when it
 // sends the email. Gmail takes at most 25 MB of files in one email, so that is the limit here too.
 
-export const EMAIL_ATTACHMENTS_BUCKET = "email-attachments";
+export const EMAIL_DRAFT_ATTACHMENTS_BUCKET = "email-draft-attachments";
 
 /** Gmail's own limit for the files of one email. */
 export const MAX_ATTACHMENTS_BYTES = 25 * 1024 * 1024;
