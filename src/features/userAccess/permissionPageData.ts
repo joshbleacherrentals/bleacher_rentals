@@ -29,7 +29,7 @@ export const ROLE_DESCRIPTIONS: Record<WebRole, string> = {
   account_manager:
     "Manages their own assigned bleachers, drivers, and events. Cannot delete or modify company-wide data, other managers' records, or anything outside their own scope. A low-risk role to add without worrying about unintended changes to shared data.",
   developer:
-    "Access to the product roadmap and the internal Dev Tools pages (Sync Health, Performance, Stripe Checkout, Damage Photos, QBO Sales Tax, Allowed Emails, Python Health, Allô Sample, Allô Backfill, Email Bodies Backfill). The backfills save calls, texts and email bodies into the database without showing them; developers still cannot read contacts' emails.",
+    "Access to the product roadmap and the internal Dev Tools pages (Sync Health, Performance, Stripe Checkout, Damage Photos, QBO Sales Tax, Allowed Emails, Python Health, Allô Sample, Allô Backfill, Email Bodies Backfill, Contact Emails Backfill). The backfills save calls, texts, contacts' emails and email bodies into the database without showing them; developers still cannot read contacts' emails.",
   viewer: "Read-only access to operational data. Cannot create, edit, or delete anything.",
   driver:
     "Access to the mobile driver app only. Cannot access the web dashboard at all, and has no permissions related to the web dashboard features.",
@@ -624,7 +624,7 @@ export const PERMISSIONS: PermissionEntry[] = [
   {
     label: "Pull Emails from Gmail",
     description:
-      "The Pull from Gmail button on a contact's Emails tab. It searches every company mailbox for the contact's address and saves what it finds onto the contact, so the emails from before the app started following the mailboxes show up. New emails are added to a contact automatically; nobody has to press the button for those. It never pulls an address at a company domain or on the Blocked Emails list. Enforced on the server, not just by the page.",
+      "The Pull from Gmail button on a contact's Emails tab. Nobody needs it day to day: whenever anyone creates a contact or changes a contact's email, whatever their role, the server searches every company mailbox for that address and saves the contact's past emails, with their contents, by itself (and a daily check catches any it missed). New emails are added to a contact automatically too. The button is a manual refresh for the roles below. It never pulls an address at a company domain or on the Blocked Emails list. Enforced on the server, not just by the page.",
     category: "Day to Day Operations",
     roles: {
       admin: full("Can pull any contact's emails from Gmail."),

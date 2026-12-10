@@ -290,7 +290,12 @@ export const DATA_DICTIONARY: DataDictionary = {
   },
   Contacts: {
     purpose: "Customer people; belong to a Company.",
-    columns: { default_venue_uuid: "Venue pre-filled on new quotes." },
+    columns: {
+      default_venue_uuid: "Venue pre-filled on new quotes.",
+      emails_pulled_address:
+        "The address (lowercased) whose past emails the server has saved onto this contact from every company mailbox. When it differs from email (a new contact, a changed email, or not reached yet), the contact's older emails may be missing from ContactEmailMessages; newer ones arrive by themselves either way. Server-written; the app cannot change it.",
+      emails_pulled_at: "When emails_pulled_address was last set.",
+    },
   },
   Companies: { purpose: "Customer organisations." },
   AlloCommunications: {

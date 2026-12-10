@@ -239,6 +239,8 @@ Contacts.created_by_user_uuid
 Contacts.default_venue_uuid
 Contacts.deleted
 Contacts.email
+Contacts.emails_pulled_address
+Contacts.emails_pulled_at
 Contacts.first_name
 Contacts.id
 Contacts.last_name

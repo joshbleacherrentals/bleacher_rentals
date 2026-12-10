@@ -1182,6 +1182,9 @@ const ContactsCols = {
   phone: column.text,
   preferred_language: column.text,
   default_venue_uuid: column.text,
+  // Which address's Gmail history the server has saved (see 20261209120000). Server-written only.
+  emails_pulled_address: column.text,
+  emails_pulled_at: column.text,
 } satisfies PowerSyncColsFor<"Contacts">;
 const Contacts = new Table(ContactsCols, {
   indexes: { company_uuid: ["company_uuid"], default_venue_uuid: ["default_venue_uuid"] },

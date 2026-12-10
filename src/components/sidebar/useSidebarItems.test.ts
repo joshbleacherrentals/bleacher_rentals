@@ -601,6 +601,7 @@ describe("useSidebarItems", () => {
       "/dev-tools/allo",
       "/dev-tools/allo-backfill",
       "/dev-tools/email-bodies-backfill",
+      "/dev-tools/contact-emails-backfill",
     ]);
   });
 

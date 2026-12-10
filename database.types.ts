@@ -669,14 +669,14 @@ isOneToOne: false
                   ]
                 },"Contacts": {
                   Row: {
-                    "company_uuid": string | null,"created_at": string,"created_by_user_uuid": string | null,"default_venue_uuid": string | null,"deleted": boolean,"email": string | null,"first_name": string,"id": string,"last_name": string | null,"notes": string | null,"phone": string | null,"preferred_language": Database["public"]['Enums']["preferred_language"]
+                    "company_uuid": string | null,"created_at": string,"created_by_user_uuid": string | null,"default_venue_uuid": string | null,"deleted": boolean,"email": string | null,"emails_pulled_address": string | null,"emails_pulled_at": string | null,"first_name": string,"id": string,"last_name": string | null,"notes": string | null,"phone": string | null,"preferred_language": Database["public"]['Enums']["preferred_language"]
                   }
                   ComputedFields: never
                   Insert: {
-                    "company_uuid"?: string | null,"created_at"?: string,"created_by_user_uuid"?: string | null,"default_venue_uuid"?: string | null,"deleted"?: boolean,"email"?: string | null,"first_name": string,"id"?: string,"last_name"?: string | null,"notes"?: string | null,"phone"?: string | null,"preferred_language"?: Database["public"]['Enums']["preferred_language"]
+                    "company_uuid"?: string | null,"created_at"?: string,"created_by_user_uuid"?: string | null,"default_venue_uuid"?: string | null,"deleted"?: boolean,"email"?: string | null,"emails_pulled_address"?: string | null,"emails_pulled_at"?: string | null,"first_name": string,"id"?: string,"last_name"?: string | null,"notes"?: string | null,"phone"?: string | null,"preferred_language"?: Database["public"]['Enums']["preferred_language"]
                   }
                   Update: {
-                    "company_uuid"?: string | null,"created_at"?: string,"created_by_user_uuid"?: string | null,"default_venue_uuid"?: string | null,"deleted"?: boolean,"email"?: string | null,"first_name"?: string,"id"?: string,"last_name"?: string | null,"notes"?: string | null,"phone"?: string | null,"preferred_language"?: Database["public"]['Enums']["preferred_language"]
+                    "company_uuid"?: string | null,"created_at"?: string,"created_by_user_uuid"?: string | null,"default_venue_uuid"?: string | null,"deleted"?: boolean,"email"?: string | null,"emails_pulled_address"?: string | null,"emails_pulled_at"?: string | null,"first_name"?: string,"id"?: string,"last_name"?: string | null,"notes"?: string | null,"phone"?: string | null,"preferred_language"?: Database["public"]['Enums']["preferred_language"]
                   }
                   Relationships: [
                     {
@@ -3047,6 +3047,14 @@ isOneToOne: false
                            },
 "build_work_tracker_history":
 { Args: { "tracker": Omit<Database["public"]['Tables']["WorkTrackers"]['Row'], Database["public"]['Tables']["WorkTrackers"]['ComputedFields']> }; Returns: Json
+                           },
+"contacts_needing_email_pull":
+{ Args: { "p_limit": number,"p_skip"?: (string)[] }; Returns: {
+              "email": string,"id": string
+            }[]
+                           },
+"count_contacts_needing_email_pull":
+{ Args: Record<PropertyKey, never>; Returns: number
                            },
 "damage_reports_recompute_photos_uploaded":
 { Args: { "p_ids": (string)[] }; Returns: undefined

@@ -2,6 +2,7 @@ import { db } from "@/components/providers/SystemProvider";
 import { typedExecute } from "@/lib/powersync/typedQuery";
 import { createErrorToast } from "@/components/toasts/ErrorToast";
 import type { PreferredLanguage } from "@/features/companiesContacts/db/preferredLanguage";
+import { requestContactEmailHistory } from "@/features/companiesContacts/db/requestContactEmailHistory";
 
 type CreateContactParams = {
   firstName: string;
@@ -33,6 +34,7 @@ export async function createContact(params: CreateContactParams): Promise<string
         })
         .compile(),
     );
+    if (params.email) void requestContactEmailHistory(id);
     return id;
   } catch (e) {
     createErrorToast(["Failed to create contact.", e instanceof Error ? e.message : ""]);
