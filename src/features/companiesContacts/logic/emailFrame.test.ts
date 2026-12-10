@@ -12,12 +12,17 @@ import {
 describe("buildEmailFrameDocument", () => {
   const doc = buildEmailFrameDocument("<p>Hello</p>", "abc123");
 
-  it("wraps the email's HTML in a document with a policy that blocks everything remote", () => {
+  it("wraps the email's HTML in a document whose policy lets only images in, over https", () => {
     expect(doc).toContain("<p>Hello</p>");
     expect(doc).toContain('http-equiv="Content-Security-Policy"');
     expect(doc).toContain("default-src 'none'");
-    expect(doc).toContain("img-src data:");
-    expect(doc).not.toMatch(/img-src[^"]*https?:/);
+    expect(doc).toMatch(/img-src data: https:;/);
+    expect(doc).not.toMatch(/img-src[^;]*http:/);
+    expect(doc).not.toMatch(/(style|font|connect|frame)-src[^;]*https:/);
+  });
+
+  it("sends no referrer when an image loads", () => {
+    expect(doc).toContain('<meta name="referrer" content="no-referrer">');
   });
 
   it("opens links in a new tab", () => {
