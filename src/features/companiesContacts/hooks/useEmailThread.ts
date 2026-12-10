@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Expression, SqlBool } from "kysely";
 import { db } from "@/components/providers/SystemProvider";
 import { expect, useTypedQuery } from "@/lib/powersync/typedQuery";
+import { draftFromRow, type SavedDraft } from "../logic/emailDraft";
 import { storedToActivityEmail, type ActivityEmail } from "../logic/emailActivity";
 import { selectThread, threadKeysOf, type ThreadKeys, type ThreadRow } from "../logic/emailThread";
 
@@ -26,7 +27,21 @@ const threadRows = () =>
       "direction",
       "status",
       "error_text",
+      "draft_mode",
+      "draft_text",
+      "draft_bcc",
+      "draft_signature",
     ]);
+
+/** A thread's row, with what a draft keeps (only the signed-in user's own drafts are ever here). */
+type DraftFields = {
+  draft_mode: string | null;
+  draft_text: string | null;
+  draft_bcc: string | null;
+  draft_signature: number | null;
+};
+// Spelled out as one object type, which the typed query's exact-match check needs.
+type ThreadRowWithDraft = { [K in keyof (ThreadRow & DraftFields)]: (ThreadRow & DraftFields)[K] };
 
 /**
  * An email of a thread: what a row shows, plus the headers as saved: the addresses, for the details
@@ -45,6 +60,8 @@ export type ThreadMessage = ActivityEmail & {
   /** The mailbox this copy is in and Gmail's thread id for it there. */
   mailbox: string;
   gmailThreadId: string;
+  /** The signed-in user's draft, as the box opens it again; null for any other email. */
+  draft: SavedDraft | null;
 };
 
 /**
@@ -63,7 +80,7 @@ export function useEmailThread(emailMessageUuid: string): {
   );
   const { data: openedData, isLoading: openedLoading } = useTypedQuery(
     openedCompiled,
-    expect<ThreadRow>(),
+    expect<ThreadRowWithDraft>(),
   );
   const opened = openedData?.[0] ?? null;
 
@@ -103,7 +120,7 @@ export function useEmailThread(emailMessageUuid: string): {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [emailMessageUuid, keysId],
   );
-  const { data, isLoading } = useTypedQuery(threadCompiled, expect<ThreadRow>());
+  const { data, isLoading } = useTypedQuery(threadCompiled, expect<ThreadRowWithDraft>());
 
   const thread = useMemo(
     () => selectThread(emailMessageUuid, data ?? []),
@@ -133,6 +150,7 @@ export function useEmailThread(emailMessageUuid: string): {
         referencesHeader: row.google_references ?? "",
         mailbox: row.mailbox ?? "",
         gmailThreadId: row.google_thread_id ?? "",
+        draft: draftFromRow(row),
       })),
     [thread],
   );

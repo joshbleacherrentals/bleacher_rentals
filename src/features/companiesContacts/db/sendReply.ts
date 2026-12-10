@@ -15,6 +15,8 @@ export type SendReplyPayload = {
   thread: { mailbox: string; threadId: string } | null;
   /** Add the sender's Gmail signature: the server reads it from Gmail. */
   signature: boolean;
+  /** The ids of the files uploaded for this email (see useEmailDraft); the server reads them. */
+  attachments?: string[];
 };
 
 /**

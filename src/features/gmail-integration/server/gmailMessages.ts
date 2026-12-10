@@ -114,6 +114,39 @@ export async function sendRawMessage(
   return gmailPost(accessToken, "/messages/send", threadId ? { raw, threadId } : { raw });
 }
 
+/**
+ * Sends a whole MIME message (see buildMimeMessage) through Gmail's upload endpoint, which takes a
+ * message of up to 35 MB, files and all: the JSON one above is meant for small ones. With a
+ * `threadId` it joins that thread of the mailbox, as above.
+ */
+export async function sendMimeMessage(
+  accessToken: string,
+  mime: string,
+  threadId?: string,
+): Promise<{ id: string; threadId: string; labelIds?: string[] }> {
+  const boundary = `br-upload-${crypto.randomUUID()}`;
+  const body =
+    `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n` +
+    `${JSON.stringify(threadId ? { threadId } : {})}\r\n` +
+    `--${boundary}\r\nContent-Type: message/rfc822\r\n\r\n${mime}\r\n--${boundary}--`;
+  const res = await fetch(
+    "https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=multipart",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": `multipart/related; boundary=${boundary}`,
+      },
+      body,
+    },
+  );
+  if (!res.ok) {
+    const failure = await res.json().catch(() => ({}));
+    throw new GmailApiError(res.status, failure?.error?.message ?? res.statusText);
+  }
+  return res.json();
+}
+
 /** One part of a message's MIME tree, as `format=full` returns it. */
 export type GmailMessagePart = {
   partId?: string;

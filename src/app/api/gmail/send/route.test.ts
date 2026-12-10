@@ -35,11 +35,31 @@ vi.mock("@/features/gmail-integration/server/delegatedAuth", () => ({
 const sendRawMessage = vi.fn();
 const getMessageSummary = vi.fn();
 const getSendAsSignature = vi.fn();
+const sendMimeMessage = vi.fn();
 vi.mock("@/features/gmail-integration/server/gmailMessages", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/gmail-integration/server/gmailMessages")>()),
   sendRawMessage: (...args: unknown[]) => sendRawMessage(...args),
   getMessageSummary: (...args: unknown[]) => getMessageSummary(...args),
   getSendAsSignature: (...args: unknown[]) => getSendAsSignature(...args),
+  sendMimeMessage: (...args: unknown[]) => sendMimeMessage(...args),
+}));
+
+const findDraftAttachments = vi.fn();
+const downloadAttachments = vi.fn();
+const removeUploadedAttachments = vi.fn();
+vi.mock("@/features/gmail-integration/server/draftAttachments", () => ({
+  findDraftAttachments: (...args: unknown[]) => findDraftAttachments(...args),
+  downloadAttachments: (...args: unknown[]) => downloadAttachments(...args),
+  removeUploadedAttachments: (...args: unknown[]) => removeUploadedAttachments(...args),
+}));
+
+// Saving the body is tested in emailDetails.test.ts; here only what the route hands it.
+const saveDetailsRows = vi.fn();
+const readFromGmail = vi.fn();
+vi.mock("@/features/gmail-integration/server/emailDetails", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/gmail-integration/server/emailDetails")>()),
+  saveDetailsRows: (...args: unknown[]) => saveDetailsRows(...args),
+  readFromGmail: (...args: unknown[]) => readFromGmail(...args),
 }));
 
 // The database half is tested in unsentEmail.test.ts; here only the calls the route makes to it.
@@ -94,7 +114,12 @@ beforeEach(() => {
   vi.clearAllMocks();
   requireEmailSender.mockResolvedValue("user_clerk");
   userResult = {
-    data: { email: "Josh@BleacherRentals.com", first_name: "Josh", last_name: "Redgrift" },
+    data: {
+      id: "user-josh",
+      email: "Josh@BleacherRentals.com",
+      first_name: "Josh",
+      last_name: "Redgrift",
+    },
     error: null,
   };
   guardEmailRecipients.mockResolvedValue({ to: "pat@xyz.com", cc: null, bcc: null, blocked: [] });
@@ -116,6 +141,12 @@ beforeEach(() => {
     labelIds: ["SENT"],
   });
   getSendAsSignature.mockResolvedValue("<b>Josh Redgrift</b><br>Bleacher Rentals");
+  sendMimeMessage.mockResolvedValue({ id: "sent1", threadId: "t-sent", labelIds: ["SENT"] });
+  findDraftAttachments.mockResolvedValue([]);
+  downloadAttachments.mockResolvedValue([]);
+  removeUploadedAttachments.mockResolvedValue(undefined);
+  saveDetailsRows.mockResolvedValue("details-1");
+  readFromGmail.mockResolvedValue(null);
   findEmailRow.mockResolvedValue(pendingRow);
   recordSentEmail.mockResolvedValue("updated");
   recordFailedEmail.mockResolvedValue(undefined);
@@ -329,6 +360,69 @@ describe("POST /api/gmail/send", () => {
     const message = decode(sendRawMessage.mock.calls[1][1]);
     expect(message).not.toContain("multipart");
     expect(recordFailedEmail).not.toHaveBeenCalled();
+  });
+
+  it("sends the sender's own uploaded files through the upload endpoint, then swaps in Gmail's", async () => {
+    const FILE = "3f1e2d4c-5b6a-4789-8abc-def012345678";
+    const uploaded = [
+      {
+        id: FILE,
+        file_name: "Lien.pdf",
+        content_type: "application/pdf",
+        size_bytes: 3,
+        storage_path: "user-josh/x/Lien.pdf",
+      },
+    ];
+    findDraftAttachments.mockResolvedValue(uploaded);
+    downloadAttachments.mockResolvedValue([
+      { fileName: "Lien.pdf", contentType: "application/pdf", bytes: Buffer.from("pdf") },
+    ]);
+    const gmailFiles = [{ partId: "2", filename: "Lien.pdf" }];
+    readFromGmail.mockResolvedValue({ text: "x", html: null, attachments: gmailFiles });
+
+    const res = await post({ ...valid, attachments: [FILE] });
+
+    expect(res.status).toBe(200);
+    expect(findDraftAttachments).toHaveBeenCalledWith(
+      admin,
+      expect.objectContaining({ emailId: EMAIL_ID, ownerUuid: "user-josh", ids: [FILE] }),
+    );
+    expect(sendRawMessage).not.toHaveBeenCalled();
+    const [, mime] = sendMimeMessage.mock.calls[0];
+    expect(mime).toMatch(/Content-Type: multipart\/mixed/);
+    expect(mime).toContain('filename="Lien.pdf"');
+    expect(readFromGmail).toHaveBeenCalledWith({
+      id: EMAIL_ID,
+      mailbox: "josh@bleacherrentals.com",
+      googleId: "sent1",
+    });
+    expect(saveDetailsRows.mock.calls[0][1].attachments).toHaveLength(1);
+    expect(removeUploadedAttachments).toHaveBeenCalledWith(admin, uploaded);
+  });
+
+  it("keeps the uploads listed when Gmail's copy cannot be read back", async () => {
+    findDraftAttachments.mockResolvedValue([{ id: "f", storage_path: "user-josh/f" }]);
+    readFromGmail.mockRejectedValue(new Error("Gmail down"));
+
+    const res = await post({ ...valid, attachments: ["3f1e2d4c-5b6a-4789-8abc-def012345678"] });
+
+    expect(res.status).toBe(200);
+    expect(saveDetailsRows).toHaveBeenCalled();
+    expect(removeUploadedAttachments).not.toHaveBeenCalled();
+  });
+
+  it("sends nothing, and marks the email failed, when the files have not all arrived", async () => {
+    findDraftAttachments.mockRejectedValue(
+      new Error("Some attached files had not finished uploading, so the email was not sent."),
+    );
+
+    const res = await post({ ...valid, attachments: ["3f1e2d4c-5b6a-4789-8abc-def012345678"] });
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/finished uploading/);
+    expect(sendMimeMessage).not.toHaveBeenCalled();
+    expect(sendRawMessage).not.toHaveBeenCalled();
+    expect(recordFailedEmail).toHaveBeenCalled();
   });
 
   it("puts the reply in the thread only when the thread is the sender's own mailbox's", async () => {

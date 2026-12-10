@@ -1,6 +1,16 @@
 import { ALLOWED_EMAILS_PATH } from "@/features/devEmailAllowlist/logic/allowlist";
 import { guardEmailRecipients } from "@/features/devEmailAllowlist/server/guardRecipients";
-import { buildRawMessage } from "@/features/gmail-integration/server/composeMessage";
+import {
+  buildMimeMessage,
+  buildRawMessage,
+  type OutgoingAttachment,
+} from "@/features/gmail-integration/server/composeMessage";
+import {
+  downloadAttachments,
+  findDraftAttachments,
+  removeUploadedAttachments,
+  type UploadedAttachment,
+} from "@/features/gmail-integration/server/draftAttachments";
 import { mergeMailboxMessages } from "@/features/gmail-integration/server/contactEmails";
 import {
   getDelegatedAccessToken,
@@ -11,11 +21,13 @@ import {
   getMessageSummary,
   getSendAsSignature,
   GmailApiError,
+  sendMimeMessage,
   sendRawMessage,
 } from "@/features/gmail-integration/server/gmailMessages";
 import { composeEmailBodies } from "@/features/companiesContacts/logic/emailSignature";
 import {
   detailsRowsFor,
+  readFromGmail,
   saveDetailsRows,
   supabaseDetailsStore,
 } from "@/features/gmail-integration/server/emailDetails";
@@ -57,7 +69,11 @@ import { NextRequest, NextResponse } from "next/server";
  *   POST /api/gmail/send
  *   { emailMessageUuid: string, to: string[], cc?: string[], bcc?: string[], subject: string,
  *     text: string, inReplyTo?: string, references?: string, thread?: { mailbox, threadId },
- *     signature?: boolean }
+ *     signature?: boolean, attachments?: string[] }
+ *
+ * `attachments` are the ids of the files listed on the email (EmailMessageAttachments). Only files
+ * the sender uploaded for this very email are ever read (see draftAttachments.ts), from storage;
+ * the email then goes out through Gmail's upload endpoint, which takes up to 35 MB.
  *
  * With `signature: true` the sender's signature is read from their own Gmail (never taken from the
  * request) and the email goes out as text and HTML, the signature after the text (see
@@ -84,7 +100,7 @@ export async function POST(req: NextRequest) {
 
     const { data: user } = await createServerSupabaseClient()
       .from("Users")
-      .select("email, first_name, last_name")
+      .select("id, email, first_name, last_name")
       .eq("clerk_user_id", clerkUserId)
       .single();
     const sender = user?.email?.trim().toLowerCase();
@@ -178,8 +194,25 @@ export async function POST(req: NextRequest) {
     }
     const bodies = composeEmailBodies(request.text, signatureHtml);
 
+    // The files: only those the sender uploaded for this very email, read from storage.
+    let uploaded: UploadedAttachment[] = [];
+    let files: OutgoingAttachment[] = [];
+    if (request.attachments.length > 0) {
+      try {
+        uploaded = await findDraftAttachments(admin, {
+          emailId: request.emailMessageUuid,
+          ownerUuid: user.id,
+          ids: request.attachments,
+          wait: ROW_WAIT,
+        });
+        files = await downloadAttachments(admin, uploaded);
+      } catch (error: any) {
+        return refuse(error?.message ?? "Could not read the attached files.", 400);
+      }
+    }
+
     const name = [user.first_name, user.last_name].filter(Boolean).join(" ") || null;
-    const raw = buildRawMessage({
+    const outgoing = {
       from: { name, address: sender },
       to: request.to,
       cc: request.cc,
@@ -189,12 +222,17 @@ export async function POST(req: NextRequest) {
       html: bodies.html,
       inReplyTo: request.inReplyTo,
       references: request.references,
-    });
+      attachments: files,
+    };
 
     // A Gmail thread id belongs to one mailbox, so it only helps in the sender's own.
     const threadId =
       request.thread && request.thread.mailbox === sender ? request.thread.threadId : undefined;
-    const sent = await sendRawMessage(accessToken, raw, threadId);
+    // With files, through the upload endpoint, which takes a bigger message.
+    const sent =
+      files.length > 0
+        ? await sendMimeMessage(accessToken, buildMimeMessage(outgoing), threadId)
+        : await sendRawMessage(accessToken, buildRawMessage(outgoing), threadId);
 
     // The email is sent. Nothing below may make it look unsent: a failure from here on is logged,
     // never reported as a failed send, or the writer would send it again.
@@ -223,16 +261,35 @@ export async function POST(req: NextRequest) {
         );
       } else {
         // Its body, which the page does not save (bodies are not synced). What was sent is known,
-        // so that is the body: no need to read it back from Gmail.
+        // so that is the body. Its files are read back from Gmail's copy, so they open like any
+        // email's; the uploads are then dropped. If Gmail cannot be read, the uploads stay listed.
         try {
+          let content: { text: string | null; html: string | null; attachments: any[] } = {
+            text: bodies.text,
+            html: bodies.html,
+            attachments: [],
+          };
+          let readBack = false;
+          if (uploaded.length > 0) {
+            try {
+              const copy = await readFromGmail({
+                id: request.emailMessageUuid,
+                mailbox: sender,
+                googleId: sent.id,
+              });
+              if (copy) {
+                content = { ...content, attachments: copy.attachments };
+                readBack = true;
+              }
+            } catch (error) {
+              console.error("Gmail send: sent, but could not read its files back:", error);
+            }
+          }
           await saveDetailsRows(
             supabaseDetailsStore(admin),
-            detailsRowsFor(
-              request.emailMessageUuid,
-              { text: bodies.text, html: bodies.html, attachments: [] },
-              new Date().toISOString(),
-            ),
+            detailsRowsFor(request.emailMessageUuid, content, new Date().toISOString()),
           );
+          if (readBack) await removeUploadedAttachments(admin, uploaded);
         } catch (error) {
           console.error("Gmail send: sent, but could not save its body:", error);
         }

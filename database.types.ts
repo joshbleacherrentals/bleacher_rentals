@@ -1191,17 +1191,23 @@ isOneToOne: false
                   ]
                 },"EmailMessageAttachments": {
                   Row: {
-                    "content_id": string | null,"content_type": string | null,"created_at": string,"email_message_uuid": string,"file_name": string,"id": string,"is_inline": boolean,"part_id": string,"size_bytes": number | null
+                    "content_id": string | null,"content_type": string | null,"created_at": string,"draft_owner_uuid": string | null,"email_message_uuid": string,"file_name": string,"id": string,"is_inline": boolean,"part_id": string,"size_bytes": number | null,"storage_path": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "content_id"?: string | null,"content_type"?: string | null,"created_at"?: string,"email_message_uuid": string,"file_name": string,"id"?: string,"is_inline"?: boolean,"part_id": string,"size_bytes"?: number | null
+                    "content_id"?: string | null,"content_type"?: string | null,"created_at"?: string,"draft_owner_uuid"?: string | null,"email_message_uuid": string,"file_name": string,"id"?: string,"is_inline"?: boolean,"part_id": string,"size_bytes"?: number | null,"storage_path"?: string | null
                   }
                   Update: {
-                    "content_id"?: string | null,"content_type"?: string | null,"created_at"?: string,"email_message_uuid"?: string,"file_name"?: string,"id"?: string,"is_inline"?: boolean,"part_id"?: string,"size_bytes"?: number | null
+                    "content_id"?: string | null,"content_type"?: string | null,"created_at"?: string,"draft_owner_uuid"?: string | null,"email_message_uuid"?: string,"file_name"?: string,"id"?: string,"is_inline"?: boolean,"part_id"?: string,"size_bytes"?: number | null,"storage_path"?: string | null
                   }
                   Relationships: [
                     {
+      foreignKeyName: "EmailMessageAttachments_draft_owner_uuid_fkey"
+      columns: ["draft_owner_uuid"]
+isOneToOne: false
+      referencedRelation: "Users"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "emailmessageattachments_email_message_uuid_fkey"
       columns: ["email_message_uuid"]
 isOneToOne: false
@@ -1231,17 +1237,23 @@ isOneToOne: true
                   ]
                 },"EmailMessages": {
                   Row: {
-                    "cc_addresses": string | null,"created_at": string,"date": string | null,"direction": string,"email_message_details_uuid": string | null,"error_text": string | null,"from_address": string | null,"google_id": string | null,"google_in_reply_to": string | null,"google_message_id": string | null,"google_references": string | null,"google_thread_id": string | null,"id": string,"mailbox": string,"snippet": string | null,"status": Database["public"]['Enums']["email_message_status"],"subject": string | null,"to_addresses": string | null
+                    "cc_addresses": string | null,"created_at": string,"date": string | null,"direction": string,"draft_bcc": string | null,"draft_mode": string | null,"draft_owner_uuid": string | null,"draft_signature": boolean | null,"draft_text": string | null,"email_message_details_uuid": string | null,"error_text": string | null,"from_address": string | null,"google_id": string | null,"google_in_reply_to": string | null,"google_message_id": string | null,"google_references": string | null,"google_thread_id": string | null,"id": string,"mailbox": string,"snippet": string | null,"status": Database["public"]['Enums']["email_message_status"],"subject": string | null,"to_addresses": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "cc_addresses"?: string | null,"created_at"?: string,"date"?: string | null,"direction": string,"email_message_details_uuid"?: string | null,"error_text"?: string | null,"from_address"?: string | null,"google_id"?: string | null,"google_in_reply_to"?: string | null,"google_message_id"?: string | null,"google_references"?: string | null,"google_thread_id"?: string | null,"id"?: string,"mailbox": string,"snippet"?: string | null,"status"?: Database["public"]['Enums']["email_message_status"],"subject"?: string | null,"to_addresses"?: string | null
+                    "cc_addresses"?: string | null,"created_at"?: string,"date"?: string | null,"direction": string,"draft_bcc"?: string | null,"draft_mode"?: string | null,"draft_owner_uuid"?: string | null,"draft_signature"?: boolean | null,"draft_text"?: string | null,"email_message_details_uuid"?: string | null,"error_text"?: string | null,"from_address"?: string | null,"google_id"?: string | null,"google_in_reply_to"?: string | null,"google_message_id"?: string | null,"google_references"?: string | null,"google_thread_id"?: string | null,"id"?: string,"mailbox": string,"snippet"?: string | null,"status"?: Database["public"]['Enums']["email_message_status"],"subject"?: string | null,"to_addresses"?: string | null
                   }
                   Update: {
-                    "cc_addresses"?: string | null,"created_at"?: string,"date"?: string | null,"direction"?: string,"email_message_details_uuid"?: string | null,"error_text"?: string | null,"from_address"?: string | null,"google_id"?: string | null,"google_in_reply_to"?: string | null,"google_message_id"?: string | null,"google_references"?: string | null,"google_thread_id"?: string | null,"id"?: string,"mailbox"?: string,"snippet"?: string | null,"status"?: Database["public"]['Enums']["email_message_status"],"subject"?: string | null,"to_addresses"?: string | null
+                    "cc_addresses"?: string | null,"created_at"?: string,"date"?: string | null,"direction"?: string,"draft_bcc"?: string | null,"draft_mode"?: string | null,"draft_owner_uuid"?: string | null,"draft_signature"?: boolean | null,"draft_text"?: string | null,"email_message_details_uuid"?: string | null,"error_text"?: string | null,"from_address"?: string | null,"google_id"?: string | null,"google_in_reply_to"?: string | null,"google_message_id"?: string | null,"google_references"?: string | null,"google_thread_id"?: string | null,"id"?: string,"mailbox"?: string,"snippet"?: string | null,"status"?: Database["public"]['Enums']["email_message_status"],"subject"?: string | null,"to_addresses"?: string | null
                   }
                   Relationships: [
                     {
+      foreignKeyName: "EmailMessages_draft_owner_uuid_fkey"
+      columns: ["draft_owner_uuid"]
+isOneToOne: false
+      referencedRelation: "Users"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "emailmessages_email_message_details_uuid_fkey"
       columns: ["email_message_details_uuid"]
 isOneToOne: false
@@ -3107,11 +3119,17 @@ isOneToOne: false
 "is_current_user_admin":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
+"is_own_draft_email":
+{ Args: { "p_email": string }; Returns: boolean
+                           },
 "is_subscribed_to_event":
 { Args: { "p_event_uuid": string }; Returns: boolean
                            },
 "is_work_tracker_finished":
 { Args: { "tracker": Omit<Database["public"]['Tables']["WorkTrackers"]['Row'], Database["public"]['Tables']["WorkTrackers"]['ComputedFields']> }; Returns: boolean
+                           },
+"mark_contact_emails_pulled":
+{ Args: { "p_address": string,"p_contact": string }; Returns: boolean
                            },
 "normalize_street_words":
 { Args: { "s": string }; Returns: (string)[]

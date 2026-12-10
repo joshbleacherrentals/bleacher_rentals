@@ -725,8 +725,18 @@ export const DATA_DICTIONARY: DataDictionary = {
       "Each automatic email sent (or failed) for an event. trigger 'quote_sent_client' = the quote emailed to the client; 'quote_lost_client' = the rejection email after the quote was marked Lost.",
   },
   EmailMessages: {
-    purpose: "Customer emails synced from Gmail (direction sent/received).",
-    columns: { to_addresses: "Raw header text, e.g. 'Pat <pat@x.com>, …' — match with ILIKE." },
+    purpose:
+      "Customer emails synced from Gmail (direction sent/received), plus emails written in the app. status: success = a real email in Gmail; sending = written in the app, being sent; error = could not be sent (error_text says why); draft = still being written, seen only by its writer (draft_owner_uuid). Exclude drafts, sending and error rows when counting emails: only status 'success' (or null, an older row) was really sent or received.",
+    columns: {
+      to_addresses: "Raw header text, e.g. 'Pat <pat@x.com>, …' — match with ILIKE.",
+      draft_owner_uuid:
+        "Users.id of the writer while the email is a draft; null on every other email. Set exactly when status = 'draft'.",
+      draft_text:
+        "What the writer has typed so far, on a draft only (bodies of other emails are in EmailMessageDetails).",
+      draft_bcc: "A draft's Bcc addresses, comma separated.",
+      draft_mode: "What the draft is: reply, replyAll, forward or compose (a new email).",
+      draft_signature: "Whether the writer's Gmail signature will be added when the draft is sent.",
+    },
   },
   EmailMessageDetails: {
     purpose:
@@ -738,8 +748,12 @@ export const DATA_DICTIONARY: DataDictionary = {
   },
   EmailMessageAttachments: {
     purpose:
-      "The files on an email (name, type, size), saved by the server with the email's body. Only the list: the files stay in Gmail. An email whose body is not saved yet has no rows, so no rows does not mean no attachments.",
+      "The files on an email (name, type, size), saved by the server with the email's body. Only the list: the files stay in Gmail. An email whose body is not saved yet has no rows, so no rows does not mean no attachments. Also the files a writer attaches to a draft in the app (storage_path set): those are uploaded to the email-attachments storage bucket, seen only by the writer, and replaced by Gmail's own list once the email is sent.",
     columns: {
+      storage_path:
+        "Where a file attached in the app is stored (bucket email-attachments, '<Users.id>/<email id>/<file id>/<name>'); null for files listed from Gmail.",
+      draft_owner_uuid:
+        "Users.id of the writer for a file attached in the app (set exactly when storage_path is); null for files listed from Gmail.",
       part_id: "Gmail's partId: where the file sits in the email, used to fetch it from Gmail.",
       is_inline:
         "Marked inline by the email (a logo, a signature picture). Shown inside the body when the body refers to it. Exclude these to count real attachments.",

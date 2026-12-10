@@ -90,15 +90,15 @@ export function threadKeysOf(rows: ThreadRow[]): ThreadKeys {
  * several mailboxes is listed once, as the opened copy if it is that one. Empty when the opened
  * email is not among `rows`.
  */
-export function selectThread(openedId: string, rows: ThreadRow[]): ThreadRow[] {
+export function selectThread<R extends ThreadRow>(openedId: string, rows: R[]): R[] {
   const opened = rows.find((row) => row.id === openedId);
   if (!opened) return [];
 
   const roots = new Set<string>();
   const gmailThreads = new Set<string>();
-  const inThread: ThreadRow[] = [];
+  const inThread: R[] = [];
   const taken = new Set<string>();
-  const take = (row: ThreadRow) => {
+  const take = (row: R) => {
     taken.add(row.id);
     inThread.push(row);
     const root = threadRoot(row);
@@ -122,7 +122,7 @@ export function selectThread(openedId: string, rows: ThreadRow[]): ThreadRow[] {
   }
 
   // One entry per email: the opened copy, else the copy with the lowest id.
-  const byEmail = new Map<string, ThreadRow>();
+  const byEmail = new Map<string, R>();
   for (const row of [...inThread].sort((a, b) => (a.id < b.id ? -1 : 1))) {
     const key = messageIdsIn(row.google_message_id)[0] ?? `row:${row.id}`;
     const kept = byEmail.get(key);

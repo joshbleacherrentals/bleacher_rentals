@@ -1248,6 +1248,13 @@ const EmailMessagesCols = {
   status: column.text,
   error_text: column.text,
   email_message_details_uuid: column.text,
+  // A draft (status 'draft'): its writer, and what the box holds that the columns above do not.
+  // Only the writer's own drafts sync to them; nobody else's ever do.
+  draft_owner_uuid: column.text,
+  draft_text: column.text,
+  draft_bcc: column.text,
+  draft_mode: column.text,
+  draft_signature: column.integer,
 } satisfies PowerSyncColsFor<"EmailMessages">;
 const EmailMessages = new Table(EmailMessagesCols, {
   indexes: { google_message_id: ["google_message_id"], google_id: ["google_id"] },
@@ -1274,6 +1281,9 @@ const EmailMessageAttachmentsCols = {
   size_bytes: column.integer,
   content_id: column.text,
   is_inline: column.integer,
+  // A file uploaded for a draft: where it is stored, and its writer (the only one it syncs to).
+  storage_path: column.text,
+  draft_owner_uuid: column.text,
 } satisfies PowerSyncColsFor<"EmailMessageAttachments">;
 const EmailMessageAttachments = new Table(EmailMessageAttachmentsCols, {
   indexes: { email_message_uuid: ["email_message_uuid"] },
