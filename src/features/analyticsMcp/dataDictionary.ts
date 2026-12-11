@@ -728,7 +728,7 @@ export const DATA_DICTIONARY: DataDictionary = {
   },
   EmailMessages: {
     purpose:
-      "Customer emails synced from Gmail (direction sent/received), plus emails written in the app. status: success = a real email in Gmail; sending = written in the app, being sent; error = could not be sent (error_text says why); draft = still being written, seen only by its writer (draft_owner_uuid). Exclude drafts, sending and error rows when counting emails: only status 'success' (or null, an older row) was really sent or received.",
+      "Customer emails synced from Gmail (direction sent/received), plus emails written in the app. status: success = a real email in Gmail; sending = written in the app, being sent; error = could not be sent (error_text says why); draft = still being written, seen only by its writer (draft_owner_uuid). Exclude drafts, sending and error rows when counting emails: only status 'success' (or null, an older row) was really sent or received. Until 2026-12-11 a contact's Pull from Gmail also saved unsent Gmail drafts as direction 'received' (status success), from the mailbox owner; Dev Tools → Email Drafts Cleanup deletes those still drafts in Gmail, so a few may remain until it is run.",
     columns: {
       to_addresses: "Raw header text, e.g. 'Pat <pat@x.com>, …' — match with ILIKE.",
       draft_owner_uuid:
