@@ -219,6 +219,15 @@ export async function getMessageSummary(
   );
 }
 
+/** One message's labels only (format=minimal): the cheapest way to ask Gmail what a message is. */
+export async function getMessageLabels(accessToken: string, id: string): Promise<string[]> {
+  const message = await gmailGet<{ labelIds?: string[] }>(
+    accessToken,
+    `/messages/${encodeURIComponent(id)}?format=minimal`,
+  );
+  return message.labelIds ?? [];
+}
+
 /** One page of what was added to a mailbox since a history id (see listHistory). */
 export type GmailHistoryPage = {
   /** The messages added in this page, with their labels, oldest change first. */
