@@ -29,7 +29,7 @@ export const ROLE_DESCRIPTIONS: Record<WebRole, string> = {
   account_manager:
     "Manages their own assigned bleachers, drivers, and events. Cannot delete or modify company-wide data, other managers' records, or anything outside their own scope. A low-risk role to add without worrying about unintended changes to shared data.",
   developer:
-    "Access to the product roadmap and the internal Dev Tools pages (Sync Health, Performance, Stripe Checkout, Damage Photos, QBO Sales Tax, Allowed Emails, Python Health, Allô Sample, Allô Backfill, Email Bodies Backfill, Contact Emails Backfill). The backfills save calls, texts, contacts' emails and email bodies into the database without showing them; developers still cannot read contacts' emails.",
+    "Access to the product roadmap and the internal Dev Tools pages (Sync Health, Performance, Stripe Checkout, Damage Photos, QBO Sales Tax, Allowed Emails, Python Health, Allô Sample, Allô Backfill, Email Bodies Backfill, Contact Emails Backfill, Email Drafts Cleanup). The backfills save calls, texts, contacts' emails and email bodies into the database without showing them; the drafts cleanup deletes saved emails that Gmail says are still drafts, after a check that only lists them. Developers still cannot read contacts' emails.",
   viewer: "Read-only access to operational data. Cannot create, edit, or delete anything.",
   driver:
     "Access to the mobile driver app only. Cannot access the web dashboard at all, and has no permissions related to the web dashboard features.",

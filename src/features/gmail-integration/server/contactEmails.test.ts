@@ -84,6 +84,21 @@ describe("input checks", () => {
 });
 
 describe("mergeMailboxMessages", () => {
+  it("leaves out drafts, spam and trash, which Gmail search also matches", () => {
+    const merged = mergeMailboxMessages([
+      {
+        mailbox: "katie@co.com",
+        messages: [
+          message({ id: "draft", messageId: "<d@x>", labelIds: ["DRAFT"] }),
+          message({ id: "spam", messageId: "<s@x>", labelIds: ["INBOX", "SPAM"] }),
+          message({ id: "trash", messageId: "<t@x>", labelIds: ["TRASH"] }),
+          message({ id: "real", messageId: "<r@x>", labelIds: ["INBOX"] }),
+        ],
+      },
+    ]);
+    expect(merged.map((m) => m.id)).toEqual(["real"]);
+  });
+
   it("collapses the same email held by two mailboxes into one entry with both copies", () => {
     const merged = mergeMailboxMessages([
       { mailbox: "am1@co.com", messages: [message({ id: "g-am1" })] },

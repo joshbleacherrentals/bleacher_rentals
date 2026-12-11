@@ -602,6 +602,7 @@ describe("useSidebarItems", () => {
       "/dev-tools/allo-backfill",
       "/dev-tools/email-bodies-backfill",
       "/dev-tools/contact-emails-backfill",
+      "/dev-tools/email-drafts-cleanup",
     ]);
   });
 
