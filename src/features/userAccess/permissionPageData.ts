@@ -481,10 +481,10 @@ export const PERMISSIONS: PermissionEntry[] = [
     category: "Day to Day Operations",
     roles: {
       admin: full(
-        "Can send a quote to the customer and, for that send, change the To, Cc and Bcc addresses, the subject and the attachments (the quote PDF always stays attached). The change applies to that send only; the office's email template is not changed. After marking a quote Lost, is offered the rejection email the same way.",
+        "Can send a quote to the customer and, for that send, change the To, Cc and Bcc addresses, the subject, the text of the message (only the part of the email its template leaves open, by clicking into it and typing; the rest of the email stays fixed) and the attachments (the quote PDF always stays attached). The change applies to that send only; the office's email template is not changed. After marking a quote Lost, is offered the rejection email the same way.",
       ),
       account_manager: full(
-        "Can send a quote to the customer and, for that send, change the To, Cc and Bcc addresses, the subject and the attachments (the quote PDF always stays attached). The change applies to that send only; the office's email template is not changed. After marking a quote Lost, is offered the rejection email the same way.",
+        "Can send a quote to the customer and, for that send, change the To, Cc and Bcc addresses, the subject, the text of the message (only the part of the email its template leaves open, by clicking into it and typing; the rest of the email stays fixed) and the attachments (the quote PDF always stays attached). The change applies to that send only; the office's email template is not changed. After marking a quote Lost, is offered the rejection email the same way.",
       ),
       developer: none(
         "Unable to even access the pages where they can see quotes, and developer is only meant to work on the developer roadmap.",

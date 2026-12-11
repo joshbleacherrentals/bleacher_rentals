@@ -125,6 +125,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     cc: input.cc,
     bcc: input.bcc,
     subject: input.subject,
+    htmlBody: input.htmlBody,
     omitAttachmentKeys: input.removedAttachmentKeys,
     attachments: [
       ...(pdfBuffer

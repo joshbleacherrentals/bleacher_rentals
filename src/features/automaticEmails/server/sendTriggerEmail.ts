@@ -196,6 +196,9 @@ export async function sendTriggerEmail(opts: {
   cc?: string[];
   bcc?: string[];
   subject?: string;
+  // The message body the person edited in the dialog. Used as it is, in place of the template's
+  // (variables are already filled in); blank keeps the template's.
+  htmlBody?: string;
   // Template attachment rows to leave out, by row id. Caller-supplied `attachments` are never
   // affected (the quote PDF is passed that way and cannot be removed).
   omitAttachmentKeys?: string[];
@@ -231,6 +234,7 @@ export async function sendTriggerEmail(opts: {
   const ccList = firstOnly(opts.cc ?? splitRecipients(email.cc));
   const bccList = firstOnly(opts.bcc ?? []);
   const subject = opts.subject?.trim() || email.subject;
+  const htmlBody = opts.htmlBody?.trim() ? opts.htmlBody : email.htmlBody;
 
   // Development only: an address that is not on the allowed emails list gets nothing. The attempt
   // is logged as failed so the quote's Automatic Emails tab says why. Bcc is filtered too.
@@ -284,7 +288,7 @@ export async function sendTriggerEmail(opts: {
       ...(guarded.cc ? { Cc: guarded.cc } : {}),
       ...(guarded.bcc ? { Bcc: guarded.bcc } : {}),
       Subject: subject,
-      HtmlBody: email.htmlBody,
+      HtmlBody: htmlBody,
       MessageStream: "outbound",
       ...(allAttachments.length
         ? {

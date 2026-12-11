@@ -63,6 +63,7 @@ vi.mock("@supabase/supabase-js", () => ({
 }));
 
 import { POST } from "./route";
+import { MAX_HTML_BODY_LENGTH } from "./parseSendBody";
 
 const call = (body: unknown, query = "") =>
   POST(
@@ -159,6 +160,33 @@ describe("POST /api/quotes/[id]/send", () => {
   it("an empty subject is passed through empty so the template's is used", async () => {
     await call({ ...BODY, subject: "" });
     expect(sendTriggerEmail.mock.calls[0][0].subject).toBe("");
+  });
+
+  describe("an edited message body", () => {
+    it("passes the body on as it came", async () => {
+      expect((await call({ ...BODY, htmlBody: "<p>Edited</p>" })).status).toBe(200);
+      expect(sendTriggerEmail.mock.calls[0][0].htmlBody).toBe("<p>Edited</p>");
+    });
+
+    it("passes nothing when the body is absent or blank, so the template's is used", async () => {
+      await call(BODY);
+      await call({ ...BODY, htmlBody: "   " });
+      expect(sendTriggerEmail.mock.calls[0][0].htmlBody).toBeUndefined();
+      expect(sendTriggerEmail.mock.calls[1][0].htmlBody).toBeUndefined();
+    });
+
+    it("refuses a body that is not text, or is too large, and sends nothing", async () => {
+      expect((await call({ ...BODY, htmlBody: 5 })).status).toBe(400);
+      expect((await call({ ...BODY, htmlBody: "x".repeat(MAX_HTML_BODY_LENGTH + 1) })).status).toBe(
+        400,
+      );
+      expect(sendTriggerEmail).not.toHaveBeenCalled();
+    });
+
+    it("applies to a rejection too", async () => {
+      await call({ ...BODY, htmlBody: "<p>Sorry</p>" }, "?kind=rejection");
+      expect(sendTriggerEmail.mock.calls[0][0].htmlBody).toBe("<p>Sorry</p>");
+    });
   });
 
   it("attaches the files added in the dialog, read from storage", async () => {

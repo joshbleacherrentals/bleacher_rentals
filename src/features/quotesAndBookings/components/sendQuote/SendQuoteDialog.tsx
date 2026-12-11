@@ -44,6 +44,8 @@ import {
 } from "./sendQuoteFlow";
 import { attachmentRows, attachmentSizes, openingRecipients } from "./sendDialogModel";
 import { SendQuoteReviewForm } from "./SendQuoteReviewForm";
+import { EditableEmailPreview } from "./EditableEmailPreview";
+import { hasEditableRegion, removeEditableMarkers } from "./editableEmail";
 import successAnimation from "../../../../../public/animations/Success.json";
 
 export type SendQuoteDialogProps = {
@@ -77,6 +79,8 @@ export function SendQuoteDialog({
   const copy = sendKindCopy(kind);
   const [phase, setPhase] = useState<SendPhase>("review");
   const [preview, setPreview] = useState<SendPreview | null>(null);
+  // Counts the previews loaded, so the editable frame starts over from each new one.
+  const [previewSeq, setPreviewSeq] = useState(0);
   const [error, setError] = useState("");
   const [mobileView, setMobileView] = useState(false);
   // The recipients of this opening. Taken from the live `recipientEmails` when the dialog opens and
@@ -99,6 +103,10 @@ export function SendQuoteDialog({
   const phaseRef = useRef<SendPhase>("review");
   phaseRef.current = phase;
   const subjectInitialised = useRef(false);
+  // The message body as the person edited it in the preview (D15); null while it is untouched, so
+  // the template's body is sent as it is. A ref: it changes on every keystroke and nothing on the
+  // screen depends on it.
+  const editedHtml = useRef<string | null>(null);
   const recipientKey = recipients.join(",");
 
   const supabase = useClerkSupabaseClient();
@@ -148,6 +156,7 @@ export function SendQuoteDialog({
   useEffect(() => {
     if (!open) return;
     subjectInitialised.current = false;
+    editedHtml.current = null;
     const mine = new Map<string, AddedFileInput>();
     uploaded.current = mine;
     // Closing, switching quote or unmounting without a successful send: the files uploaded for it
@@ -162,7 +171,10 @@ export function SendQuoteDialog({
     if (!open || recipients.length === 0) return;
     let cancelled = false;
     void fetchSendPreview(eventId, recipients, kind).then((p) => {
-      if (!cancelled) setPreview(p);
+      if (cancelled) return;
+      editedHtml.current = null; // an edit belongs to the preview it was made in
+      setPreview(p);
+      setPreviewSeq((n) => n + 1);
     });
     return () => {
       cancelled = true;
@@ -225,6 +237,8 @@ export function SendQuoteDialog({
           attachments: rows.filter((r) => !r.pending),
           previewAttachmentKeys: preview.attachments.map((a) => a.key),
           addedFiles,
+          // The editing markers are for the preview only: the customer's email carries neither.
+          htmlBody: editedHtml.current && removeEditableMarkers(editedHtml.current),
         }),
       pendingFiles: added,
       uploaded: uploaded.current,
@@ -327,13 +341,19 @@ export function SendQuoteDialog({
                   {copy.notReady}: {preview.reason}
                 </p>
               ) : (
-                <iframe
-                  title="Email preview"
-                  sandbox=""
-                  srcDoc={preview.htmlBody}
-                  style={{ width: mobileView ? 375 : "100%", maxWidth: "100%" }}
-                  className="mx-auto block min-h-0 flex-1 rounded border border-gray-200 bg-white"
-                />
+                <>
+                  <p className="mb-2 text-xs text-gray-500">
+                    {hasEditableRegion(editedHtml.current ?? preview.htmlBody)
+                      ? "Click in the message text to edit it. The rest of the email is fixed. Changes apply to this email only."
+                      : "The text of this email cannot be edited: its template has no editable part."}
+                  </p>
+                  <EditableEmailPreview
+                    key={previewSeq}
+                    html={editedHtml.current ?? preview.htmlBody}
+                    mobileView={mobileView}
+                    onEdit={(html) => (editedHtml.current = html)}
+                  />
+                </>
               )}
             </div>
           </div>

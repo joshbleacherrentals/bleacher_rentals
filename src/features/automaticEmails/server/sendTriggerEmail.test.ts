@@ -499,6 +499,22 @@ describe("quote send options: cc, bcc, subject, omitted attachments", () => {
     });
   });
 
+  it("sends the edited body instead of the template's, and the template's when it is blank", async () => {
+    const { supabase } = makeSupabase(READY);
+    await sendTriggerEmail({
+      supabaseAdmin: supabase,
+      ...base,
+      docData: doc(),
+      htmlBody: "<p>Edited by hand</p>",
+    });
+    expect(mockSendEmail.mock.calls[0][0].HtmlBody).toBe("<p>Edited by hand</p>");
+
+    await sendTriggerEmail({ supabaseAdmin: supabase, ...base, docData: doc(), htmlBody: "  " });
+    await sendTriggerEmail({ supabaseAdmin: supabase, ...base, docData: doc() });
+    expect(mockSendEmail.mock.calls[1][0].HtmlBody).toBe(mockSendEmail.mock.calls[2][0].HtmlBody);
+    expect(mockSendEmail.mock.calls[1][0].HtmlBody).not.toContain("Edited by hand");
+  });
+
   it("an empty subject sends the template's subject", async () => {
     const { supabase, inserted } = makeSupabase(READY);
     await sendTriggerEmail({ supabaseAdmin: supabase, ...base, docData: doc(), subject: "   " });

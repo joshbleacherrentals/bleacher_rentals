@@ -139,10 +139,12 @@ describe("permission matrix", () => {
         driver: "none",
         maintainer: "none",
       });
-      expect(row?.roles.admin.note).toMatch(
-        /To, Cc and Bcc addresses, the subject and the attachments/i,
-      );
-      expect(row?.roles.account_manager.note).toMatch(/quote PDF always stays attached/i);
+      for (const role of ["admin", "account_manager"] as const) {
+        expect(row?.roles[role].note).toMatch(
+          /To, Cc and Bcc addresses, the subject, the text of the message .* and the attachments/i,
+        );
+        expect(row?.roles[role].note).toMatch(/quote PDF always stays attached/i);
+      }
     });
 
     // The Booked button on a booked quote's Contract tab (BookedAtButton): it follows Edit and
