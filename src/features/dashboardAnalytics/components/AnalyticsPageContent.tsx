@@ -1,9 +1,9 @@
 "use client";
 
 import { useMemo } from "react";
-import { PageHeader } from "@/components/PageHeader";
 import { AnalyticsCards } from "./AnalyticsCards";
-import { AnalyticsNotes } from "./AnalyticsNotes";
+import { CadConvertedNote, RateMissingNote } from "./AnalyticsNotes";
+import { LABEL_CLASS } from "./AnalyticsBlock";
 import { AnalyticsSkeleton } from "./AnalyticsSkeleton";
 import { CategoriesTable } from "./CategoriesTable";
 import { CategorySpendChart } from "./CategorySpendChart";
@@ -67,22 +67,28 @@ export function AnalyticsPageContent({
 
   return (
     <div data-testid="analytics-page" className="flex flex-col gap-6">
-      {/* The header of the board: the title block and the dropdown at the top, wrapping on a narrow
-          screen, with the page's own 24 px gap below it in place of the header's margin. */}
-      <div className="[&>div]:mb-0 [&>div]:flex-wrap [&>div]:items-start [&>div]:gap-x-4 [&>div]:gap-y-3">
-        <PageHeader
-          title="Dashboard & Analytics"
-          subtitle="Maintenance spend, readiness and cost breakdowns across the bleachers"
-          action={
-            <PeriodDropdown label={periodLabel(period)} options={options} onChange={handleChange} />
-          }
-        />
-      </div>
+      {/* The header of the board: the title block (with the grey note about converted CAD repairs) and
+          the period dropdown, vertically centred and wrapping on a narrow screen. */}
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold text-darkBlue">Dashboard & Analytics</h1>
+          <p className="text-sm text-[#6b7280]">
+            Maintenance spend, readiness and cost breakdowns across the bleachers
+          </p>
+          {figures !== null && <CadConvertedNote converted={figures.cad.converted} />}
+        </div>
+        <div className="flex items-center gap-2">
+          <span aria-hidden="true" className={LABEL_CLASS}>
+            Period
+          </span>
+          <PeriodDropdown label={periodLabel(period)} options={options} onChange={handleChange} />
+        </div>
+      </header>
       {figures === null ? (
         <AnalyticsSkeleton />
       ) : (
         <>
-          <AnalyticsNotes converted={figures.cad.converted} withoutRate={figures.cad.withoutRate} />
+          <RateMissingNote withoutRate={figures.cad.withoutRate} />
           <AnalyticsCards figures={figures} />
           <ZonesTable zones={figures.zones} />
           <ModelsTable models={figures.models} period={period} />
