@@ -114,6 +114,15 @@ export type VendorTotal = {
   share: number;
 };
 
+/** One row of the Welding Spend statistics: the welding services of one damage category. */
+export type WeldingCategoryRow = {
+  categoryId: string | null; // null: No category
+  name: string;
+  count: number; // the welding services in it
+  share: number; // count / all welding services, unrounded
+  spendCents: number; // their four amounts, in USD
+};
+
 export type AnalyticsFigures = {
   period: Period;
   cad: { converted: number; withoutRate: number };
@@ -135,6 +144,8 @@ export type AnalyticsFigures = {
       isOver: boolean;
     };
   };
+  // The welding services by damage category, biggest sum first; a category with none has no row.
+  weldingByCategory: WeldingCategoryRow[];
   zones: { rows: ZoneRow[]; total: ZoneTotal };
   models: { hasModelNumbers: boolean; rows: ModelRow[]; total: ModelTotal | null };
   categories: { rows: CategoryRow[]; total: CategoryTotal };

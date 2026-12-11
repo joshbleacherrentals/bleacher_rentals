@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALL_TIME, figuresOf, repair, service, yearOf } from "./analyticsFixture";
+import { ALL_TIME, category, figuresOf, repair, service, yearOf } from "./analyticsFixture";
 
 // The card Welding Spend: the sum of the four amounts of the services marked welding, in USD, of the
 // repairs the page counts (the same period and the same CAD rule as Total Fleet Maintenance Spend).
@@ -66,5 +66,78 @@ describe("Welding Spend", () => {
     };
     expect(figuresOf(inputs, yearOf(2026)).cards.weldingSpendCents).toBe(1000);
     expect(figuresOf(inputs, ALL_TIME).cards.weldingSpendCents).toBe(1400);
+  });
+});
+
+// Show statistics: the welding services by damage category. The share is of the number of welding
+// services, the sum is their four amounts in USD; a category with no welding service has no row.
+
+describe("Welding by category", () => {
+  const categories = [category("c1", "Tires"), category("c2", "Frames"), category("c3", "Unused")];
+
+  it("lists each category with welding services: count share and sum, biggest sum first", () => {
+    const { weldingByCategory } = figuresOf({
+      categories,
+      repairs: [repair({ id: "r1" })],
+      services: [
+        service({ id: "s1", repairId: "r1", categoryId: "c1", welding: true, laborCents: 10000 }),
+        service({ id: "s2", repairId: "r1", categoryId: "c2", welding: true, laborCents: 3000 }),
+        service({ id: "s3", repairId: "r1", categoryId: "c2", welding: true, partsCents: 3000 }),
+        service({ id: "s4", repairId: "r1", categoryId: "c2", welding: true, taxCents: 3000 }),
+        service({ id: "s5", repairId: "r1", categoryId: "c1", welding: false, laborCents: 777 }),
+      ],
+    });
+    expect(weldingByCategory).toEqual([
+      { categoryId: "c1", name: "Tires", count: 1, share: 0.25, spendCents: 10000 },
+      { categoryId: "c2", name: "Frames", count: 3, share: 0.75, spendCents: 9000 },
+    ]);
+  });
+
+  it("does not list a category with no welding service", () => {
+    const { weldingByCategory } = figuresOf({
+      categories,
+      repairs: [repair({ id: "r1" })],
+      services: [service({ id: "s1", repairId: "r1", categoryId: "c3", laborCents: 500 })],
+    });
+    expect(weldingByCategory).toEqual([]);
+  });
+
+  it("puts a welding service with no category, or a category that is not listed, in No category", () => {
+    const { weldingByCategory } = figuresOf({
+      categories,
+      repairs: [repair({ id: "r1" })],
+      services: [
+        service({ id: "s1", repairId: "r1", categoryId: null, welding: true, laborCents: 100 }),
+        service({ id: "s2", repairId: "r1", categoryId: "gone", welding: true, laborCents: 200 }),
+      ],
+    });
+    expect(weldingByCategory).toEqual([
+      { categoryId: null, name: "No category", count: 2, share: 1, spendCents: 300 },
+    ]);
+  });
+
+  it("converts CAD at the rate and follows the period", () => {
+    const inputs = {
+      categories,
+      repairs: [
+        repair({ id: "r1", currency: "CAD" }),
+        repair({ id: "r2", eventStart: "2025-03-10" }),
+      ],
+      services: [
+        service({ id: "s1", repairId: "r1", categoryId: "c1", welding: true, laborCents: 10000 }),
+        service({ id: "s2", repairId: "r2", categoryId: "c1", welding: true, laborCents: 400 }),
+      ],
+    };
+    expect(figuresOf(inputs, yearOf(2026), () => 0.7).weldingByCategory).toEqual([
+      { categoryId: "c1", name: "Tires", count: 1, share: 1, spendCents: 7000 },
+    ]);
+    expect(figuresOf(inputs, ALL_TIME, () => 0.7).weldingByCategory[0]).toMatchObject({
+      count: 2,
+      spendCents: 7400,
+    });
+  });
+
+  it("is empty when nothing is welding", () => {
+    expect(figuresOf({}).weldingByCategory).toEqual([]);
   });
 });

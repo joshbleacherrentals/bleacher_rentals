@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { CARD_CLASS, LABEL_CLASS } from "./AnalyticsBlock";
 import { formatPercent, formatUsd, formatUsdWhole } from "../utils/analyticsFormat";
 import type { AnalyticsFigures } from "../utils/analyticsTypes";
@@ -12,11 +12,24 @@ const RED_TEXT = "text-[#b91c1c]";
 const VALUE_CLASS = "text-[28px] leading-9 font-semibold tabular-nums";
 const NOTE_CLASS = "text-[13px] leading-[18px]";
 
-function Card({ id, label, children }: { id: string; label: ReactNode; children: ReactNode }) {
+function Card({
+  id,
+  label,
+  children,
+  className = "",
+  sizeClass = "flex-[1_1_230px]",
+}: {
+  id: string;
+  label: ReactNode;
+  children: ReactNode;
+  className?: string;
+  /** How the card grows in the row; the default shares the row with the other cards. */
+  sizeClass?: string;
+}) {
   return (
     <div
       data-testid={`card-${id}`}
-      className={`${CARD_CLASS} box-border min-w-0 flex-[1_1_230px] px-5 py-4`}
+      className={`${CARD_CLASS} box-border min-w-0 ${sizeClass} px-5 py-4 ${className}`}
     >
       {label}
       {children}
@@ -112,6 +125,93 @@ function BudgetCard({ figures }: { figures: AnalyticsFigures }) {
   );
 }
 
+/**
+ * Welding Spend: the sum on welding, and at the bottom a button that opens the statistics inside
+ * the card: the welding services by damage category, with the share of their number and their sum.
+ * A category with no welding service has no row.
+ */
+export function WeldingCard({
+  figures,
+  defaultOpen = false,
+}: {
+  figures: AnalyticsFigures;
+  defaultOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  const { cards, period, weldingByCategory } = figures;
+  const periodWord = period.kind === "all" ? "All-time" : String(period.year);
+
+  return (
+    <Card
+      id="welding"
+      className="flex flex-col"
+      // Open, the card is as wide as its table and does not stretch over an empty row.
+      sizeClass={open ? "flex-[0_1_460px]" : undefined}
+      label={<div className={LABEL_CLASS}>Welding Spend</div>}
+    >
+      <div data-testid="card-welding-value" className={`${VALUE_CLASS} text-darkBlue`}>
+        {formatUsd(cards.weldingSpendCents)}
+      </div>
+      <div data-testid="card-welding-note" className={`${NOTE_CLASS} text-[#6b7280]`}>
+        {`${periodWord} spend on welding`}
+      </div>
+      {open && (
+        <div
+          role="table"
+          aria-label="Welding spend by damage category"
+          data-testid="welding-stats"
+          className="mt-3 w-full max-w-[420px] text-base leading-6"
+        >
+          <div
+            role="row"
+            className="grid grid-cols-[minmax(0,1fr)_68px_100px] gap-x-2 border-b border-[#e5e7eb] px-1 pb-1.5 text-sm font-medium text-[#6b7280]"
+          >
+            <div role="columnheader">Category</div>
+            <div role="columnheader" className="text-right">
+              Percent
+            </div>
+            <div role="columnheader" className="text-right">
+              Sum
+            </div>
+          </div>
+          {weldingByCategory.length === 0 ? (
+            <div data-testid="welding-stats-empty" className="pt-2 text-[#6b7280]">
+              No welding services
+            </div>
+          ) : (
+            weldingByCategory.map((row, index) => (
+              <div
+                key={row.categoryId ?? "none"}
+                role="row"
+                className={`grid grid-cols-[minmax(0,1fr)_68px_100px] gap-x-2 border-t border-[#f3f4f6] px-1 py-1.5 ${index % 2 === 1 ? "bg-[#f9fafb]" : ""}`}
+              >
+                <div role="cell" className="min-w-0 break-words">
+                  {row.name}
+                </div>
+                <div role="cell" className="text-right tabular-nums">
+                  {formatPercent(row.share)}
+                </div>
+                <div role="cell" className="text-right tabular-nums">
+                  {formatUsd(row.spendCents)}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+      <button
+        type="button"
+        data-testid="welding-stats-toggle"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className="mt-auto cursor-pointer self-start pt-3 text-[13px] leading-5 font-medium text-[#1d62a3] hover:underline"
+      >
+        {open ? "Hide statistics" : "Show statistics"}
+      </button>
+    </Card>
+  );
+}
+
 export function AnalyticsCards({ figures }: { figures: AnalyticsFigures }) {
   const { cards, period } = figures;
   const open = cards.openWorkOrders;
@@ -148,12 +248,7 @@ export function AnalyticsCards({ figures }: { figures: AnalyticsFigures }) {
         }
       />
       <BudgetCard figures={figures} />
-      <SimpleCard
-        id="welding"
-        label="Welding Spend"
-        value={formatUsd(cards.weldingSpendCents)}
-        note={`${periodWord} spend on welding`}
-      />
+      <WeldingCard figures={figures} />
     </div>
   );
 }
