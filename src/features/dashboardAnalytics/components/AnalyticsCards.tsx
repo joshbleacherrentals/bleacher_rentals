@@ -5,7 +5,7 @@ import type { AnalyticsFigures } from "../utils/analyticsTypes";
 
 // docs/specs/dashboard-analytics-05-page.md §2.4 (D14 to D18, D27, D40) and the board Main.dc.html;
 // the card Active Open Work Orders is that of spec 06 (D43 to D46).
-// Five cards share one row and wrap when the screen is narrow. A card is an uppercase 12 px label,
+// Six cards share one row and wrap when the screen is narrow. A card is an uppercase 12 px label,
 // a 28 px value and a 13 px grey caption.
 
 const RED_TEXT = "text-[#b91c1c]";
@@ -148,6 +148,12 @@ export function AnalyticsCards({ figures }: { figures: AnalyticsFigures }) {
         }
       />
       <BudgetCard figures={figures} />
+      <SimpleCard
+        id="welding"
+        label="Welding Spend"
+        value={formatUsd(cards.weldingSpendCents)}
+        note={`${periodWord} spend on welding`}
+      />
     </div>
   );
 }

@@ -138,6 +138,7 @@ describe("useAnalyticsData", () => {
         partsCents: 200,
         taxCents: 30,
         freightCents: 40,
+        welding: 1,
       },
     ]);
     answered("BleacherMaintEvents", [{ bleacherUuid: "b1", repairId: "r1" }]);
@@ -172,6 +173,7 @@ describe("useAnalyticsData", () => {
           partsCents: 200,
           taxCents: 30,
           freightCents: 40,
+          welding: true,
         },
       ],
       repairBleachers: [{ repairId: "r1", bleacherId: "b1" }],
@@ -206,6 +208,7 @@ describe("useAnalyticsData", () => {
         partsCents: null,
         taxCents: null,
         freightCents: null,
+        welding: null,
       },
     ]);
     answered("BleacherMaintEvents", []);
@@ -231,6 +234,7 @@ describe("useAnalyticsData", () => {
       partsCents: 0,
       taxCents: 0,
       freightCents: 0,
+      welding: false,
       categoryId: null,
       bleacherId: "",
     });
@@ -251,6 +255,7 @@ describe("useAnalyticsData", () => {
         partsCents: 0,
         taxCents: 0,
         freightCents: 0,
+        welding: 0,
       },
     ]);
     answered("BleacherMaintEvents", [

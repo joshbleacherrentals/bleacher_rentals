@@ -19,7 +19,7 @@ export function AnalyticsSkeleton() {
       </div>
       <div aria-busy="true" className="flex flex-col gap-6">
         <div className="flex flex-wrap gap-4">
-          {Array.from({ length: 5 }, (_, index) => (
+          {Array.from({ length: 6 }, (_, index) => (
             <div
               key={index}
               data-testid="skeleton-card"

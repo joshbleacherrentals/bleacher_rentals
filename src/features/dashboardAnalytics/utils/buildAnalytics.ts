@@ -125,6 +125,12 @@ export function buildAnalytics(params: {
   }
 
   const totalSpendCents = sum(counted.map((c) => c.totalUsd));
+  // Welding Spend: the four amounts of the services marked welding, each repair converted whole.
+  const weldingSpendCents = sum(
+    counted.map((c) =>
+      convertCents(sum(c.services.filter((s) => s.welding).map(serviceCents)), c.rate),
+    ),
+  );
   const bleachersTotal = bleachers.length;
   const liveBleacherIds = new Set(bleachers.map((b) => b.id));
 
@@ -177,6 +183,7 @@ export function buildAnalytics(params: {
       bleachersTotal,
       ready: { ready: readyCount, total: bleachersTotal, ratio: ratio(readyCount, bleachersTotal) },
       avgPerBleacherCents,
+      weldingSpendCents,
       rangeCents:
         bleacherSpends.length === 0
           ? { min: 0, max: 0 }

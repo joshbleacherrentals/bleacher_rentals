@@ -31,6 +31,7 @@ export type AnalyticsService = {
   partsCents: number;
   taxCents: number;
   freightCents: number;
+  welding: boolean; // the Welding flag of the service
 };
 export type AnalyticsRepairBleacher = { repairId: string; bleacherId: string };
 export type AnalyticsBleacher = { id: string; zoneId: string | null; modelNumber: string | null };
@@ -121,6 +122,8 @@ export type AnalyticsFigures = {
     bleachersTotal: number;
     ready: { ready: number; total: number; ratio: number };
     avgPerBleacherCents: number;
+    // The four amounts of the services marked welding, in USD, of the repairs the page counts.
+    weldingSpendCents: number;
     rangeCents: { min: number; max: number };
     // The different live bleachers with an open damage report, and those reports (spec 06, D43-D46).
     openWorkOrders: { bleachers: number; reports: number };

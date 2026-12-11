@@ -198,7 +198,7 @@ describe("the period dropdown (D11)", () => {
   });
 });
 
-describe("the five cards", () => {
+describe("the six cards", () => {
   it("shows the labels in order", () => {
     const content = text(render());
     const labels = [
@@ -207,6 +207,7 @@ describe("the five cards", () => {
       "Avg Maint Spend / Bleacher",
       "Active Open Work Orders",
       "Annual Budget Utilization",
+      "Welding Spend",
     ];
     const places = labels.map((label) => content.indexOf(label));
     expect(places.every((place) => place > -1)).toBe(true);
@@ -241,6 +242,20 @@ describe("the five cards", () => {
     expect(card(render({ inputs: major }), "ready")).toEqual({
       value: "99.3%",
       note: "143 of 144 ready to go",
+    });
+  });
+
+  it("Welding Spend: the sum of the welding services of the year, with cents", () => {
+    expect(card(render(), "welding")).toEqual({
+      value: "$2,325.00",
+      note: "2026 spend on welding",
+    });
+  });
+
+  it("Welding Spend: all time adds the welding services of every year", () => {
+    expect(card(render({ choice: ALL }), "welding")).toEqual({
+      value: "$2,725.00",
+      note: "All-time spend on welding",
     });
   });
 
@@ -839,11 +854,11 @@ describe("the empty year (board EmptyYear)", () => {
 });
 
 describe("the loading state (§2.8)", () => {
-  it("shows the line, five grey cards and five grey blocks, marked busy", () => {
+  it("shows the line, six grey cards and five grey blocks, marked busy", () => {
     const markup = render({ isLoading: true });
     expect(markup).toContain('aria-busy="true"');
     expect(text(markup)).toContain("Reading repairs and exchange rates");
-    expect(markup.match(/data-testid="skeleton-card"/g)).toHaveLength(5);
+    expect(markup.match(/data-testid="skeleton-card"/g)).toHaveLength(6);
     expect(markup.match(/data-testid="skeleton-block"/g)).toHaveLength(5);
   });
 

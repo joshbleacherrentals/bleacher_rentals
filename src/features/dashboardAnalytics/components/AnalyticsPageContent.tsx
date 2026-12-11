@@ -19,7 +19,7 @@ import { buildAnalytics } from "../utils/buildAnalytics";
 import { periodFromValue, periodLabel, periodOptions } from "../utils/periodOptions";
 
 // docs/specs/dashboard-analytics-05-page.md §2.1. The body of the page: the header with the period
-// dropdown, and then either the loading state or the notes, the five cards, the four tables, the
+// dropdown, and then either the loading state or the notes, the six cards, the four tables, the
 // chart and, last, the block of spec 08. It takes what the page has read (the inputs, the rates and the chosen period) as props, so
 // each period and state can be drawn on its own in a test. It holds no state of its own.
 
