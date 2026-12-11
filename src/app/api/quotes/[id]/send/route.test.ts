@@ -12,6 +12,12 @@ let existingRows: Array<{ id: string }> = [];
 let objectGone = false;
 
 vi.mock("@clerk/nextjs/server", () => ({ auth: async () => ({ userId }) }));
+vi.mock("@/features/automaticEmails/server/senderForClerkUser", () => ({
+  senderForClerkUser: async (_supabase: unknown, clerkUserId: string) => ({
+    name: "Pat Lee",
+    email: `${clerkUserId}@bleacherrentals.com`,
+  }),
+}));
 vi.mock("@react-pdf/renderer", () => ({ renderToBuffer: async () => Buffer.from("pdf") }));
 vi.mock("@/features/quotesAndBookings/pdf/quoteDocumentData", () => ({
   buildQuoteDocumentData: async () => ({ quoteNumber: "Q-1" }),
@@ -155,6 +161,14 @@ describe("POST /api/quotes/[id]/send", () => {
     });
     // The quote PDF is always attached.
     expect(arg.attachments[0]).toMatchObject({ name: "Q-1.pdf", contentType: "application/pdf" });
+  });
+
+  it("sends as the signed-in person, not the quote's account manager", async () => {
+    await call(BODY);
+    expect(sendTriggerEmail.mock.calls[0][0].sender).toEqual({
+      name: "Pat Lee",
+      email: "user_1@bleacherrentals.com",
+    });
   });
 
   it("an empty subject is passed through empty so the template's is used", async () => {

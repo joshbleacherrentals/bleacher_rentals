@@ -14,6 +14,7 @@ import {
   MAX_SIZE_MB,
   isOwnEventFilePath,
 } from "@/features/quotesAndBookings/utils/eventFileUpload";
+import { senderForClerkUser } from "@/features/automaticEmails/server/senderForClerkUser";
 import { parseSendBody } from "./parseSendBody";
 import { QUOTE_LOST_CLIENT, QUOTE_SENT_CLIENT } from "@/features/automaticEmails/triggers";
 import { parseSendKind } from "@/features/quotesAndBookings/utils/sendQuote";
@@ -122,6 +123,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     docData: data,
     origin,
     recipientOverride: input.to.join(","),
+    // The email goes out as the person who pressed Send, not the event's account manager.
+    sender: await senderForClerkUser(supabaseAdmin, userId),
     cc: input.cc,
     bcc: input.bcc,
     subject: input.subject,

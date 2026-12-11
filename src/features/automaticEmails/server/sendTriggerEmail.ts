@@ -11,6 +11,7 @@ import {
   renderTemplate,
 } from "@/features/automaticEmails/variables";
 import { logEmailSend } from "./logEmailSend";
+import type { EmailSender } from "./senderForClerkUser";
 import { PAYMENT_MADE_AM, QUOTE_SIGNED_AM } from "@/features/automaticEmails/triggers";
 import {
   ALLOWED_EMAILS_PATH,
@@ -55,6 +56,9 @@ type ResolveOpts = {
   origin?: string;
   payment?: { amountPaidCents?: number; amountDueCents?: number; dueDate?: string };
   recipientOverride?: string;
+  // The person who pressed the button. A client-facing email then goes out as them; without it
+  // (automatic emails, nobody pressed anything) it goes out as the event's account manager.
+  sender?: EmailSender;
 };
 
 export type ResolvedTriggerEmail = {
@@ -151,14 +155,18 @@ export async function resolveTriggerEmail(opts: ResolveOpts): Promise<ResolveRes
     .eq("template_id", template.id)
     .order("created_at", { ascending: true });
 
-  // Client-facing emails send as the account manager; internal (AM) emails send
-  // from the default address.
-  const senderEmail =
-    def.recipient === "client" ? (docData.accountManagerEmail ?? fromEmail) : fromEmail;
-  const from =
-    def.recipient === "client" && docData.accountManager
-      ? `${docData.accountManager} <${senderEmail}>`
-      : senderEmail;
+  // Client-facing emails send as the person who pressed the button, or, when nobody did
+  // (automatic emails), as the event's account manager. Internal (AM) emails send from the
+  // default address.
+  const from = (() => {
+    if (def.recipient !== "client") return fromEmail;
+    const person = opts.sender ?? {
+      name: docData.accountManager,
+      email: docData.accountManagerEmail,
+    };
+    const address = person.email ?? fromEmail;
+    return person.name ? `${person.name} <${address}>` : address;
+  })();
 
   return {
     ok: true,
@@ -191,6 +199,8 @@ export async function sendTriggerEmail(opts: {
   attachments?: EmailAttachment[];
   // Override the resolved recipient (e.g. to CC a finance contact).
   recipientOverride?: string;
+  // The person who pressed the button; a client-facing email goes out as them (see ResolveOpts).
+  sender?: EmailSender;
   // Per-send overrides (the quote send dialog). `cc` replaces the resolved Cc, `bcc` is new, and a
   // blank `subject` keeps the template's. All are optional.
   cc?: string[];
