@@ -2,7 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { mapWithConcurrency } from "@/lib/mapWithConcurrency";
-import { mergeMailboxMessages, type ContactEmail } from "./contactEmails";
+import { keepAddedMessage, mergeMailboxMessages, type ContactEmail } from "./contactEmails";
 import {
   getMessageSummary,
   getProfileHistoryId,
@@ -19,9 +19,6 @@ import type { SaveSyncedResult } from "./saveSyncedEmails";
 // and hands them to saveSyncedEmails, which saves the ones that involve a contact. Whatever starts
 // it, a Pub/Sub push, the daily job or an admin, calls the same function, and running it again
 // is harmless: what is saved is never saved twice.
-
-/** Labels of emails that are not mail anyone sent or received (yet, or any more): never saved. */
-const IGNORED_LABELS = ["DRAFT", "SPAM", "TRASH"];
 
 const MAX_HISTORY_PAGES = 20;
 const MESSAGE_CONCURRENCY = 8;
@@ -44,9 +41,7 @@ export function isPermanentGmailFailure(error: unknown): boolean {
   );
 }
 
-export function keepAddedMessage(labelIds: readonly string[]): boolean {
-  return !labelIds.some((label) => IGNORED_LABELS.includes(label));
-}
+export { keepAddedMessage };
 
 /** Where a mailbox's place is kept. The real one is supabaseSyncState; tests use their own. */
 export type SyncState = {

@@ -415,6 +415,13 @@ const ALL_ITEMS: SidebarItemConfig[] = [
         href: "/dev-tools/contact-emails-backfill",
         icon: DatabaseBackup,
       },
+      {
+        type: "button",
+        key: "email-drafts-cleanup",
+        label: "Email Drafts Cleanup",
+        href: "/dev-tools/email-drafts-cleanup",
+        icon: DatabaseBackup,
+      },
     ],
   },
   {
