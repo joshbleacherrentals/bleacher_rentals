@@ -1571,12 +1571,21 @@ describe("the Dashboard uses the repair window (spec 11)", () => {
     const sentence =
       "Can create a repair from an open report; when the repair is Completed the person is asked whether to close the report.";
     expect(reports?.roles.admin.note).toMatch(/regardless of who created it\. Can create a repair/);
-    expect(reports?.roles.admin.note?.endsWith(sentence)).toBe(true);
-    expect(reports?.roles.maintainer.note?.endsWith(sentence)).toBe(true);
+    expect(reports?.roles.admin.note).toContain(sentence);
+    expect(reports?.roles.maintainer.note).toContain(sentence);
     expect(
       reports?.roles.account_manager.note?.endsWith("Cannot create a repair from a report."),
     ).toBe(true);
     expect(reports?.roles.viewer.note).not.toMatch(/repair/);
+  });
+
+  it("tells the matrix that an administrator and a maintainer close a report without a repair", () => {
+    const sentence =
+      "Can also close an open report with Mark as Resolved, without creating a repair.";
+    expect(reports?.roles.admin.note?.endsWith(sentence)).toBe(true);
+    expect(reports?.roles.maintainer.note?.endsWith(sentence)).toBe(true);
+    expect(reports?.roles.account_manager.note).not.toMatch(/Mark as Resolved/);
+    expect(reports?.roles.viewer.note).not.toMatch(/Mark as Resolved/);
   });
 
   it("leaves the levels of the damage reports row as they were", () => {

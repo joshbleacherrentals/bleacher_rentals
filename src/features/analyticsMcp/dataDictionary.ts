@@ -617,7 +617,8 @@ export const DATA_DICTIONARY: DataDictionary = {
       haul_damage: "none | minor | major.",
       is_safe_to_sit: "Legacy; false counts as major.",
       is_safe_to_haul: "Legacy; false counts as major.",
-      resolved_at: "Closed by a manager.",
+      resolved_at:
+        "Closed by a manager: when a linked repair is Completed, or by hand with Mark as Resolved, which needs no repair (maintenance_event_uuid stays empty).",
       fixed_by_driver: "A driver says they fixed it (not a resolution).",
       photos_uploaded:
         "False while the photos are still uploading; the Damage Reports page and the Dashboard & Analytics card hide those reports.",
