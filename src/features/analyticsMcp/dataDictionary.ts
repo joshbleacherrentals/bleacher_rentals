@@ -650,6 +650,8 @@ export const DATA_DICTIONARY: DataDictionary = {
     purpose:
       "Repair lines: one bleacher and damage category each, with labor, parts, tax and freight cents.",
     columns: {
+      welding:
+        "true when the line is welding work (the Welding checkbox of the Add service / Edit service window); false by default, also on every line made before 2026-12-11.",
       severity:
         "minor | major | routine, or NULL when whoever entered the repair gave none (optional since 2026-12-04). NULL means 'not stated', not 'minor'; do not count it as minor. Older lines made by the repair backfill carry 'minor' because the column was required then.",
     },

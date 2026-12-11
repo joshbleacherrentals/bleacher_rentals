@@ -12,6 +12,7 @@ export function repairService(over: Partial<RepairService> & { id: string }): Re
     damageCategoryUuid: "c1",
     categoryName: "Welding",
     severity: "minor",
+    welding: false,
     description: null,
     laborCents: 0,
     partsCents: 0,

@@ -219,6 +219,8 @@ export function ServiceWindowContent({
             <dd data-field="severity">
               {service.severity ? <SeverityPill severity={service.severity} /> : <Dash />}
             </dd>
+            <dt className={`${EYEBROW} pt-0.5`}>Welding</dt>
+            <dd data-field="welding">{service.welding ? "Yes" : "No"}</dd>
             <dt className={`${EYEBROW} pt-0.5`}>Reported</dt>
             <dd data-field="reported" className="flex flex-wrap items-center gap-x-4 gap-y-2">
               {reported ? (

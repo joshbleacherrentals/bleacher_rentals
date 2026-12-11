@@ -63,7 +63,7 @@ beforeEach(() => {
       id text primary key, maintenance_event_uuid text, bleacher_uuid text,
       damage_category_uuid text, severity text, description text, labor_cents integer,
       parts_cents integer, tax_cents integer, freight_cents integer, deleted integer,
-      created_at text
+      created_at text, welding integer
     );
     create table "BleacherMaintEvents" (
       id text primary key, bleacher_uuid text, maintenance_event_uuid text

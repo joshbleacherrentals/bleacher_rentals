@@ -705,6 +705,7 @@ MaintenanceLineItems.maintenance_event_uuid
 MaintenanceLineItems.parts_cents
 MaintenanceLineItems.severity
 MaintenanceLineItems.tax_cents
+MaintenanceLineItems.welding
 MaintenancePhotos.created_at
 MaintenancePhotos.id
 MaintenancePhotos.maintenance_event_uuid
