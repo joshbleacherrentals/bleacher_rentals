@@ -143,7 +143,16 @@ export async function resolveTriggerEmail(opts: ResolveOpts): Promise<ResolveRes
   const recipient = opts.recipientOverride?.trim() || recipientEmail(docData, def.recipient);
   if (!recipient) return fail("No recipient email address found for this event", template.id);
 
-  const values = buildVariableValues(docData, opts.payment);
+  // Who a client-facing email is from: the person who pressed the button, or, when nobody did
+  // (automatic emails), the event's account manager. Internal (AM) emails send from the default
+  // address. {{accountManager}} in the text is always the event's account manager; the person who
+  // pressed the button is {{currentUser}}.
+  const fromPerson =
+    def.recipient === "client"
+      ? (opts.sender ?? { name: docData.accountManager, email: docData.accountManagerEmail })
+      : null;
+
+  const values = buildVariableValues(docData, opts.payment, opts.sender);
   const subject =
     renderTemplate(template.subject || "", values).trim() ||
     `${def.label} — ${docData.quoteNumber}`;
@@ -155,18 +164,11 @@ export async function resolveTriggerEmail(opts: ResolveOpts): Promise<ResolveRes
     .eq("template_id", template.id)
     .order("created_at", { ascending: true });
 
-  // Client-facing emails send as the person who pressed the button, or, when nobody did
-  // (automatic emails), as the event's account manager. Internal (AM) emails send from the
-  // default address.
-  const from = (() => {
-    if (def.recipient !== "client") return fromEmail;
-    const person = opts.sender ?? {
-      name: docData.accountManager,
-      email: docData.accountManagerEmail,
-    };
-    const address = person.email ?? fromEmail;
-    return person.name ? `${person.name} <${address}>` : address;
-  })();
+  const from = fromPerson
+    ? fromPerson.name
+      ? `${fromPerson.name} <${fromPerson.email ?? fromEmail}>`
+      : (fromPerson.email ?? fromEmail)
+    : fromEmail;
 
   return {
     ok: true,

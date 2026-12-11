@@ -271,6 +271,56 @@ describe("sender identity — the person who presses the button", () => {
     expect(r.ok && r.email.from).toBe("Pat Lee <pat@bleacherrentals.com>");
   });
 
+  it("{{currentUser}} in the text and subject is the person who pressed the button", async () => {
+    const { supabase } = makeSupabase({
+      ...READY,
+      template: {
+        id: "t-1",
+        subject: "Quote from {{currentUser}}",
+        html_body: "<p>Sincerely, {{currentUser}}</p>",
+      },
+    });
+    await sendTriggerEmail({
+      supabaseAdmin: supabase,
+      trigger: QUOTE_SENT_CLIENT,
+      eventId: "e1",
+      docData: doc(),
+      sender: PAT,
+    });
+    const arg = mockSendEmail.mock.calls[0][0];
+    expect(arg.HtmlBody).toBe("<p>Sincerely, Pat Lee</p>");
+    expect(arg.Subject).toBe("Quote from Pat Lee");
+  });
+
+  it("{{accountManager}} stays the event's account manager, whoever pressed the button", async () => {
+    const { supabase } = makeSupabase({
+      ...READY,
+      template: { id: "t-1", subject: "S", html_body: "<p>{{accountManager}}</p>" },
+    });
+    await sendTriggerEmail({
+      supabaseAdmin: supabase,
+      trigger: QUOTE_SENT_CLIENT,
+      eventId: "e1",
+      docData: doc(),
+      sender: PAT,
+    });
+    expect(mockSendEmail.mock.calls[0][0].HtmlBody).toBe("<p>Sam Rivera</p>");
+  });
+
+  it("with nobody pressing a button {{currentUser}} falls back to the account manager", async () => {
+    const { supabase } = makeSupabase({
+      ...READY,
+      template: { id: "t-1", subject: "S", html_body: "<p>{{currentUser}}</p>" },
+    });
+    await sendTriggerEmail({
+      supabaseAdmin: supabase,
+      trigger: QUOTE_SENT_CLIENT,
+      eventId: "e1",
+      docData: doc(),
+    });
+    expect(mockSendEmail.mock.calls[0][0].HtmlBody).toBe("<p>Sam Rivera</p>");
+  });
+
   it("a sender with no email keeps their name on the default address", async () => {
     const { supabase } = makeSupabase(READY);
     await sendTriggerEmail({
