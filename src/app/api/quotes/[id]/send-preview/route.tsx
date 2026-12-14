@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { createClient } from "@supabase/supabase-js";
 import { resolveTriggerEmail } from "@/features/automaticEmails/server/sendTriggerEmail";
+import { senderForClerkUser } from "@/features/automaticEmails/server/senderForClerkUser";
 import { QUOTE_PDF_KEY, parseSendKind } from "@/features/quotesAndBookings/utils/sendQuote";
 import { QUOTE_LOST_CLIENT, QUOTE_SENT_CLIENT } from "@/features/automaticEmails/triggers";
 
@@ -34,6 +35,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     eventId: id,
     origin: req.nextUrl.origin,
     recipientOverride: [...new Set(recipients)].join(","),
+    // Same sender as the send route, so the From line in the preview is what goes out.
+    sender: await senderForClerkUser(supabaseAdmin, userId),
   });
   if (!resolved.ok) return NextResponse.json({ ok: false, reason: resolved.reason });
 

@@ -45,6 +45,7 @@ export type RawAnalyticsService = {
   partsCents: number | null;
   taxCents: number | null;
   freightCents: number | null;
+  welding: number | null;
 };
 
 /** The live services of the live repairs. */
@@ -61,6 +62,7 @@ export function buildAnalyticsServicesQuery() {
       "li.parts_cents as partsCents",
       "li.tax_cents as taxCents",
       "li.freight_cents as freightCents",
+      "li.welding as welding",
     ])
     .where("li.deleted", "=", 0)
     .where("me.deleted", "=", 0)

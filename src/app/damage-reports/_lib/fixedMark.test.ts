@@ -21,27 +21,43 @@ import {
 
 describe("when the one-click resolve is offered", () => {
   it("is offered on an open report a driver says is fixed", () => {
-    expect(canResolveWithoutMaintenance({ fixed_by_driver: true, resolved_at: null })).toBe(true);
+    expect(canResolveWithoutMaintenance({ fixed_by_driver: true, resolved_at: null }, false)).toBe(
+      true,
+    );
   });
 
-  it("is not offered on a report nobody has marked", () => {
-    // The manager's normal path is Create Maintenance to Resolve: closing a
-    // report with no repair behind it and no driver vouching for it would lose
-    // the damage silently.
-    expect(canResolveWithoutMaintenance({ fixed_by_driver: false, resolved_at: null })).toBe(false);
+  it("is not offered on a report nobody has marked to someone who is not a manager", () => {
+    // Without a driver vouching for it and without a manager's say-so, closing
+    // a report with no repair behind it would lose the damage silently.
+    expect(canResolveWithoutMaintenance({ fixed_by_driver: false, resolved_at: null }, false)).toBe(
+      false,
+    );
   });
 
-  it("is not offered on an already-resolved report", () => {
-    expect(
-      canResolveWithoutMaintenance({
-        fixed_by_driver: true,
-        resolved_at: "2026-09-01T00:00:00.000Z",
-      }),
-    ).toBe(false);
+  it("is offered to a manager on an open report nobody has marked", () => {
+    // A manager (administrator or maintainer) may close a report without a repair.
+    expect(canResolveWithoutMaintenance({ fixed_by_driver: false, resolved_at: null }, true)).toBe(
+      true,
+    );
+  });
+
+  it("is offered to a manager when the flag is missing", () => {
+    expect(canResolveWithoutMaintenance({ fixed_by_driver: null, resolved_at: null }, true)).toBe(
+      true,
+    );
+  });
+
+  it("is not offered on an already-resolved report, even to a manager", () => {
+    const resolved = { fixed_by_driver: true, resolved_at: "2026-09-01T00:00:00.000Z" };
+
+    expect(canResolveWithoutMaintenance(resolved, false)).toBe(false);
+    expect(canResolveWithoutMaintenance(resolved, true)).toBe(false);
   });
 
   it("treats a missing flag as unmarked", () => {
-    expect(canResolveWithoutMaintenance({ fixed_by_driver: null, resolved_at: null })).toBe(false);
+    expect(canResolveWithoutMaintenance({ fixed_by_driver: null, resolved_at: null }, false)).toBe(
+      false,
+    );
   });
 });
 

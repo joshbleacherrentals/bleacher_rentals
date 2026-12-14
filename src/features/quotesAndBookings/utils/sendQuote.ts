@@ -76,6 +76,9 @@ export type SendQuoteInput = {
   removedAttachmentKeys: string[];
   // Files the browser uploaded for this send; recorded in Files only after a successful send.
   addedFiles: AddedFileInput[];
+  // The message body when the person edited it in the preview (D15). Absent means the template's
+  // body, already filled in, is sent as it is.
+  htmlBody?: string;
 };
 
 export async function postSendQuote(
@@ -305,12 +308,15 @@ export type SendDialogState = {
   // Keys of every attachment the preview originally had.
   previewAttachmentKeys: string[];
   addedFiles: AddedFileInput[];
+  // The edited message body, or null/absent when the person did not change it.
+  htmlBody?: string | null;
 };
 
 /**
  * The request body from the dialog state. Each field is trimmed and de-duplicated, an address kept
  * in an earlier field is dropped from a later one (To, then Cc, then Bcc), the quote PDF is never
  * reported as removed, and the subject is passed as typed (empty means the template's, D8).
+ * The edited body is passed only when there is one (D15).
  */
 export function buildSendQuoteInput(state: SendDialogState): SendQuoteInput {
   const taken = new Set<string>();
@@ -337,6 +343,8 @@ export function buildSendQuoteInput(state: SendDialogState): SendQuoteInput {
     subject: state.subject.trim(),
     removedAttachmentKeys,
     addedFiles: state.addedFiles.filter((f, i, all) => all.findIndex((o) => o.id === f.id) === i),
+    // As typed, not trimmed: it is the body of the email. A blank one counts as no edit.
+    ...(state.htmlBody?.trim() ? { htmlBody: state.htmlBody } : {}),
   };
 }
 

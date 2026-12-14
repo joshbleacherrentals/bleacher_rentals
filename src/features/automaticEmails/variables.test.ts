@@ -42,6 +42,16 @@ describe("renderTemplate", () => {
 });
 
 describe("buildVariableValues", () => {
+  it("currentUser is the person who pressed the button, accountManager stays the event's", () => {
+    const v = buildVariableValues(doc(), undefined, { name: "Pat Lee" });
+    expect(v.currentUser).toBe("Pat Lee");
+    expect(v.accountManager).toBe("Sam Rivera");
+  });
+
+  it("currentUser falls back to the account manager when no one pressed a button", () => {
+    expect(buildVariableValues(doc()).currentUser).toBe("Sam Rivera");
+  });
+
   it("firstName is the first word of the contact name", () => {
     expect(buildVariableValues(doc()).firstName).toBe("Jordan");
   });

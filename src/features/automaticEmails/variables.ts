@@ -10,6 +10,7 @@ export const VARIABLE_LABELS: Record<string, string> = {
   "{{eventStartDate}}": "Event start date",
   "{{total}}": "Total",
   "{{accountManager}}": "Account manager",
+  "{{currentUser}}": "Current user (who presses Send)",
   "{{companyName}}": "Sales office name",
   "{{amountPaid}}": "Amount paid",
   "{{amountDue}}": "Amount due",
@@ -26,6 +27,7 @@ export const SAMPLE_VALUES: Record<string, string> = {
   eventStartDate: "October 12, 2026",
   total: "$4,250.00",
   accountManager: "Sam Rivera",
+  currentUser: "Pat Lee",
   companyName: "Bleacher Rentals — Dallas",
   amountPaid: "$2,125.00",
   amountDue: "$2,125.00",
@@ -69,6 +71,9 @@ function formatDate(iso: string | null | undefined): string {
 export function buildVariableValues(
   docData: QuoteDocumentData,
   payment?: { amountPaidCents?: number; amountDueCents?: number; dueDate?: string },
+  // The person who pressed the button. `currentUser` is their name; when nobody did (automatic
+  // emails) it is the event's account manager. `accountManager` is always the event's.
+  sender?: { name: string },
 ): Record<string, string> {
   const currency = docData.currency ?? "USD";
   return {
@@ -80,6 +85,7 @@ export function buildVariableValues(
     eventStartDate: formatDate(docData.dates?.eventStart),
     total: centsToCurrency(docData.totalCents, currency),
     accountManager: docData.accountManager ?? "",
+    currentUser: sender ? sender.name : (docData.accountManager ?? ""),
     companyName: docData.company?.name ?? "",
     amountPaid: centsToCurrency(payment?.amountPaidCents, currency),
     amountDue: centsToCurrency(payment?.amountDueCents, currency),
@@ -92,7 +98,6 @@ export function recipientEmail(
   docData: QuoteDocumentData,
   recipient: "client" | "account_manager",
 ): string | null {
-  const email =
-    recipient === "client" ? docData.contact?.email : docData.accountManagerEmail;
+  const email = recipient === "client" ? docData.contact?.email : docData.accountManagerEmail;
   return email?.trim() || null;
 }

@@ -31,6 +31,7 @@ export type AnalyticsService = {
   partsCents: number;
   taxCents: number;
   freightCents: number;
+  welding: boolean; // the Welding flag of the service
 };
 export type AnalyticsRepairBleacher = { repairId: string; bleacherId: string };
 export type AnalyticsBleacher = { id: string; zoneId: string | null; modelNumber: string | null };
@@ -113,6 +114,15 @@ export type VendorTotal = {
   share: number;
 };
 
+/** One row of the Welding Spend statistics: the welding services of one damage category. */
+export type WeldingCategoryRow = {
+  categoryId: string | null; // null: No category
+  name: string;
+  count: number; // the welding services in it
+  share: number; // count / all welding services, unrounded
+  spendCents: number; // their four amounts, in USD
+};
+
 export type AnalyticsFigures = {
   period: Period;
   cad: { converted: number; withoutRate: number };
@@ -121,6 +131,8 @@ export type AnalyticsFigures = {
     bleachersTotal: number;
     ready: { ready: number; total: number; ratio: number };
     avgPerBleacherCents: number;
+    // The four amounts of the services marked welding, in USD, of the repairs the page counts.
+    weldingSpendCents: number;
     rangeCents: { min: number; max: number };
     // The different live bleachers with an open damage report, and those reports (spec 06, D43-D46).
     openWorkOrders: { bleachers: number; reports: number };
@@ -132,6 +144,8 @@ export type AnalyticsFigures = {
       isOver: boolean;
     };
   };
+  // The welding services by damage category, biggest sum first; a category with none has no row.
+  weldingByCategory: WeldingCategoryRow[];
   zones: { rows: ZoneRow[]; total: ZoneTotal };
   models: { hasModelNumbers: boolean; rows: ModelRow[]; total: ModelTotal | null };
   categories: { rows: CategoryRow[]; total: CategoryTotal };

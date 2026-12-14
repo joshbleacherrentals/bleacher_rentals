@@ -12,10 +12,11 @@ manager can change, for this one send:
 
 - who gets it: any number of addresses in To, Cc and Bcc;
 - the subject;
-- the attachments: remove the ones that are there, add files from their computer.
+- the attachments: remove the ones that are there, add files from their computer;
+- the text of the message, in the part of the email the template leaves open, by clicking in
+  the preview and typing (D15, 2026-12-11).
 
-The body of the email is **not** editable (user, 2026-10-16: "без body, бо це може вийти
-погано"). It stays what the office's template produces.
+On 2026-10-16 the body was left out ("без body, бо це може вийти погано"); D15 reverses that.
 
 The change applies to this send only. The office's template is not changed.
 
@@ -26,7 +27,7 @@ The change applies to this send only. The office's template is not changed.
   typing, matching contacts from Companies & Contacts are offered. A typed address works the
   same as a suggested one.
 - **D2, the body:** not editable. An earlier idea of editing a text part of the template was
-  dropped.
+  dropped. **Superseded by D15 (2026-12-11).**
 - **D3, attachments:** the person can remove the attachments that are there and add files
   from their computer. Picking a file already in the quote's Files tab was not chosen.
 - **D4, a file added from the computer (changed by D14, 2026-10-19):** it is uploaded to
@@ -82,6 +83,37 @@ Decisions taken 2026-10-19 (these replace the former open section 8):
   source `email_attachment`) only after the email was sent. The browser deletes the uploaded
   objects when the send did not go out and the dialog is closed or the file removed. This
   replaces the earlier behaviour (row inserted before the send, file kept after a failure).
+
+Decision taken 2026-12-11 (user):
+
+- **D15, the message text is editable in the preview:** the person clicks into the email in the
+  right-hand preview and types, as in a normal editor, but only in the part the template marks.
+  - **Which part (user, 2026-12-11):** the template marks it with an attribute, for example
+    `<div data-editable>`. Only what is inside a tag with `data-editable` can be edited; the
+    header, the View Quote buttons, the details table and the footer stay fixed. Inside the
+    marked part, a tag with the class `untouchable` is fixed again. A template with no
+    `data-editable` cannot be edited at all, and the dialog says so above the preview. The
+    markers are added to each office's template by hand in Email Automation settings; there is
+    no migration.
+  - The markers are for the preview only: the browser's `contenteditable` marks and the
+    `data-editable` attribute are removed from the HTML before it is sent.
+  - The edit applies to this one send. The office's template is not changed.
+  - It applies to both emails the dialog opens for: Send to Client and the rejection email
+    after Lost.
+  - What the person sees must be what the customer gets: the layout, the left and right margins
+    included, does not change when editing starts. So the preview stays the same iframe, with
+    `contenteditable` switched on for the marked parts, and a fragment goes back as a fragment (no `html`, `head` or `body` wrapper
+    added, which would give some mail apps a default margin around the email).
+  - Pasted text is inserted as plain text, so content copied from a web page or Word cannot bring
+    its own fonts and widths into the email.
+  - The request body of the send route gets an optional `htmlBody`. The dialog sends it only when
+    the person edited; absent or blank means the template's body, as before. The server uses it
+    as it is (the template's variables are already filled in) and refuses one over 1,000,000
+    characters.
+  - The body is still not stored (D5).
+  - **Server role check: left as it is (user, 2026-12-11).** The send route still checks only
+    that the person is signed in (section 7), so a signed-in user can now post their own HTML
+    through it. Recorded, not decided here.
 
 ## 3. What the code does today (read 2026-10-16)
 
@@ -262,6 +294,8 @@ before; user-approved 2026-10-19): admin and account manager full, every other r
 note for the two says the sender can send a quote to the customer and, for that send, change the
 To, Cc and Bcc addresses, the subject and the attachments (the quote PDF stays attached).
 
+D15 adds the message text to what that send may change; the Send To Client rows say so.
+
 The send route still checks only that the person is signed in (decision of 2026-09-23 in
 `quote-send-confirmation.md`, not changed here). This spec makes that more serious than
 before: through the route anyone signed in could now choose any To, Cc and Bcc. Recorded, not
@@ -315,11 +349,24 @@ open in this spec.
 - **Development environment:** an address that is not on the allowed list is dropped from
   all three fields; if To ends empty the send is refused with the same message as today (F5).
 - **A file with a name already in the list:** both are attached; names are not made unique.
+- **An edited message and a failed send (D15):** the edit is kept in the dialog. "Try again"
+  sends it again; coming back to the form after a failed upload shows the edited message, not
+  the template's.
+- **A new preview (D15):** if the preview is loaded again (another quote, another kind), an
+  earlier edit is dropped, because it belonged to the old message.
 - **Signed-out session:** the route answers 401 and the dialog shows the "sign in again"
   message, as today.
 
 ## 10. Tests
 
+- **D15, Vitest:** `editableEmail.test.ts` (a fragment goes back as a fragment, the styles the
+  browser moved into the head are kept, a full document stays one, the doctype and the missing
+  `contenteditable` marker); the `SendQuoteInput` builder passes `htmlBody` only when there is
+  one; the route passes it on, ignores a blank one, refuses a non-text or oversized one, and
+  does the same for a rejection; `sendTriggerEmail` sends it in place of the template's body.
+  `hasEditableRegion` and `removeEditableMarkers` are covered too. The editing itself
+  (`contenteditable` on the marked parts only, the `input` event) needs a browser and was checked by hand
+  in Chromium; there is no Playwright test for it yet.
 - **Vitest, pure logic:** the address parsing and validation, the refusal of an address already
   present in another of To, Cc, Bcc (and de-duplication within a field), the
   `SendQuoteInput` builder from the dialog state, the fallback to the template's subject when
@@ -357,7 +404,9 @@ open in this spec.
 
 ## 11. Not in scope
 
-- Editing the body (D2).
+- A reset-to-template button for an edited body (Ctrl+Z / Cmd+Z undoes edits in the preview).
+- Formatting buttons (bold, links, images); only what the browser's own shortcuts give.
+- A migration that adds `data-editable` to the existing templates (user, 2026-12-11: added by hand).
 - Choosing a file already in the Files tab (D3).
 - Saving these choices back to the template, or remembering them for the next send.
 - A role check on the send route (F6, section 7).

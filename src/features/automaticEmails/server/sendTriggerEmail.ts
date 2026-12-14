@@ -11,6 +11,7 @@ import {
   renderTemplate,
 } from "@/features/automaticEmails/variables";
 import { logEmailSend } from "./logEmailSend";
+import type { EmailSender } from "./senderForClerkUser";
 import { PAYMENT_MADE_AM, QUOTE_SIGNED_AM } from "@/features/automaticEmails/triggers";
 import {
   ALLOWED_EMAILS_PATH,
@@ -55,6 +56,9 @@ type ResolveOpts = {
   origin?: string;
   payment?: { amountPaidCents?: number; amountDueCents?: number; dueDate?: string };
   recipientOverride?: string;
+  // The person who pressed the button. A client-facing email then goes out as them; without it
+  // (automatic emails, nobody pressed anything) it goes out as the event's account manager.
+  sender?: EmailSender;
 };
 
 export type ResolvedTriggerEmail = {
@@ -139,7 +143,16 @@ export async function resolveTriggerEmail(opts: ResolveOpts): Promise<ResolveRes
   const recipient = opts.recipientOverride?.trim() || recipientEmail(docData, def.recipient);
   if (!recipient) return fail("No recipient email address found for this event", template.id);
 
-  const values = buildVariableValues(docData, opts.payment);
+  // Who a client-facing email is from: the person who pressed the button, or, when nobody did
+  // (automatic emails), the event's account manager. Internal (AM) emails send from the default
+  // address. {{accountManager}} in the text is always the event's account manager; the person who
+  // pressed the button is {{currentUser}}.
+  const fromPerson =
+    def.recipient === "client"
+      ? (opts.sender ?? { name: docData.accountManager, email: docData.accountManagerEmail })
+      : null;
+
+  const values = buildVariableValues(docData, opts.payment, opts.sender);
   const subject =
     renderTemplate(template.subject || "", values).trim() ||
     `${def.label} — ${docData.quoteNumber}`;
@@ -151,14 +164,11 @@ export async function resolveTriggerEmail(opts: ResolveOpts): Promise<ResolveRes
     .eq("template_id", template.id)
     .order("created_at", { ascending: true });
 
-  // Client-facing emails send as the account manager; internal (AM) emails send
-  // from the default address.
-  const senderEmail =
-    def.recipient === "client" ? (docData.accountManagerEmail ?? fromEmail) : fromEmail;
-  const from =
-    def.recipient === "client" && docData.accountManager
-      ? `${docData.accountManager} <${senderEmail}>`
-      : senderEmail;
+  const from = fromPerson
+    ? fromPerson.name
+      ? `${fromPerson.name} <${fromPerson.email ?? fromEmail}>`
+      : (fromPerson.email ?? fromEmail)
+    : fromEmail;
 
   return {
     ok: true,
@@ -191,11 +201,16 @@ export async function sendTriggerEmail(opts: {
   attachments?: EmailAttachment[];
   // Override the resolved recipient (e.g. to CC a finance contact).
   recipientOverride?: string;
+  // The person who pressed the button; a client-facing email goes out as them (see ResolveOpts).
+  sender?: EmailSender;
   // Per-send overrides (the quote send dialog). `cc` replaces the resolved Cc, `bcc` is new, and a
   // blank `subject` keeps the template's. All are optional.
   cc?: string[];
   bcc?: string[];
   subject?: string;
+  // The message body the person edited in the dialog. Used as it is, in place of the template's
+  // (variables are already filled in); blank keeps the template's.
+  htmlBody?: string;
   // Template attachment rows to leave out, by row id. Caller-supplied `attachments` are never
   // affected (the quote PDF is passed that way and cannot be removed).
   omitAttachmentKeys?: string[];
@@ -231,6 +246,7 @@ export async function sendTriggerEmail(opts: {
   const ccList = firstOnly(opts.cc ?? splitRecipients(email.cc));
   const bccList = firstOnly(opts.bcc ?? []);
   const subject = opts.subject?.trim() || email.subject;
+  const htmlBody = opts.htmlBody?.trim() ? opts.htmlBody : email.htmlBody;
 
   // Development only: an address that is not on the allowed emails list gets nothing. The attempt
   // is logged as failed so the quote's Automatic Emails tab says why. Bcc is filtered too.
@@ -284,7 +300,7 @@ export async function sendTriggerEmail(opts: {
       ...(guarded.cc ? { Cc: guarded.cc } : {}),
       ...(guarded.bcc ? { Bcc: guarded.bcc } : {}),
       Subject: subject,
-      HtmlBody: email.htmlBody,
+      HtmlBody: htmlBody,
       MessageStream: "outbound",
       ...(allAttachments.length
         ? {

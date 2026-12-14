@@ -8,6 +8,7 @@ import type {
   ModelRow,
   Period,
   VendorRow,
+  WeldingCategoryRow,
   ZoneRow,
 } from "./analyticsTypes";
 import { convertCents } from "./exchangeRates";
@@ -125,6 +126,12 @@ export function buildAnalytics(params: {
   }
 
   const totalSpendCents = sum(counted.map((c) => c.totalUsd));
+  // Welding Spend: the four amounts of the services marked welding, each repair converted whole.
+  const weldingSpendCents = sum(
+    counted.map((c) =>
+      convertCents(sum(c.services.filter((s) => s.welding).map(serviceCents)), c.rate),
+    ),
+  );
   const bleachersTotal = bleachers.length;
   const liveBleacherIds = new Set(bleachers.map((b) => b.id));
 
@@ -177,6 +184,7 @@ export function buildAnalytics(params: {
       bleachersTotal,
       ready: { ready: readyCount, total: bleachersTotal, ratio: ratio(readyCount, bleachersTotal) },
       avgPerBleacherCents,
+      weldingSpendCents,
       rangeCents:
         bleacherSpends.length === 0
           ? { min: 0, max: 0 }
@@ -198,12 +206,46 @@ export function buildAnalytics(params: {
             isOver: false,
           },
     },
+    weldingByCategory: buildWeldingByCategory(categories, counted),
     zones: buildZones({ zones, bleachers, counted, totalSpendCents, avgPerBleacherCents }),
     models: buildModels({ bleachers, repairBleachers, counted }),
     categories: buildCategories({ categories, vendors, counted }),
     vendors: buildVendors({ vendors, counted }),
     completedRepairCosts: buildCompletedRepairCosts(counted),
   };
+}
+
+// ---- Welding Spend, Show statistics: the welding services by damage category -------------------
+
+const NO_CATEGORY_NAME = "No category";
+
+function buildWeldingByCategory(
+  categories: AnalyticsInputs["categories"],
+  counted: CountedRepair[],
+): WeldingCategoryRow[] {
+  const names = new Map(categories.map((c) => [c.id, c.name]));
+  const groups = new Map<string | null, { count: number; spendCents: number }>();
+  let all = 0;
+  for (const c of counted) {
+    for (const s of c.services) {
+      if (!s.welding) continue;
+      const key = s.categoryId !== null && names.has(s.categoryId) ? s.categoryId : null;
+      const group = groups.get(key) ?? { count: 0, spendCents: 0 };
+      group.count += 1;
+      group.spendCents += serviceUsd(s, c.rate);
+      groups.set(key, group);
+      all += 1;
+    }
+  }
+  return [...groups.entries()]
+    .map(([categoryId, group]) => ({
+      categoryId,
+      name: categoryId === null ? NO_CATEGORY_NAME : (names.get(categoryId) ?? NO_CATEGORY_NAME),
+      count: group.count,
+      share: ratio(group.count, all),
+      spendCents: group.spendCents,
+    }))
+    .sort((a, b) => b.spendCents - a.spendCents || compareNames(a.name, b.name));
 }
 
 // ---- The zone table (§2.5, D19) -----------------------------------------------------------------
