@@ -44,6 +44,11 @@ export async function fetchTaxPercent(
     }
 
     const data = await res.json();
+    // A rate of 0 is a rate; anything that is not a number is not an answer.
+    if (typeof data.taxPercent !== "number" || !Number.isFinite(data.taxPercent)) {
+      console.error("Tax percent response has no numeric taxPercent:", data);
+      return null;
+    }
     return {
       taxPercent: data.taxPercent,
       totalTax: data.totalTax,

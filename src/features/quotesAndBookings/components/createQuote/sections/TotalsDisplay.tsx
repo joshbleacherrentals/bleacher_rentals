@@ -133,8 +133,9 @@ export function TotalsDisplay() {
           </div>
         )}
         {taxLoading && (
-          <div className="flex justify-end">
+          <div className="flex justify-end items-center gap-1 text-xs text-gray-500">
             <Loader2 className="w-3 h-3 animate-spin text-gray-400" />
+            <span>Loading tax…</span>
           </div>
         )}
         <div className="flex justify-between text-base border-t pt-2 mt-1">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useMemo, useState } from "react";
 import { useCreateQuoteStore } from "../state/useCreateQuoteStore";
 import { fetchTaxPercent } from "../db/fetchTaxPercent";
 import { isCanadianProvince } from "../utils/canadianTaxRates";
@@ -16,8 +16,11 @@ export function useAutoTax() {
   const setField = useCreateQuoteStore((s) => s.setField);
   const [qboError, setQboError] = useState(false);
   const [countryMismatch, setCountryMismatch] = useState<CountryMismatch>(null);
+  // Bumped by retry(): the effect below runs again and asks QuickBooks once more.
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
-  const { salesOffices } = useSalesOffices();
+  const { salesOffices, isLoading: officesLoading } = useSalesOffices();
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const subtotal = useMemo(
@@ -36,6 +39,14 @@ export function useAutoTax() {
       setField("taxLoading", false);
       setQboError(false);
       setCountryMismatch(null);
+      return;
+    }
+
+    // The offices come from the local database a moment after the form opens. Until they are there
+    // it is not known whether this office has a QuickBooks connection, so the rate is still to
+    // come: not "nothing to ask", which would let a Save through with no tax.
+    if (officesLoading) {
+      setField("taxLoading", true);
       return;
     }
 
@@ -71,7 +82,12 @@ export function useAutoTax() {
     }
     setCountryMismatch(null);
 
+    // A request that a newer one (or a retry, or leaving the page) has replaced must not write its
+    // answer: it would put an old address's rate in the form and clear the loading flag while the
+    // new request is still running.
+    let cancelled = false;
     setField("taxLoading", true);
+    setQboError(false);
     timerRef.current = setTimeout(async () => {
       try {
         const result = await fetchTaxPercent({
@@ -80,6 +96,7 @@ export function useAutoTax() {
           subtotal: subtotal > 0 ? subtotal / 100 : 100,
         });
 
+        if (cancelled) return;
         if (result) {
           setField("taxPercent", result.taxPercent);
           setQboError(false);
@@ -88,18 +105,19 @@ export function useAutoTax() {
           setQboError(true);
         }
       } catch (e) {
+        if (cancelled) return;
         console.error("Auto-tax fetch failed:", e);
         setField("taxPercent", null);
         setQboError(true);
-      } finally {
-        setField("taxLoading", false);
       }
+      setField("taxLoading", false);
     }, 1500);
 
     return () => {
+      cancelled = true;
       if (timerRef.current) clearTimeout(timerRef.current);
     };
-  }, [salesOfficeId, eventAddressData, subtotal, salesOffices, setField]);
+  }, [salesOfficeId, eventAddressData, subtotal, salesOffices, officesLoading, attempt, setField]);
 
-  return { qboError, countryMismatch };
+  return { qboError, countryMismatch, retry };
 }
