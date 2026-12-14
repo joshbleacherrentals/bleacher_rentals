@@ -33,6 +33,7 @@ export type RepairService = {
   damageCategoryUuid: string | null;
   categoryName: string | null;
   severity: RepairSeverity | null; // optional: null when it was not given
+  welding: boolean; // the Welding checkbox of the service window
   description: string | null;
   laborCents: number;
   partsCents: number;
@@ -252,6 +253,7 @@ export function buildRepairRows(raw: RawRepairData, timezone: string): RepairLis
         categoryName: s.categoryName,
         // Optional in the database (NULL when it was not given).
         severity: (s.severity as RepairSeverity | null) ?? null,
+        welding: !!s.welding,
         description: s.description,
         laborCents: labor,
         partsCents: parts,

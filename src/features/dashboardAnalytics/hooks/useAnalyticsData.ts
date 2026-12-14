@@ -143,6 +143,7 @@ export function buildAnalyticsInputs(raw: {
       partsCents: s.partsCents ?? 0,
       taxCents: s.taxCents ?? 0,
       freightCents: s.freightCents ?? 0,
+      welding: !!s.welding,
     });
   }
 

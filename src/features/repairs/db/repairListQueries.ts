@@ -69,6 +69,7 @@ export type RawServiceRow = {
   categoryUuid: string | null;
   categoryName: string | null;
   severity: string | null;
+  welding: number | null;
   description: string | null;
   laborCents: number | null;
   partsCents: number | null;
@@ -97,6 +98,7 @@ export function buildServicesQuery({ showDeleted }: ViewParams) {
       "li.damage_category_uuid as categoryUuid",
       "c.name as categoryName",
       "li.severity as severity",
+      "li.welding as welding",
       "li.description as description",
       "li.labor_cents as laborCents",
       "li.parts_cents as partsCents",

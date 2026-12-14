@@ -50,6 +50,8 @@ const BASE_VARS = [
   "{{accountManager}}",
   "{{companyName}}",
 ];
+// Emails a person sends by pressing a button (not automatic ones) can also name that person.
+const SENT_BY_PERSON_VARS = [...BASE_VARS, "{{currentUser}}"];
 const PAYMENT_VARS = [...BASE_VARS, "{{amountPaid}}", "{{amountDue}}", "{{dueDate}}"];
 
 export const TRIGGERS: TriggerDef[] = [
@@ -59,7 +61,7 @@ export const TRIGGERS: TriggerDef[] = [
     description: "Sent to the client when their quote is manually sent from the admin app.",
     recipient: "client",
     recurrence: null,
-    variables: BASE_VARS,
+    variables: SENT_BY_PERSON_VARS,
     wired: true,
   },
   {
@@ -69,7 +71,7 @@ export const TRIGGERS: TriggerDef[] = [
       "Offered to the account manager right after they mark a quote Lost; sent only if they press Send.",
     recipient: "client",
     recurrence: null,
-    variables: BASE_VARS,
+    variables: SENT_BY_PERSON_VARS,
     wired: true,
   },
   {

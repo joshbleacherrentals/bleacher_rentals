@@ -18,6 +18,7 @@ export type ServiceFormValues = {
   bleacherUuid: string | null;
   categoryUuid: string | null; // null = No category
   severity: RepairSeverity | null; // null = No severity (optional)
+  welding: boolean; // the Welding checkbox
   description: string; // as typed
   laborText: string; // as typed, commas allowed; "" while empty
   partsText: string;
@@ -31,6 +32,7 @@ const FIELDS: readonly ServiceFormField[] = [
   "bleacherUuid",
   "categoryUuid",
   "severity",
+  "welding",
   "description",
   "laborText",
   "partsText",
@@ -44,6 +46,7 @@ export function emptyServiceForm(): ServiceFormValues {
     bleacherUuid: null,
     categoryUuid: null,
     severity: null,
+    welding: false,
     description: "",
     laborText: "",
     partsText: "",
@@ -58,6 +61,7 @@ export function serviceFormFromRow(service: RepairService): ServiceFormValues {
     bleacherUuid: service.bleacherUuid,
     categoryUuid: service.damageCategoryUuid,
     severity: service.severity,
+    welding: service.welding,
     description: service.description ?? "",
     laborText: centsToAmountText(service.laborCents),
     partsText: centsToAmountText(service.partsCents),
@@ -113,6 +117,8 @@ export function normalizeDescription(text: string | null | undefined): string | 
 /** One field as it is compared: the description normalized, the amounts as cents. */
 function comparable(values: ServiceFormValues, field: ServiceFormField): string | number | null {
   switch (field) {
+    case "welding":
+      return values.welding ? 1 : 0;
     case "description":
       return normalizeDescription(values.description);
     case "laborText":
@@ -321,6 +327,7 @@ export function draftServiceRows(draft: ServicesDraft, lookups: ServiceLookups):
               ? stored.categoryName
               : lookups.categoryName(values.categoryUuid),
         severity: values.severity,
+        welding: values.welding,
         description: normalizeDescription(values.description),
         laborCents: cents.laborCents,
         partsCents: cents.partsCents,

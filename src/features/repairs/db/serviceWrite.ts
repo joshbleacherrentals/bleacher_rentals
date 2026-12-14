@@ -64,6 +64,7 @@ export function buildCreateServiceStatement(
       bleacher_uuid: values.bleacherUuid,
       damage_category_uuid: values.categoryUuid,
       severity: values.severity,
+      welding: values.welding ? 1 : 0,
       description: normalizeDescription(values.description),
       labor_cents: cents.laborCents,
       parts_cents: cents.partsCents,
@@ -102,6 +103,9 @@ export function buildUpdateServiceStatement(
         break;
       case "severity":
         columns.severity = values.severity;
+        break;
+      case "welding":
+        columns.welding = values.welding ? 1 : 0;
         break;
       case "description":
         columns.description = normalizeDescription(values.description);

@@ -116,13 +116,14 @@ export const chartOf = (page: Page): Locator =>
   page.getByRole("img", { name: "Maintenance Spend by Category" });
 
 /**
- * Everything the three roles that open the page see: the title, the five cards, the five tables
+ * Everything the three roles that open the page see: the title, the six cards, the five tables
  * (the models table is a table only when a model has a repair, so it is looked for by its block) and
- * the chart block, with the period dropdown as the only control.
+ * the chart block, with the period dropdown and the Welding Spend "Show statistics" toggle as the
+ * only controls.
  */
 export async function expectWholePage(page: Page) {
   await expect(page.getByRole("heading", { name: TITLE })).toBeVisible({ timeout: 60_000 });
-  for (const id of ["total", "ready", "avg", "open", "budget"]) {
+  for (const id of ["total", "ready", "avg", "open", "budget", "welding"]) {
     await expect(page.getByTestId(`card-${id}`)).toBeVisible({ timeout: 60_000 });
   }
   for (const id of ["zones", "models", "categories", "chart", "vendors", "completed-costs"]) {
@@ -133,8 +134,9 @@ export async function expectWholePage(page: Page) {
   await expect(page.getByRole("table", { name: TABLE_NAMES[4] })).toBeVisible();
 
   const body = analyticsPage(page);
-  await expect(body.getByRole("button")).toHaveCount(1);
+  await expect(body.getByRole("button")).toHaveCount(2);
   await expect(periodButton(page)).toBeVisible();
+  await expect(page.getByTestId("welding-stats-toggle")).toBeVisible();
   await expect(body.getByRole("textbox")).toHaveCount(0);
   await expect(body.getByRole("combobox")).toHaveCount(0);
 }

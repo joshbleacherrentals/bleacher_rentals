@@ -176,6 +176,12 @@ describe("ServiceWindowContent fields and amounts", () => {
     expect(field(bare, "severity")).not.toContain("rounded-full");
   });
 
+  it("draws Welding as Yes or No", () => {
+    expect(text(field(markup, "welding"))).toBe("No");
+    const welded = render({ service: repairService({ id: "w", welding: true }) });
+    expect(text(field(welded, "welding"))).toBe("Yes");
+  });
+
   it("draws the whole description and keeps its line breaks", () => {
     expect(text(field(markup, "description"))).toBe("Needed spindles rewelded and a new jack");
     expect(field(markup, "description")).toContain("whitespace-pre-wrap");

@@ -184,7 +184,7 @@ export function AddOfficeModal({ open, onClose, onSaved, editing }: Props) {
       )}
       {/* While previewing, slide to the left edge (sm and up) so the preview gets the rest. */}
       <DialogContent
-        className={`sm:max-w-md sm:transition-[left,transform] ${
+        className={`sm:max-w-md max-h-[90vh] overflow-y-auto sm:transition-[left,transform] ${
           previewing ? "sm:left-4 sm:translate-x-0" : ""
         }`}
       >

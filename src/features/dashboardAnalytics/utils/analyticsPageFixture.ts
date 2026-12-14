@@ -31,6 +31,9 @@ import type { AnalyticsBleacher, AnalyticsInputs } from "./analyticsTypes";
 //  r6 2024-02-02 completed,      no zone, no vendor,            bleacher b4
 //       s6 b4 (no category) parts 10000                           -> 10000
 //
+// Welding services (the flag, not the category): s2 (232500, 2026) and s5 (40000, 2025). The card
+// Welding Spend shows $2,325.00 for 2026 and $2,725.00 for all time.
+//
 // Open damage reports (spec 06): d1 and d2 on b1, d3 on b5, d4, d5 and d6 on b6, and d7 on a
 // bleacher that is not live. The card shows 3 bleachers and "6 open reports". Major (spec 07):
 // d2, d4, d5 and d7; d7 is on a bleacher that is not live, so it blocks nothing.
@@ -152,6 +155,7 @@ export function fleetInputs(over: Partial<AnalyticsInputs> = {}): AnalyticsInput
         partsCents: 25000,
         taxCents: 5000,
         freightCents: 2500,
+        welding: true,
       }),
       service({ id: "s3", repairId: "r2", bleacherId: "b11", categoryId: "c1", partsCents: 80000 }),
       service({
@@ -162,7 +166,14 @@ export function fleetInputs(over: Partial<AnalyticsInputs> = {}): AnalyticsInput
         laborCents: 120000,
         partsCents: 10000,
       }),
-      service({ id: "s5", repairId: "r5", bleacherId: "b1", categoryId: "c1", laborCents: 40000 }),
+      service({
+        id: "s5",
+        repairId: "r5",
+        bleacherId: "b1",
+        categoryId: "c1",
+        laborCents: 40000,
+        welding: true,
+      }),
       service({ id: "s6", repairId: "r6", bleacherId: "b4", partsCents: 10000 }),
     ],
     repairBleachers: [

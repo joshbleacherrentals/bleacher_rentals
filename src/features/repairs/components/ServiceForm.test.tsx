@@ -15,6 +15,7 @@ const values: ServiceFormValues = {
   bleacherUuid: "b1",
   categoryUuid: "c1",
   severity: "major",
+  welding: false,
   description: "Needed spindles rewelded",
   laborText: "1,260.00",
   partsText: "348.60",
@@ -81,6 +82,16 @@ describe("ServiceFormFields labels and values (the canvas ServiceModalEdit)", ()
     expect(words).toContain("#26");
     expect(words).toContain("Welding");
     expect(words).toContain("Major");
+  });
+
+  it("draws the Welding checkbox, unchecked by default and checked when welding is true", () => {
+    expect(text(render())).toContain("Welding");
+    const off = render();
+    expect(off).toMatch(/<input[^>]*id="service-welding"[^>]*type="checkbox"/);
+    expect(off).not.toMatch(/<input[^>]*id="service-welding"[^>]*checked/);
+    expect(render({ values: { ...values, welding: true } })).toMatch(
+      /<input[^>]*id="service-welding"[^>]*checked/,
+    );
   });
 
   it("the Total is the live sum of the four amounts", () => {

@@ -13,6 +13,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const MAX_NAME_LENGTH = 255;
 /** The most files one send may add (server-side cap; the browser has its own limits). */
 export const MAX_ADDED_FILES = 20;
+/** The longest edited message body accepted, in characters (Postmark's own limit is 5 MB). */
+export const MAX_HTML_BODY_LENGTH = 1_000_000;
 
 /** The shape of one added file; where it lives in storage is checked by the route (it knows the event). */
 function parseAddedFile(v: unknown): AddedFileInput | null {
@@ -66,9 +68,14 @@ export function parseSendBody(
     !isStringArray(bcc) ||
     !isStringArray(removed) ||
     !Array.isArray(added) ||
-    (b.subject !== undefined && typeof b.subject !== "string")
+    (b.subject !== undefined && typeof b.subject !== "string") ||
+    (b.htmlBody !== undefined && typeof b.htmlBody !== "string")
   ) {
     return { ok: false, error: "The send request is malformed" };
+  }
+
+  if (typeof b.htmlBody === "string" && b.htmlBody.length > MAX_HTML_BODY_LENGTH) {
+    return { ok: false, error: "The message is too long to send. Shorten it and try again." };
   }
 
   if (added.length > MAX_ADDED_FILES) {
@@ -108,6 +115,8 @@ export function parseSendBody(
       subject: ((b.subject as string | undefined) ?? "").trim(),
       removedAttachmentKeys: removed.filter((k) => k !== QUOTE_PDF_KEY),
       addedFiles,
+      // A blank body is no edit: the template's is sent.
+      ...(typeof b.htmlBody === "string" && b.htmlBody.trim() ? { htmlBody: b.htmlBody } : {}),
     },
   };
 }

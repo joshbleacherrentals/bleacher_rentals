@@ -16,7 +16,7 @@ const COPY: Record<SendKind, SendKindCopy> = {
   quote: {
     title: "Review before sending",
     description:
-      "Check who gets this email and what is attached. The message below is what your customer will receive. Nothing is sent until you press Send.",
+      "Check who gets this email and what is attached. The message is what your customer will receive, and where the template allows it you can edit its text. Nothing is sent until you press Send.",
     cancelLabel: "Cancel",
     sending: "Sending quote…",
     sent: "Quote sent!",
@@ -26,7 +26,7 @@ const COPY: Record<SendKind, SendKindCopy> = {
   rejection: {
     title: "Send a rejection email?",
     description:
-      "The quote is marked Lost. The message below lets the customer know. Press Send to email it, or Don't send to skip it — the quote stays Lost either way.",
+      "The quote is marked Lost. The message lets the customer know, and where the template allows it you can edit its text. Press Send to email it, or Don't send to skip it — the quote stays Lost either way.",
     cancelLabel: "Don't send",
     sending: "Sending email…",
     sent: "Rejection email sent!",

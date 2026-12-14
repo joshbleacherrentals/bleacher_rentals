@@ -201,6 +201,21 @@ export function ServiceFormFields({
           </Field>
         </div>
 
+        <label
+          htmlFor="service-welding"
+          className="flex w-fit cursor-pointer items-center gap-2 text-sm leading-5 text-[#111827]"
+        >
+          <input
+            id="service-welding"
+            type="checkbox"
+            checked={values.welding}
+            disabled={disabled}
+            onChange={(event) => onChange("welding", event.target.checked)}
+            className="h-4 w-4 rounded border-[#d1d5db] accent-[#1d62a3]"
+          />
+          Welding
+        </label>
+
         <Field label="Description" htmlFor="service-description">
           <textarea
             id="service-description"
