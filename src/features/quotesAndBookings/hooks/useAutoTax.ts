@@ -1,13 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useCreateQuoteStore } from "../state/useCreateQuoteStore";
 import { fetchTaxPercent } from "../db/fetchTaxPercent";
-import { isCanadianProvince } from "../utils/canadianTaxRates";
+import { planTaxRequest, scheduleTaxRequest } from "../utils/taxRequest";
 import { useSalesOffices } from "./useSalesOffices";
 
-/** Which way a sales office and event address disagree on country. */
-export type CountryMismatch = "cad-office-us-address" | "usd-office-ca-address" | null;
+export type { CountryMismatch } from "../utils/taxRequest";
+import type { CountryMismatch } from "../utils/taxRequest";
 
 export function useAutoTax() {
   const salesOfficeId = useCreateQuoteStore((s) => s.salesOfficeId);
@@ -21,7 +21,6 @@ export function useAutoTax() {
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
   const { salesOffices, isLoading: officesLoading } = useSalesOffices();
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const subtotal = useMemo(
     () =>
@@ -32,91 +31,50 @@ export function useAutoTax() {
   );
 
   useEffect(() => {
-    if (timerRef.current) clearTimeout(timerRef.current);
+    const plan = planTaxRequest({
+      salesOfficeId,
+      address: eventAddressData,
+      officesLoading,
+      offices: salesOffices,
+    });
 
-    if (!salesOfficeId || !eventAddressData) {
-      setField("taxPercent", null);
-      setField("taxLoading", false);
-      setQboError(false);
-      setCountryMismatch(null);
-      return;
-    }
-
-    // The offices come from the local database a moment after the form opens. Until they are there
-    // it is not known whether this office has a QuickBooks connection, so the rate is still to
-    // come: not "nothing to ask", which would let a Save through with no tax.
-    if (officesLoading) {
+    if (plan.kind === "waiting-for-offices") {
       setField("taxLoading", true);
       return;
     }
 
-    const office = salesOffices.find((o) => o.id === salesOfficeId);
-    if (!office?.quickbookUuid) {
+    if (plan.kind === "idle" || plan.kind === "country-mismatch") {
       setField("taxPercent", null);
       setField("taxLoading", false);
       setQboError(false);
-      setCountryMismatch(null);
+      setCountryMismatch(plan.kind === "country-mismatch" ? plan.mismatch : null);
       return;
     }
 
-    if (!eventAddressData.street && !eventAddressData.city && !eventAddressData.stateProvince) {
-      setField("taxPercent", null);
-      setField("taxLoading", false);
-      setQboError(false);
-      setCountryMismatch(null);
-      return;
-    }
-
-    // Tax follows place of supply, so a Canadian event address uses Canadian
-    // rates even from a US office. But the quote is billed in the office's
-    // currency and lands in that office's QBO file, so a cross-border pairing
-    // is a data-entry mistake rather than something to silently price.
-    const officeIsCanadian = isCanadianProvince(office.stateProvince);
-    const eventIsCanadian = isCanadianProvince(eventAddressData.stateProvince);
-    if (eventAddressData.stateProvince && officeIsCanadian !== eventIsCanadian) {
-      setField("taxPercent", null);
-      setField("taxLoading", false);
-      setQboError(false);
-      setCountryMismatch(officeIsCanadian ? "cad-office-us-address" : "usd-office-ca-address");
-      return;
-    }
     setCountryMismatch(null);
-
-    // A request that a newer one (or a retry, or leaving the page) has replaced must not write its
-    // answer: it would put an old address's rate in the form and clear the loading flag while the
-    // new request is still running.
-    let cancelled = false;
     setField("taxLoading", true);
     setQboError(false);
-    timerRef.current = setTimeout(async () => {
-      try {
-        const result = await fetchTaxPercent({
-          connectionId: office.quickbookUuid!,
-          address: eventAddressData,
+    // A request that a newer one (or a retry, or leaving the page) has replaced must not write its
+    // answer: it would put an old address's rate in the form and clear the loading flag while the
+    // new request is still running. Cancelling in the cleanup makes it write nothing.
+    return scheduleTaxRequest({
+      delayMs: 1500,
+      ask: () =>
+        fetchTaxPercent({
+          connectionId: plan.connectionId,
+          address: eventAddressData!,
           subtotal: subtotal > 0 ? subtotal / 100 : 100,
-        });
-
-        if (cancelled) return;
-        if (result) {
-          setField("taxPercent", result.taxPercent);
-          setQboError(false);
-        } else {
-          setField("taxPercent", null);
-          setQboError(true);
-        }
-      } catch (e) {
-        if (cancelled) return;
-        console.error("Auto-tax fetch failed:", e);
+        }),
+      onRate: (result) => {
+        setField("taxPercent", result.taxPercent);
+        setQboError(false);
+      },
+      onFailure: () => {
         setField("taxPercent", null);
         setQboError(true);
-      }
-      setField("taxLoading", false);
-    }, 1500);
-
-    return () => {
-      cancelled = true;
-      if (timerRef.current) clearTimeout(timerRef.current);
-    };
+      },
+      onSettled: () => setField("taxLoading", false),
+    });
   }, [salesOfficeId, eventAddressData, subtotal, salesOffices, officesLoading, attempt, setField]);
 
   return { qboError, countryMismatch, retry };
