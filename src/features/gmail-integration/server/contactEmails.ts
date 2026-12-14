@@ -64,9 +64,21 @@ export type ContactEmail = GmailMessageSummary & {
   copies: { mailbox: string; id: string; threadId: string }[];
 };
 
+/** Labels of emails that are not mail anyone sent or received (yet, or any more): never saved. */
+const IGNORED_LABELS = ["DRAFT", "SPAM", "TRASH"];
+
+/**
+ * Whether a Gmail message is real mail, sent or received. Gmail search (unlike the Inbox and Sent
+ * history the sync watches) also matches drafts, so every path that saves emails checks this.
+ */
+export function keepAddedMessage(labelIds: readonly string[]): boolean {
+  return !labelIds.some((label) => IGNORED_LABELS.includes(label));
+}
+
 /**
  * Merges what each mailbox found into one list, newest first. The same email in several mailboxes
  * is one entry, recognised by its Message-ID header; without that header a copy stands alone.
+ * Drafts, spam and trash are left out (see keepAddedMessage).
  */
 export function mergeMailboxMessages(
   perMailbox: { mailbox: string; messages: GmailMessageSummary[] }[],
@@ -75,6 +87,7 @@ export function mergeMailboxMessages(
 
   for (const { mailbox, messages } of perMailbox) {
     for (const message of messages) {
+      if (!keepAddedMessage(message.labelIds)) continue;
       const key = message.messageId?.trim().toLowerCase() || `${mailbox}:${message.id}`;
       const copy = { mailbox, id: message.id, threadId: message.threadId };
       const isSent = message.labelIds.includes("SENT");
