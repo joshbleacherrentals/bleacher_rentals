@@ -52,7 +52,7 @@ test.describe("Dashboard & Analytics (administrator)", () => {
     await mockRates(page);
   });
 
-  test("S6: shows the five cards, the four tables and the chart, and the total is the spend of the current year", async ({
+  test("S6: shows the six cards, the four tables and the chart, and the total is the spend of the current year", async ({
     page,
   }) => {
     await withFixtures(async (fx) => {

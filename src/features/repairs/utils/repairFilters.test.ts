@@ -94,6 +94,7 @@ describe("repairMatchesSearch", () => {
           damageCategoryUuid: null,
           categoryName: null,
           severity: "minor",
+          welding: false,
           description: "secret description",
           laborCents: 0,
           partsCents: 0,

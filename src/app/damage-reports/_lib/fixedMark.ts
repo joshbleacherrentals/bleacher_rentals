@@ -27,12 +27,13 @@ function isMarkedFixed(value: boolean | number | null | undefined): boolean {
 /**
  * Whether to offer `Mark as Resolved` beside `Create Maintenance to Resolve`.
  *
- * Only a driver's claim unlocks it. Without one there is no repair and nobody
- * vouching for the damage being gone, so closing the report would lose it
- * silently — that path stays the maintenance event.
+ * Two people unlock it on an open report: a manager (an administrator or a maintainer), who may
+ * close a report without a repair behind it, and anyone looking at a report a driver has marked
+ * fixed, because that driver is vouching for the damage being gone. Without either there is no
+ * repair and nobody vouching, so closing the report would lose it silently.
  */
-export function canResolveWithoutMaintenance(report: FixedMarkRow): boolean {
-  return isMarkedFixed(report.fixed_by_driver) && !report.resolved_at;
+export function canResolveWithoutMaintenance(report: FixedMarkRow, canManage: boolean): boolean {
+  return (canManage || isMarkedFixed(report.fixed_by_driver)) && !report.resolved_at;
 }
 
 /**

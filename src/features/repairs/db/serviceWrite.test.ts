@@ -55,6 +55,7 @@ const values = (over: Partial<ServiceFormValues> = {}): ServiceFormValues => ({
   bleacherUuid: "b1",
   categoryUuid: "c1",
   severity: "minor",
+  welding: false,
   description: "Needed spindles rewelded",
   laborText: "1,260.00",
   partsText: "348.60",
@@ -88,6 +89,7 @@ describe("buildCreateServiceStatement (what Add service writes)", () => {
       "bleacher_uuid",
       "damage_category_uuid",
       "severity",
+      "welding",
       "description",
       "labor_cents",
       "parts_cents",
@@ -129,6 +131,7 @@ describe("buildCreateServiceStatement (what Add service writes)", () => {
       "b1",
       null,
       "minor",
+      0,
       null,
       0,
       0,
@@ -155,6 +158,7 @@ describe("buildCreateServiceStatement (what Add service writes)", () => {
       "b1",
       "c1",
       null,
+      0,
       "Needed spindles rewelded",
       126000,
       34860,
@@ -202,6 +206,22 @@ describe("buildUpdateServiceStatement (what Save of an Edit writes)", () => {
     });
     expect(statement?.sql).toContain('"severity"');
     expect(statement?.parameters).toEqual([null, SERVICE]);
+  });
+
+  it("writes welding as 1 or 0, alone", () => {
+    const on = buildUpdateServiceStatement({
+      serviceId: SERVICE,
+      initial: values(),
+      values: values({ welding: true }),
+    });
+    expect(on?.sql).toContain('"welding"');
+    expect(on?.parameters).toEqual([1, SERVICE]);
+    const off = buildUpdateServiceStatement({
+      serviceId: SERVICE,
+      initial: values({ welding: true }),
+      values: values({ welding: false }),
+    });
+    expect(off?.parameters).toEqual([0, SERVICE]);
   });
 
   it("never writes the repair, the creation moment or deleted", () => {
@@ -297,10 +317,13 @@ describe("the builders (run on SQLite)", () => {
       create table "MaintenanceLineItems" (
         id text primary key, created_at text, maintenance_event_uuid text, bleacher_uuid text,
         damage_category_uuid text, severity text, description text, labor_cents integer,
-        parts_cents integer, tax_cents integer, freight_cents integer, deleted integer
+        parts_cents integer, tax_cents integer, freight_cents integer, deleted integer,
+        welding integer not null default 0
       );
       insert into "MaintenanceEvents" values ('${REPAIR}', 12300);
-      insert into "MaintenanceLineItems" values
+      insert into "MaintenanceLineItems"
+        (id, created_at, maintenance_event_uuid, bleacher_uuid, damage_category_uuid, severity,
+         description, labor_cents, parts_cents, tax_cents, freight_cents, deleted) values
         ('${SERVICE}', '2026-11-01T10:00:00.000Z', '${REPAIR}', 'b1', 'c1', 'minor', 'Weld',
          1000, 0, 0, 0, 0),
         ('${OTHER_SERVICE}', '2026-11-01T10:00:01.000Z', '${REPAIR}', 'b2', null, 'major', null,
@@ -316,6 +339,7 @@ describe("the builders (run on SQLite)", () => {
       bleacher_uuid: "b1",
       damage_category_uuid: "c1",
       severity: "minor",
+      welding: 0,
       description: "Needed spindles rewelded",
       labor_cents: 126000,
       parts_cents: 34860,
@@ -348,6 +372,7 @@ describe("the builders (run on SQLite)", () => {
       bleacher_uuid: "b1",
       damage_category_uuid: "c1",
       severity: "minor",
+      welding: 0,
       description: "Weld",
       deleted: 0,
     });
@@ -369,6 +394,7 @@ describe("the builders (run on SQLite)", () => {
           bleacherUuid: "b1",
           damageCategoryUuid: "c1",
           severity: "minor",
+          welding: false,
           description: "Weld",
           laborCents: 1000,
         }),
@@ -377,6 +403,7 @@ describe("the builders (run on SQLite)", () => {
           bleacherUuid: "b2",
           damageCategoryUuid: null,
           severity: "major",
+          welding: false,
           description: null,
           laborCents: 2000,
         }),

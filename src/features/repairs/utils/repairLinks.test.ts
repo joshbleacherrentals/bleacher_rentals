@@ -30,6 +30,7 @@ const serviceValues = (over: Partial<ServiceFormValues> = {}): ServiceFormValues
   bleacherUuid: "b1",
   categoryUuid: "c1",
   severity: "minor",
+  welding: false,
   description: "",
   laborText: "",
   partsText: "",

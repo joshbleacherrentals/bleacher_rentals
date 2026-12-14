@@ -11,6 +11,12 @@ vi.mock("@supabase/supabase-js", () => ({
     },
   }),
 }));
+vi.mock("@/features/automaticEmails/server/senderForClerkUser", () => ({
+  senderForClerkUser: async (_supabase: unknown, clerkUserId: string) => ({
+    name: `Sender of ${clerkUserId}`,
+    email: "pat@bleacherrentals.com",
+  }),
+}));
 const resolveTriggerEmail = vi.fn();
 vi.mock("@/features/automaticEmails/server/sendTriggerEmail", () => ({
   resolveTriggerEmail: async (opts: unknown) => (
@@ -57,6 +63,17 @@ describe("GET /api/quotes/[id]/send-preview", () => {
     const body = await res.json();
     expect(resolveTriggerEmail.mock.calls[0][0]).toMatchObject({ trigger: "quote_lost_client" });
     expect(body.attachments.map((a: any) => a.key)).toEqual(["row-1", "row-2"]);
+  });
+
+  it("previews the email as the signed-in person, not the account manager", async () => {
+    resolveTriggerEmail.mockClear();
+    await GET(
+      new NextRequest("http://localhost:3000/api/quotes/evt-1/send-preview?recipients=a@x.com"),
+      { params: Promise.resolve({ id: "evt-1" }) },
+    );
+    expect(resolveTriggerEmail.mock.calls[0][0]).toMatchObject({
+      sender: { name: "Sender of u", email: "pat@bleacherrentals.com" },
+    });
   });
 
   it("refuses an unknown kind", async () => {

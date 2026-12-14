@@ -330,6 +330,13 @@ describe("buildSendQuoteInput", () => {
     expect(buildSendQuoteInput({ ...base, subject: "   " }).subject).toBe("");
   });
 
+  it("carries the edited message body as typed, and leaves it out when there is none", () => {
+    expect(buildSendQuoteInput({ ...base, htmlBody: "<p> Hi </p>" }).htmlBody).toBe("<p> Hi </p>");
+    expect("htmlBody" in buildSendQuoteInput(base)).toBe(false);
+    expect("htmlBody" in buildSendQuoteInput({ ...base, htmlBody: null })).toBe(false);
+    expect("htmlBody" in buildSendQuoteInput({ ...base, htmlBody: "  \n " })).toBe(false);
+  });
+
   it("de-duplicates the added files by id", () => {
     expect(buildSendQuoteInput(base).addedFiles.map((f) => f.id)).toEqual(["f1"]);
   });

@@ -46,7 +46,7 @@ export function SendQuoteReviewForm(props: SendQuoteReviewFormProps) {
         <DialogTitle>{props.title ?? "Review before sending"}</DialogTitle>
         <DialogDescription>
           {props.description ??
-            "Check who gets this email and what is attached. The message below is what your customer will receive. Nothing is sent until you press Send."}
+            "Check who gets this email and what is attached. The message is what your customer will receive, and where the template allows it you can edit its text. Nothing is sent until you press Send."}
         </DialogDescription>
       </DialogHeader>
 

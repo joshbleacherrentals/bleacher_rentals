@@ -41,6 +41,7 @@ function service(o: Partial<RawServiceRow> & { id: string; repairId: string }): 
     categoryUuid: null,
     categoryName: null,
     severity: "minor",
+    welding: 0,
     description: null,
     laborCents: 0,
     partsCents: 0,

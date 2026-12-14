@@ -9,6 +9,15 @@ export const CARD_CLASS = "rounded-[10px] border border-[#e5e7eb] bg-white";
 export const LABEL_CLASS =
   "text-xs leading-4 font-medium tracking-[0.05em] text-[#6b7280] uppercase";
 
+/**
+ * The grid of the six cards, shared by the cards and their loading skeleton. It answers the width of
+ * its own box, not of the window (the sidebar takes a share of it): one column, then two, three
+ * (the usual laptop) and, on a very wide box, all six in one row. Every cell has the same width and,
+ * the grid stretching its row, the same height.
+ */
+export const CARDS_GRID_CLASS =
+  "grid grid-cols-1 gap-4 @xl:grid-cols-2 @3xl:grid-cols-3 @[88rem]:grid-cols-6";
+
 type BlockProps = {
   /** The test id of the block, and the base of the id of its heading. */
   id: string;

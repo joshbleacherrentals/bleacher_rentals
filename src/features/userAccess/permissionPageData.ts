@@ -481,10 +481,10 @@ export const PERMISSIONS: PermissionEntry[] = [
     category: "Day to Day Operations",
     roles: {
       admin: full(
-        "Can send a quote to the customer and, for that send, change the To, Cc and Bcc addresses, the subject and the attachments (the quote PDF always stays attached). The change applies to that send only; the office's email template is not changed. After marking a quote Lost, is offered the rejection email the same way.",
+        "Can send a quote to the customer and, for that send, change the To, Cc and Bcc addresses, the subject, the text of the message (only the part of the email its template leaves open, by clicking into it and typing; the rest of the email stays fixed) and the attachments (the quote PDF always stays attached). The change applies to that send only; the office's email template is not changed. The email goes out in your own name and from your own address, not the quote's account manager's. After marking a quote Lost, is offered the rejection email the same way.",
       ),
       account_manager: full(
-        "Can send a quote to the customer and, for that send, change the To, Cc and Bcc addresses, the subject and the attachments (the quote PDF always stays attached). The change applies to that send only; the office's email template is not changed. After marking a quote Lost, is offered the rejection email the same way.",
+        "Can send a quote to the customer and, for that send, change the To, Cc and Bcc addresses, the subject, the text of the message (only the part of the email its template leaves open, by clicking into it and typing; the rest of the email stays fixed) and the attachments (the quote PDF always stays attached). The change applies to that send only; the office's email template is not changed. The email goes out in your own name and from your own address, not the quote's account manager's. After marking a quote Lost, is offered the rejection email the same way.",
       ),
       developer: none(
         "Unable to even access the pages where they can see quotes, and developer is only meant to work on the developer roadmap.",
@@ -929,7 +929,7 @@ export const PERMISSIONS: PermissionEntry[] = [
     category: "Day to Day Operations",
     roles: {
       admin: full(
-        "Can create, view, edit, and delete any damage report regardless of who created it. Can create a repair from an open report; when the repair is Completed the person is asked whether to close the report.",
+        "Can create, view, edit, and delete any damage report regardless of who created it. Can create a repair from an open report; when the repair is Completed the person is asked whether to close the report. Can also close an open report with Mark as Resolved, without creating a repair.",
       ),
       account_manager: custom(
         "Can create new damage reports and view all existing ones. Can only edit or delete damage reports they created themselves. Cannot create a repair from a report.",
@@ -944,7 +944,7 @@ export const PERMISSIONS: PermissionEntry[] = [
         "Can create damage reports through the mobile app when they notice damage to a bleacher. Can view their own submitted reports but cannot edit or delete them once submitted.",
       ),
       maintainer: full(
-        "Can create, view, edit, delete, and restore any damage report and its photos, regardless of who created it. Can see acknowledgements but not add them. Can create a repair from an open report; when the repair is Completed the person is asked whether to close the report.",
+        "Can create, view, edit, delete, and restore any damage report and its photos, regardless of who created it. Can see acknowledgements but not add them. Can create a repair from an open report; when the repair is Completed the person is asked whether to close the report. Can also close an open report with Mark as Resolved, without creating a repair.",
       ),
       accountant: none(ACCOUNTANT_NO_ACCESS_NOTE),
     },

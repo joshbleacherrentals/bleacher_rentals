@@ -165,9 +165,12 @@ export function DamageReportModal({
   // (docs/specs/repairs-11-dashboard.md §2.5, D217). Only a manager makes a repair (D215), and a report
   // already linked to one is taken by no new repair (D235).
   const { isAdmin, isMaintainer } = useTeamPermissions();
-  const showCreateRepair =
-    !!editReport &&
-    canCreateRepairForReport(editReport, canManageDamageAndMaintenance({ isAdmin, isMaintainer }));
+  const canManage = canManageDamageAndMaintenance({ isAdmin, isMaintainer });
+  const showCreateRepair = !!editReport && canCreateRepairForReport(editReport, canManage);
+  // "Mark as Resolved" closes the report with no repair: a manager may do it on any open report, and
+  // anyone on a report a driver marked fixed (_lib/fixedMark.ts).
+  const showResolveWithoutRepair =
+    !!editReport && canResolveWithoutMaintenance(editReport, canManage);
 
   // Who else has seen this damage. Drivers now confirm an open report instead
   // of filing a second one about it, so this is where those confirmations
@@ -423,8 +426,9 @@ export function DamageReportModal({
   };
 
   /**
-   * Close a report a driver has already fixed, without inventing a maintenance
-   * event for a repair that never happened. Offered only when
+   * Close a report without inventing a maintenance event for a repair that never
+   * happened: a manager may do it on any open report, anyone on one a driver has
+   * already marked fixed. Offered only when
    * `canResolveWithoutMaintenance` says so — see `_lib/fixedMark.ts`.
    */
   const handleResolveWithoutMaintenance = async () => {
@@ -620,61 +624,61 @@ export function DamageReportModal({
             )}
 
             {/* Resolve via a repair — edit mode, unresolved only (spec 11 D217, D235) */}
-            {isEditing &&
-              !isReportResolved &&
-              (showCreateRepair || (editReport && canResolveWithoutMaintenance(editReport))) && (
-                <div className="space-y-2">
-                  {showCreateRepair && (
-                    <p className="text-sm text-gray-600">
-                      To resolve this report, create a repair for it. The report closes when the
-                      repair is Completed.
-                    </p>
+            {isEditing && !isReportResolved && (showCreateRepair || showResolveWithoutRepair) && (
+              <div className="space-y-2">
+                {showCreateRepair && (
+                  <p className="text-sm text-gray-600">
+                    To resolve this report, create a repair for it: the report closes when the
+                    repair is Completed. Or mark it resolved without a repair.
+                  </p>
+                )}
+                <div className="flex gap-2">
+                  {showCreateRepair && editReport && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        // The New repair window with the bleacher of the report, the days of the
+                        // cell it was opened from (if any) and a service required; when the repair
+                        // is added the card closes (D222, D234, D236).
+                        useRepairWindowsStore.getState().open({
+                          kind: "new",
+                          preset: reportRepairPreset({
+                            bleacherUuid: editReport.bleacher_uuid,
+                            days: repairDays,
+                            onCreated: () => {
+                              resetForm();
+                              onSaved();
+                            },
+                          }),
+                        })
+                      }
+                      className="flex-1 px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 transition cursor-pointer text-sm font-semibold"
+                    >
+                      Create Maintenance to Resolve
+                    </button>
                   )}
-                  <div className="flex gap-2">
-                    {showCreateRepair && editReport && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          // The New repair window with the bleacher of the report, the days of the
-                          // cell it was opened from (if any) and a service required; when the repair
-                          // is added the card closes (D222, D234, D236).
-                          useRepairWindowsStore.getState().open({
-                            kind: "new",
-                            preset: reportRepairPreset({
-                              bleacherUuid: editReport.bleacher_uuid,
-                              days: repairDays,
-                              onCreated: () => {
-                                resetForm();
-                                onSaved();
-                              },
-                            }),
-                          })
-                        }
-                        className="flex-1 px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 transition cursor-pointer text-sm font-semibold"
-                      >
-                        Create Maintenance to Resolve
-                      </button>
-                    )}
-                    {/* Only when a driver has vouched for it: closing a report
-                      with no repair behind it and nobody saying the damage is
-                      gone would lose it silently. */}
-                    {editReport && canResolveWithoutMaintenance(editReport) && (
-                      <button
-                        type="button"
-                        onClick={handleResolveWithoutMaintenance}
-                        disabled={saving}
-                        className="flex-1 px-4 py-2 bg-emerald-600 text-white rounded-md hover:bg-emerald-700 transition cursor-pointer text-sm font-semibold disabled:opacity-50"
-                      >
-                        Mark as Resolved
-                      </button>
-                    )}
-                  </div>
+                  {/* A manager, or anyone when a driver has vouched for it:
+                      closing a report with no repair behind it and nobody
+                      saying the damage is gone would lose it silently. */}
+                  {showResolveWithoutRepair && (
+                    <button
+                      type="button"
+                      onClick={handleResolveWithoutMaintenance}
+                      disabled={saving}
+                      className="flex-1 px-4 py-2 bg-emerald-600 text-white rounded-md hover:bg-emerald-700 transition cursor-pointer text-sm font-semibold disabled:opacity-50"
+                    >
+                      Mark as Resolved
+                    </button>
+                  )}
                 </div>
-              )}
+              </div>
+            )}
 
             {isEditing && isReportResolved && (
               <div className="text-sm text-green-700 bg-green-50 border border-green-200 rounded-md px-3 py-2">
-                Resolved — linked to a maintenance event.
+                {editReport?.maintenance_event_uuid
+                  ? "Resolved — linked to a maintenance event."
+                  : "Resolved — without a repair."}
               </div>
             )}
 
