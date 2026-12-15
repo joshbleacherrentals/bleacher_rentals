@@ -166,6 +166,31 @@ export const PERMISSIONS: PermissionEntry[] = [
       ),
     },
   },
+  // The Signing likelihood on a New or Quote Sent quote's Contract tab (SigningLikelihoodButton,
+  // docs/specs/signing-likelihood.md): everyone who opens the quote sees it; Edit and Delete's rule
+  // decides who changes it. The database already refuses an accountant every column but the few
+  // they own (guard_events_accountant_columns), so no policy changed for it.
+  {
+    label: "Signing Likelihood",
+    description:
+      "The Signing likelihood on the Contract tab of a quote that is New or Quote Sent: the chance, in percent, that the client signs. It shows as a number, or a dash when nobody has set one. Click it, type a whole number from 0 to 100 and press Save (or Enter); Clear takes the number away. Anything else, such as 37.5, -1, 101 or text, is refused with a message and nothing is saved. The number is not shown once the quote is Quote Signed, Unsigned Changes or Lost, and it is not shown anywhere else, such as the list or the Dashboard. A change is not written to the quote's Log.",
+    category: "Day to Day Operations",
+    roles: {
+      admin: full("Can change the signing likelihood of any quote, but not of a deleted one."),
+      account_manager: custom(
+        "Can change the signing likelihood only on quotes they created, the same rule as Edit and Delete. On other account managers' quotes the number is shown but cannot be changed.",
+      ),
+      developer: none(
+        "Unable to even access the pages where they can see quotes, and developer is only meant to work on the developer roadmap.",
+      ),
+      viewer: read("Sees the signing likelihood of a quote but cannot change it."),
+      driver: none("Drivers only have access to the Driver Mobile App."),
+      maintainer: none(MAINTAINER_NO_ACCESS_NOTE),
+      accountant: read(
+        "Sees the signing likelihood of a quote but cannot change it: the database refuses an accountant every change except the few listed on the quote rows (status, QuickBooks flag, payments and the payment schedule).",
+      ),
+    },
+  },
   {
     label: "QuickBooks Invoice Flag",
     description:

@@ -313,3 +313,34 @@ export async function getEventTax(
 export async function deleteAddress(addressId: string): Promise<void> {
   await admin().from("Addresses").delete().eq("id", addressId);
 }
+
+/** Change columns of an event, as the service role (a status, an owner, a signing likelihood). */
+export async function updateEvent(
+  eventId: string,
+  patch: {
+    event_status?: "draft" | "quoted" | "booked" | "unsigned_changes" | "lost";
+    created_by_user_uuid?: string | null;
+    signing_likelihood?: number | null;
+  },
+): Promise<void> {
+  const { error } = await admin().from("Events").update(patch).eq("id", eventId);
+  if (error) throw new Error(`updateEvent: ${error.message}`);
+}
+
+/** The `Users.id` of the seeded user with this email, so a quote can be made theirs. */
+export async function userIdByEmail(email: string): Promise<string> {
+  const { data, error } = await admin().from("Users").select("id").eq("email", email).single();
+  if (error || !data) throw new Error(`userIdByEmail: ${error?.message ?? "not found"}`);
+  return data.id as string;
+}
+
+/** What is stored in Events.signing_likelihood, read as the service role. */
+export async function readSigningLikelihood(eventId: string): Promise<number | null> {
+  const { data, error } = await admin()
+    .from("Events")
+    .select("signing_likelihood")
+    .eq("id", eventId)
+    .single();
+  if (error || !data) throw new Error(`readSigningLikelihood: ${error?.message ?? "not found"}`);
+  return data.signing_likelihood as number | null;
+}

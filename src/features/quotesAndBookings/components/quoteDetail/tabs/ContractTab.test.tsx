@@ -64,6 +64,7 @@ function quote(over: Partial<Quote> = {}): Quote {
     taxAmountCents: 0,
     isTaxOverridden: false,
     bookedAt: null,
+    signingLikelihood: null,
     createdAt: "2026-03-01T10:00:00Z",
     createdByUserUuid: "user-1",
     address: null,
