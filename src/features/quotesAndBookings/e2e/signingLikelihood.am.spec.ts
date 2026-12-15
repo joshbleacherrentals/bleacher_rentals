@@ -21,8 +21,9 @@ test.describe("Signing likelihood (account manager)", () => {
     const trigger = page.getByRole("button", { name: /^Signing likelihood:/ });
     await expect(trigger).toBeVisible({ timeout: 60_000 });
     await trigger.click();
-    await page.getByLabel(/^Signing likelihood \(0–100\)/).fill("55");
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    const field = page.getByLabel(/^Signing likelihood \(0–100\)/);
+    await field.fill("55");
+    await field.press("Enter");
 
     await expect(trigger).toHaveText(/Signing likelihood: 55%/);
   });

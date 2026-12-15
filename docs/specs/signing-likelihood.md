@@ -24,12 +24,15 @@ value from 0 to 100 is allowed.
 - **D3, where on the page:** the action row of the Contract tab, next to the status button and the
   Booked button (the header the request calls "header" holds the title only; the status lives in
   this row).
-- **D4, how it is typed:** a number field in a popover, with Save (or Enter) and Clear. Clicking the
+- **D4, how it is typed:** a popover with five quick buttons (0, 25, 50, 75, 100%) and, under
+  them, a number field with − and + around it, for any other value; then Clear. There is no Save button (2026-12-15, user): a quick button and − / + save at once, a typed number with Enter or when the window closes.
+  Added 2026-12-15 after a design review: the quick buttons, the stepper and the arrow keys
+  (±1, ±10 with Shift). The field stays a plain text field, and D5 is unchanged. Clicking the
   displayed value opens it. Same click-to-edit pattern as the Booked button
   (`BookedAtButton`, commit 0155eecd).
 - **D5, invalid input is rejected, never changed:** a fraction (37.5), a number below 0 or above
-  100 (-1, 101), text (12abc) and an empty field with Save all get the message
-  "Enter a whole number from 0 to 100" under the field and Save stays disabled. Nothing is rounded or clamped.
+  100 (-1, 101), text (12abc) and an empty field with Enter all get the message
+  "Enter a whole number from 0 to 100" under the field and nothing is written. Nothing is rounded or clamped.
   Clear is a separate button and sets the value back to `NULL`.
 - **D6, who may change it:** the rule of Edit, Delete and the Booked button
   (`can.manageQuote`): an admin on any quote, an account manager only on their own quotes. No
@@ -51,7 +54,7 @@ value from 0 to 100 is allowed.
   deleted quote the same way).
 - The look is the Booked button's: a bordered button for an editor, `Signing likelihood: 40%`,
   `Signing likelihood: —` when `NULL`. A reader sees the same words without a border or hover.
-- Same value as stored: Save writes nothing.
+- Same value as stored: nothing is written.
 
 ## 2. Research findings (2026-12-15)
 
@@ -135,10 +138,17 @@ New files:
 - `src/features/quotesAndBookings/components/quoteDetail/SigningLikelihoodButton.tsx`:
   props `{ eventId: string; value: number | null; canEdit: boolean }`.
   - `canEdit` false: a `<span>` with `Signing likelihood: 40%`.
-  - `canEdit` true: a `Popover` like `BookedAtButton`. Content: a text input
+  - `canEdit` true: a `Popover` like `BookedAtButton`. Content (`SigningLikelihoodForm`, drawn
+    from props so that a test can render it): the five quick buttons from
+    `SIGNING_LIKELIHOOD_PRESETS`, the one equal to the field is `aria-pressed`; `stepSigningLikelihood`
+    behind − and + and the arrow keys; a text input
     (`inputMode="numeric"`, not `type="number"`, so that `12abc` and `37.5` stay visible and
-    can be rejected with the message), Save, Clear, the error text. Enter saves. The field is
-    pre-filled with the stored value; Clear is disabled while the value is `NULL`. On a failed
+    can be rejected with the message), Clear, the error text. No Save button. Enter saves and closes;
+    a quick button saves and closes; − and + (and the arrow keys) save at once and stay open; a valid
+    typed number not yet saved is saved when the window closes (`typedSigningLikelihoodChange`).
+    Writes compare against the last stored value held in a ref, so two quick clicks never compare
+    against a stale page value. The field is pre-filled with the stored value; Clear is disabled
+    while the value is `NULL`. On a failed
     write: an error toast, the popover stays open. No success toast.
 
 Changed files:
@@ -174,8 +184,8 @@ Unit and component (Vitest):
   `0`, `100`, `null`; the same value writes nothing; `-1`, `101`, `37.5` throw and write nothing;
   no Supabase client is used.
 - `SigningLikelihoodButton.test.tsx`: value shown as `40%` and `—`; a reader gets text, no
-  button; Save with a valid value calls the write and closes; invalid input shows the message and
-  disables Save; empty field with Save is refused; Clear writes `null`; a failed write shows an
+  button; there is no Save; Enter with a valid value calls the write; invalid input shows the message;
+  an empty field with Enter is refused; Clear writes `null`; a failed write shows an
   error toast and stays open.
 - `QuoteDetailView.test.tsx`: drawn for `draft` and `quoted`; not drawn for `booked`,
   `unsigned_changes`, `lost`; clickable for an admin and for an account manager on their own
@@ -197,7 +207,7 @@ E2E (Playwright, **written, not run**, by the user's instruction; reported as SK
 
 - `signingLikelihood.admin.spec.ts`: on a quoted quote the value shows `—`; the admin sets 40, it
   reads `40%` and survives a reload; 0 and 100 are accepted; `101`, `-1`, `37.5`, `abc` and an
-  empty Save show the message; Clear brings back `—`; on a booked quote the element is absent.
+  empty Enter show the message and write nothing; a quick button, − and +, and Escape after typing save; Clear brings back `—`; on a booked quote the element is absent.
 - `signingLikelihood.am.spec.ts`: an account manager edits on their own quote and sees plain text
   on another's.
 - `signingLikelihood.viewer.spec.ts` and `signingLikelihood.accountant.spec.ts`: the value is

@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   SIGNING_LIKELIHOOD_ERROR,
+  SIGNING_LIKELIHOOD_PRESETS,
   formatSigningLikelihood,
   isSigningLikelihood,
   parseSigningLikelihood,
   showsSigningLikelihood,
+  stepSigningLikelihood,
+  typedSigningLikelihoodChange,
 } from "./signingLikelihood";
 
 // Spec: docs/specs/signing-likelihood.md §3.3 and §4.
@@ -63,5 +66,55 @@ describe("showsSigningLikelihood", () => {
 describe("SIGNING_LIKELIHOOD_ERROR", () => {
   it("is the message the spec names", () => {
     expect(SIGNING_LIKELIHOOD_ERROR).toBe("Enter a whole number from 0 to 100");
+  });
+});
+
+describe("SIGNING_LIKELIHOOD_PRESETS", () => {
+  it("are the five quick buttons, each a value the database accepts", () => {
+    expect([...SIGNING_LIKELIHOOD_PRESETS]).toEqual([0, 25, 50, 75, 100]);
+    for (const preset of SIGNING_LIKELIHOOD_PRESETS) expect(isSigningLikelihood(preset)).toBe(true);
+  });
+});
+
+describe("stepSigningLikelihood", () => {
+  it.each([
+    ["40", 1, "41"],
+    ["40", -1, "39"],
+    ["40", 10, "50"],
+    ["40", -10, "30"],
+    [" 7 ", 1, "8"],
+    ["007", 1, "8"],
+  ])("moves %j by %i to %j", (text, delta, expected) => {
+    expect(stepSigningLikelihood(text, delta)).toBe(expected);
+  });
+
+  it("stops at the ends and never leaves 0 to 100", () => {
+    expect(stepSigningLikelihood("100", 1)).toBe("100");
+    expect(stepSigningLikelihood("95", 10)).toBe("100");
+    expect(stepSigningLikelihood("0", -1)).toBe("0");
+    expect(stepSigningLikelihood("4", -10)).toBe("0");
+  });
+
+  it("starts at 0 on plus and at 100 on minus when there is no usable number", () => {
+    for (const text of ["", "  ", "abc", "37.5", "-3", "101"]) {
+      expect(stepSigningLikelihood(text, 1)).toBe("0");
+      expect(stepSigningLikelihood(text, -1)).toBe("100");
+    }
+  });
+});
+
+describe("typedSigningLikelihoodChange", () => {
+  it("gives the typed number when it is valid and differs from what is stored", () => {
+    expect(typedSigningLikelihoodChange("63", 40)).toBe(63);
+    expect(typedSigningLikelihoodChange(" 63 ", null)).toBe(63);
+    expect(typedSigningLikelihoodChange("0", null)).toBe(0);
+  });
+
+  it("gives null, meaning nothing to save, for the stored value, an empty field or a bad entry", () => {
+    expect(typedSigningLikelihoodChange("40", 40)).toBeNull();
+    expect(typedSigningLikelihoodChange("", 40)).toBeNull();
+    for (const bad of ["101", "-1", "37.5", "abc", "12abc"]) {
+      expect(typedSigningLikelihoodChange(bad, 40)).toBeNull();
+    }
   });
 });

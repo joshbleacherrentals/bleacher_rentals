@@ -35,3 +35,27 @@ export function parseSigningLikelihood(text: string): { ok: true; value: number 
 export function formatSigningLikelihood(value: number | null): string {
   return value == null ? "—" : `${value}%`;
 }
+
+/** The quick buttons in the popover: the values people pick most, shown as `0%` to `100%`. */
+export const SIGNING_LIKELIHOOD_PRESETS = [0, 25, 50, 75, 100] as const;
+
+/**
+ * What the field holds after a click on − or + (`delta` is -1 or 1, and 10 times that with Shift).
+ * It moves the typed number and stops at 0 and 100. With nothing usable in the field (empty,
+ * text, a fraction, a sign, over 100) it starts from an end: 0 for +, 100 for −.
+ */
+export function stepSigningLikelihood(text: string, delta: number): string {
+  const parsed = parseSigningLikelihood(text);
+  if (!parsed.ok) return delta > 0 ? "0" : "100";
+  return String(Math.min(100, Math.max(0, parsed.value + delta)));
+}
+
+/**
+ * The number to write for what is typed in the field: the number when it is valid and not what is
+ * stored already, otherwise null, meaning there is nothing to save. The popover uses it to save a
+ * typed number when the window closes.
+ */
+export function typedSigningLikelihoodChange(text: string, stored: number | null): number | null {
+  const parsed = parseSigningLikelihood(text);
+  return parsed.ok && parsed.value !== stored ? parsed.value : null;
+}

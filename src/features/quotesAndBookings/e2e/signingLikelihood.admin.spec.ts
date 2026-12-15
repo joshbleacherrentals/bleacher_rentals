@@ -10,7 +10,8 @@ import { createQuote, readSigningLikelihood, updateEvent } from "./helpers/quote
 const card = (eventId: string) => `/quotes-bookings/${eventId}`;
 const trigger = (page: Page) => page.getByRole("button", { name: /^Signing likelihood:/ });
 const field = (page: Page) => page.getByLabel(/^Signing likelihood \(0–100\)/);
-const save = (page: Page) => page.getByRole("button", { name: "Save", exact: true });
+const preset = (page: Page, value: number) =>
+  page.getByRole("button", { name: `${value}%`, exact: true });
 const clear = (page: Page) => page.getByRole("button", { name: "Clear", exact: true });
 const message = "Enter a whole number from 0 to 100";
 
@@ -31,7 +32,7 @@ test.describe("Signing likelihood (admin)", () => {
 
     await trigger(page).click();
     await field(page).fill("40");
-    await save(page).click();
+    await field(page).press("Enter");
 
     await expect(trigger(page)).toHaveText(/Signing likelihood: 40%/);
     await page.reload();
@@ -44,26 +45,66 @@ test.describe("Signing likelihood (admin)", () => {
     for (const value of ["0", "100"]) {
       await open(page, eventId);
       await field(page).fill(value);
-      await save(page).click();
+      await field(page).press("Enter");
       await expect(trigger(page)).toHaveText(new RegExp(`Signing likelihood: ${value}%`));
     }
   });
 
-  test("101, -1, 37.5, abc and an empty field are refused with the message", async ({ page }) => {
+  test("101, -1, 37.5, abc and an empty field are refused with the message and not saved", async ({
+    page,
+  }) => {
     const { eventId } = await createQuote();
     await open(page, eventId);
 
     for (const bad of ["101", "-1", "37.5", "abc", "12abc"]) {
       await field(page).fill(bad);
       await expect(page.getByText(message)).toBeVisible();
-      await expect(save(page)).toBeDisabled();
+      await field(page).press("Enter");
+      await expect(field(page)).toBeVisible();
     }
 
     await field(page).fill("");
     await expect(page.getByText(message)).toBeVisible();
-    await expect(save(page)).toBeDisabled();
+    await field(page).press("Enter");
+    await expect(field(page)).toBeVisible();
 
     expect(await readSigningLikelihood(eventId)).toBeNull();
+  });
+
+  test("a quick button saves at once and closes the window", async ({ page }) => {
+    const { eventId } = await createQuote();
+    await open(page, eventId);
+
+    await preset(page, 75).click();
+
+    await expect(trigger(page)).toHaveText(/Signing likelihood: 75%/);
+    await expect(field(page)).toBeHidden();
+    await expect.poll(() => readSigningLikelihood(eventId), { timeout: 30_000 }).toBe(75);
+  });
+
+  test("plus and minus save at once and keep the window open", async ({ page }) => {
+    const { eventId } = await createQuote();
+    await updateEvent(eventId, { signing_likelihood: 40 });
+    await open(page, eventId);
+
+    await page.getByRole("button", { name: "Increase by 1" }).click();
+    await expect(trigger(page)).toHaveText(/Signing likelihood: 41%/);
+    await page.getByRole("button", { name: "Decrease by 1" }).click();
+    await page.getByRole("button", { name: "Decrease by 1" }).click();
+
+    await expect(trigger(page)).toHaveText(/Signing likelihood: 39%/);
+    await expect(field(page)).toHaveValue("39");
+  });
+
+  test("a number typed and left with Escape is saved, not lost", async ({ page }) => {
+    const { eventId } = await createQuote();
+    await open(page, eventId);
+
+    await field(page).fill("63");
+    await page.keyboard.press("Escape");
+
+    await expect(trigger(page)).toHaveText(/Signing likelihood: 63%/);
+    await expect.poll(() => readSigningLikelihood(eventId), { timeout: 30_000 }).toBe(63);
   });
 
   test("Clear brings back the dash", async ({ page }) => {

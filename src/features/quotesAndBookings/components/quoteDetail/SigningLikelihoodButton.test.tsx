@@ -18,7 +18,11 @@ vi.mock("@/components/toasts/ErrorToast", () => ({
   createErrorToastNoThrow: (...args: unknown[]) => mocks.errorToast(...args),
 }));
 
-import { SigningLikelihoodButton, saveSigningLikelihood } from "./SigningLikelihoodButton";
+import {
+  SigningLikelihoodButton,
+  SigningLikelihoodForm,
+  saveSigningLikelihood,
+} from "./SigningLikelihoodButton";
 
 const render = (value: number | null, canEdit: boolean) =>
   renderToStaticMarkup(<SigningLikelihoodButton eventId="ev-1" value={value} canEdit={canEdit} />);
@@ -104,5 +108,68 @@ describe("saveSigningLikelihood", () => {
       status: "error",
     });
     expect(mocks.errorToast).toHaveBeenCalledWith(["disk full"]);
+  });
+});
+
+describe("SigningLikelihoodForm (what the popover holds)", () => {
+  const noop = () => {};
+  const form = (overrides: Partial<Parameters<typeof SigningLikelihoodForm>[0]> = {}) =>
+    renderToStaticMarkup(
+      <SigningLikelihoodForm
+        text=""
+        touched={false}
+        canClear={false}
+        onTextChange={noop}
+        onPreset={noop}
+        onStep={noop}
+        onClear={noop}
+        onSubmit={noop}
+        {...overrides}
+      />,
+    );
+
+  it("draws the five quick buttons and the field with its stepper", () => {
+    const html = form();
+    for (const label of ["0%", "25%", "50%", "75%", "100%"]) {
+      expect(html).toMatch(new RegExp(`<button[^>]*>${label}</button>`));
+    }
+    expect(html).toContain('aria-label="Increase by 1"');
+    expect(html).toContain('aria-label="Decrease by 1"');
+    expect(html).toContain("Signing likelihood (0–100)");
+    expect(html).toMatch(/<label[^>]*for="signing-likelihood-input"/);
+    expect(html).toContain('id="signing-likelihood-input"');
+  });
+
+  it("marks the quick button that matches the field as pressed, and only that one", () => {
+    const html = form({ text: "50" });
+    expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
+    expect(html).toMatch(/aria-pressed="true"[^>]*>50%<\/button>/);
+  });
+
+  it("presses nothing for a value that is not a quick button, or not a number", () => {
+    expect(form({ text: "63" })).not.toContain('aria-pressed="true"');
+    expect(form({ text: "abc" })).not.toContain('aria-pressed="true"');
+    expect(form({ text: "" })).not.toContain('aria-pressed="true"');
+  });
+
+  it("shows the message for an entry that is touched and invalid", () => {
+    const html = form({ text: "101", touched: true });
+    expect(html).toContain("Enter a whole number from 0 to 100");
+    expect(html).toContain('aria-invalid="true"');
+  });
+
+  it("shows no message before the first touch, nor for a valid number", () => {
+    expect(form({ text: "", touched: false })).not.toContain("Enter a whole number");
+    expect(form({ text: "40", touched: true })).not.toContain("Enter a whole number");
+  });
+
+  it("has no Save button: a pick is saved at once, a typed number with Enter", () => {
+    expect(form({ text: "40", touched: true })).not.toMatch(/>Save</);
+    expect(form({ canClear: true })).toMatch(/<button[^>]*>Clear<\/button>/);
+  });
+
+  it("disables Clear while there is nothing stored to clear", () => {
+    expect(form({ canClear: false })).toMatch(/<button[^>]*disabled=""[^>]*>Clear<\/button>/);
+    expect(form({ canClear: true })).not.toMatch(/<button[^>]*disabled=""[^>]*>Clear/);
   });
 });
