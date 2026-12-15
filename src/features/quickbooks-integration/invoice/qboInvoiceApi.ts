@@ -207,14 +207,14 @@ function snapshotOf(invoice: RawQboInvoice): QboInvoiceSnapshot {
 }
 
 /**
- * The invoice with this id in the connection's QuickBooks file, with the SyncToken an update needs
- * and a snapshot of what the comparison reads, or null when QuickBooks no longer has it. Any other
- * failure throws.
+ * The invoice with this id exactly as QuickBooks sends it, or null when QuickBooks no longer has
+ * it. Any other failure throws. Nothing is derived or dropped: it is what the debugging address
+ * /api/quickbooks/invoice/raw shows.
  */
-export async function readQboInvoice(
+export async function readRawQboInvoice(
   connectionId: string,
   invoiceId: string,
-): Promise<QboInvoiceVersion | null> {
+): Promise<RawQboInvoice | null> {
   const { accessToken, realmId } = await getQboAccessTokenAndRealmId(connectionId);
 
   const response = await fetch(
@@ -235,8 +235,24 @@ export async function readQboInvoice(
     );
   }
 
-  const invoice = data.Invoice;
-  if (!invoice?.Id || invoice.SyncToken === undefined) {
+  if (!data.Invoice) {
+    throw new Error("QuickBooks invoice read failed: the answer carried no invoice.");
+  }
+  return data.Invoice;
+}
+
+/**
+ * The invoice with this id in the connection's QuickBooks file, with the SyncToken an update needs
+ * and a snapshot of what the comparison reads, or null when QuickBooks no longer has it. Any other
+ * failure throws.
+ */
+export async function readQboInvoice(
+  connectionId: string,
+  invoiceId: string,
+): Promise<QboInvoiceVersion | null> {
+  const invoice = await readRawQboInvoice(connectionId, invoiceId);
+  if (invoice === null) return null;
+  if (!invoice.Id || invoice.SyncToken === undefined) {
     throw new Error("QuickBooks invoice read failed: the answer carried no invoice.");
   }
   return {
