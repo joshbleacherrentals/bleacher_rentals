@@ -48,6 +48,7 @@ function makeQuoteDetail(overrides: Partial<QuoteDetail> = {}): QuoteDetail {
     taxAmountCents: null,
     isTaxOverridden: false,
     bookedAt: null,
+    signingLikelihood: null,
     createdAt: "2026-01-01T00:00:00.000Z",
     // Left null so the AccountManager lookup (a real PowerSync query) is
     // never reached — this test only exercises the plain field mapping.

@@ -225,6 +225,8 @@ export const DATA_DICTIONARY: DataDictionary = {
       tax_percent: "Tax rate in percent (13 = 13%).",
       booked_at: "When it became booked (signed). Null unless booked / unsigned_changes.",
       quote_sent_at: "When the quote was first sent. Never changes after.",
+      signing_likelihood:
+        "The salesperson's estimate that the client signs, a whole number 0-100 (percent). NULL = not set, the value of every event until someone types one (0 is a real estimate, not 'missing'). Typed by hand on the quote page, and only while the event is draft or quoted; the number is kept, not cleared, when the event later becomes booked or lost, so do not read it as a forecast for booked or lost events.",
       created_by_user_uuid:
         "The quote owner (an account manager's Users.id); can be reassigned. Scorecard attribution.",
       sales_office_uuid: "Decides the currency. Null on older events.",

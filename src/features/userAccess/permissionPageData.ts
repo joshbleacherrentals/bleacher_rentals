@@ -30,13 +30,14 @@ export const ROLE_DESCRIPTIONS: Record<WebRole, string> = {
     "Manages their own assigned bleachers, drivers, and events. Cannot delete or modify company-wide data, other managers' records, or anything outside their own scope. A low-risk role to add without worrying about unintended changes to shared data.",
   developer:
     "Access to the product roadmap and the internal Dev Tools pages (Sync Health, Performance, Stripe Checkout, Damage Photos, QBO Sales Tax, Allowed Emails, Python Health, Allô Sample, Allô Backfill, Email Bodies Backfill, Contact Emails Backfill, Email Drafts Cleanup). The backfills save calls, texts, contacts' emails and email bodies into the database without showing them; the drafts cleanup deletes saved emails that Gmail says are still drafts, after a check that only lists them. Developers still cannot read contacts' emails. Developers alone can also open a hidden address, with no button or link in the app, that shows a quote's QuickBooks invoice exactly as QuickBooks sends it; it changes nothing, and administrators without the developer role are refused.",
-  viewer: "Read-only access to operational data. Cannot create, edit, or delete anything.",
+  viewer:
+    "Read-only access to operational data. Cannot create, edit, or delete anything, with one exception: on the Backlog page (Request a Feature in the header menu) they can submit and edit tickets, though not delete them.",
   driver:
     "Access to the mobile driver app only. Cannot access the web dashboard at all, and has no permissions related to the web dashboard features.",
   maintainer:
     "Looks after the condition of the fleet. Owns the Annual Inspections queue, and has full access to Damage Reports and Repairs. Can add and edit bleachers and the driver-app documents on the Assets page, and write notes in Dashboard cells, editing only the ones they wrote themselves. Reads the events the Dashboard shows, and creates and manages Repair / Maintenance work trackers. Also has the Vendors page, where they add and edit vendors. Also has the Parts Inventory page, where they list, add, change and delete the spare parts drivers hold and create and rename part categories. Also has the Maintenance Settings page under Configuration, which they share with administrators: its Damage Categories tab, where they add, rename, deactivate and reactivate damage categories (a name is locked once a damage report or repair uses it), and its Budget tab, where they add and edit the yearly maintenance budget. Reads the Dashboard & Analytics page of maintenance figures. No quotes, payments, or team management.",
   accountant:
-    "For the people who handle finances. Sees every week and every driver on the Work Trackers pages, with each work tracker open for reading only, marks a driver's week Ready for Payment, creates its QuickBooks bill, and records it as Paid or Unpaid. Also has the Accountant page, which lists what each booking still owes on its AR Deposits tab, and Quotes & Bookings, read-only: the list and any quote or booking, plus its Files. On a quote or booking they can change its status and the QuickBooks Invoice Flag, and they can record, edit and delete manual payments, change its payment schedule and the date of its first installment, and create or update a quote's QuickBooks invoice. Also has the internal chat: they join, read and post, but cannot add anyone to a chat or remove anyone from one. Also has Companies & Contacts, where they create, edit and delete companies, contacts and venues. Also has the Team page: they see every team member, edit a driver's payment info and vendor, and manage the vendor companies. Cannot create, edit, delete or release work trackers. Also has the Quote Types page under Configuration, where they choose the QuickBooks Product/Service of each quote type. Also has the Collections tab and the invoice page behind it, where they follow up overdue payments with tasks. Also has the Audit tab of the Accountant page, where they see each driver's totals for a date range and open a driver to read that driver's work trackers with their Paid or Not paid status. Also has the KPI tab of the Accountant page, where they see the average number of days it takes to collect a booking's Deposit and Final Payment for a date range. Also has the ROI tab of the Accountant page, where they see the revenue, costs, profit, ROI and margin of every bleacher for a date range. Also has the Vendors page, where they add, edit, delete and restore vendors. Everything else on the web dashboard is hidden from this role.",
+    "For the people who handle finances. Sees every week and every driver on the Work Trackers pages, with each work tracker open for reading only, marks a driver's week Ready for Payment, creates its QuickBooks bill, and records it as Paid or Unpaid. Also has the Accountant page, which lists what each booking still owes on its AR Deposits tab, and Quotes & Bookings, read-only: the list and any quote or booking, plus its Files. On a quote or booking they can change its status and the QuickBooks Invoice Flag, and they can record, edit and delete manual payments, change its payment schedule and the date of its first installment, and create or update a quote's QuickBooks invoice. Also has the internal chat: they join, read and post, but cannot add anyone to a chat or remove anyone from one. Also has Companies & Contacts, where they create, edit and delete companies, contacts and venues. Also has the Team page: they see every team member, edit a driver's payment info and vendor, and manage the vendor companies. Cannot create, edit, delete or release work trackers. Also has the Quote Types page under Configuration, where they choose the QuickBooks Product/Service of each quote type. Also has the Collections tab and the invoice page behind it, where they follow up overdue payments with tasks. Also has the Audit tab of the Accountant page, where they see each driver's totals for a date range and open a driver to read that driver's work trackers with their Paid or Not paid status. Also has the KPI tab of the Accountant page, where they see the average number of days it takes to collect a booking's Deposit and Final Payment for a date range. Also has the ROI tab of the Accountant page, where they see the revenue, costs, profit, ROI and margin of every bleacher for a date range. Also has the Vendors page, where they add, edit, delete and restore vendors. Also has the Backlog page (Request a Feature in the header menu), where they submit and edit tickets for the developers, though not delete them. Everything else on the web dashboard is hidden from this role.",
 };
 
 export const ROLE_ORDER: WebRole[] = [
@@ -70,7 +71,7 @@ const MAINTAINER_NO_ACCESS_NOTE =
 // docs/specs/accountant-team.md adds the Team page; docs/specs/accountant-audit-01-tab.md adds the
 // Audit tab of the Accountant page. It has nothing else.
 const ACCOUNTANT_NO_ACCESS_NOTE =
-  "The Accountant role covers the Work Trackers pages, driver payments, the Accountant page and Quotes & Bookings, read-only, plus Companies & Contacts, where it can add and edit, and the Team page, where it edits a driver's payment info and vendor, the Vendors page, and the Quote Types page under Configuration. Everything else on the web dashboard is hidden from it.";
+  "The Accountant role covers the Work Trackers pages, driver payments, the Accountant page and Quotes & Bookings, read-only, plus Companies & Contacts, where it can add and edit, and the Team page, where it edits a driver's payment info and vendor, the Vendors page, the Quote Types page under Configuration, and the Backlog page, where it submits and edits tickets. Everything else on the web dashboard is hidden from it.";
 
 // docs/specs/dashboard-analytics-05-page.md §5: the same note for the three roles that open the
 // Dashboard & Analytics page.
@@ -163,6 +164,31 @@ export const PERMISSIONS: PermissionEntry[] = [
       maintainer: none(MAINTAINER_NO_ACCESS_NOTE),
       accountant: none(
         "Cannot use the Booked button, so cannot set the booked date by hand. The date still follows the status, as it does for everyone: a quote newly moved to Quote Signed is stamped with that moment, and one moved out of it loses its date.",
+      ),
+    },
+  },
+  // The Signing likelihood on a New or Quote Sent quote's Contract tab (SigningLikelihoodButton,
+  // docs/specs/signing-likelihood.md): everyone who opens the quote sees it; Edit and Delete's rule
+  // decides who changes it. The database already refuses an accountant every column but the few
+  // they own (guard_events_accountant_columns), so no policy changed for it.
+  {
+    label: "Signing Likelihood",
+    description:
+      "The Signing likelihood on the Contract tab of a quote that is New or Quote Sent: the chance, in percent, that the client signs. It shows as a number, or a dash when nobody has set one. Click it, type a whole number from 0 to 100 and press Save (or Enter); Clear takes the number away. Anything else, such as 37.5, -1, 101 or text, is refused with a message and nothing is saved. The number is not shown once the quote is Quote Signed, Unsigned Changes or Lost, and it is not shown anywhere else, such as the list or the Dashboard. A change is not written to the quote's Log.",
+    category: "Day to Day Operations",
+    roles: {
+      admin: full("Can change the signing likelihood of any quote, but not of a deleted one."),
+      account_manager: custom(
+        "Can change the signing likelihood only on quotes they created, the same rule as Edit and Delete. On other account managers' quotes the number is shown but cannot be changed.",
+      ),
+      developer: none(
+        "Unable to even access the pages where they can see quotes, and developer is only meant to work on the developer roadmap.",
+      ),
+      viewer: read("Sees the signing likelihood of a quote but cannot change it."),
+      driver: none("Drivers only have access to the Driver Mobile App."),
+      maintainer: none(MAINTAINER_NO_ACCESS_NOTE),
+      accountant: read(
+        "Sees the signing likelihood of a quote but cannot change it: the database refuses an accountant every change except the few listed on the quote rows (status, QuickBooks flag, payments and the payment schedule).",
       ),
     },
   },
@@ -1496,19 +1522,21 @@ export const PERMISSIONS: PermissionEntry[] = [
         "Can create, edit, and delete any ticket. Can move tickets between the backlog and sprints.",
       ),
       account_manager: full(
-        "Can create, edit, and view tickets. Useful for submitting feature requests or bug reports directly into the backlog.",
+        "Can create, edit, and view tickets. Useful for submitting feature requests or bug reports directly into the backlog. Cannot delete tickets.",
       ),
       developer: full(
         "Can create, edit, and view tickets. Can move tickets between the backlog and sprints, and update ticket status as work progresses.",
       ),
-      viewer: read(
-        "Can view all tickets in the backlog and sprints but cannot create, edit, or move them.",
+      viewer: full(
+        "Can view, submit and edit tickets on the Backlog page (Request a Feature in the header menu). Cannot delete tickets, move them into a sprint, or open the sprint boards.",
       ),
       driver: none("Drivers only have access to the Driver Mobile App."),
       maintainer: full(
         "Can view, submit and edit tickets on the Backlog page (Request a Feature in the header menu). Cannot delete tickets, move them into a sprint, or open the sprint boards.",
       ),
-      accountant: none(ACCOUNTANT_NO_ACCESS_NOTE),
+      accountant: full(
+        "Can view, submit and edit tickets on the Backlog page (Request a Feature in the header menu). Cannot delete tickets, move them into a sprint, or open the sprint boards.",
+      ),
     },
   },
   {

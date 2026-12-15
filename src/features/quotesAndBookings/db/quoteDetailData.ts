@@ -47,6 +47,7 @@ const EVENT_COLUMNS = [
   "tax_amount_cents",
   "is_tax_overridden",
   "booked_at",
+  "signing_likelihood",
   "created_at",
   "created_by_user_uuid",
   "deleted",
@@ -176,6 +177,7 @@ export function mergeQuoteDetail(parts: QuoteDetailParts): QuoteDetail | null {
     taxAmountCents: e.tax_amount_cents,
     isTaxOverridden: e.is_tax_overridden === 1,
     bookedAt: e.booked_at,
+    signingLikelihood: e.signing_likelihood,
     createdAt: e.created_at as string,
     createdByUserUuid: e.created_by_user_uuid,
     address: a?.street

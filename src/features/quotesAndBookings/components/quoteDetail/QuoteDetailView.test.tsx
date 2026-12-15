@@ -76,6 +76,26 @@ vi.mock("./BookedAtButton", () => ({
     <div data-booked-at-button="" data-event={eventId} data-booked-at={bookedAt ?? ""} />
   ),
 }));
+// The signing likelihood has its own test (SigningLikelihoodButton.test.tsx); here only whether the
+// view draws it, and whether it lets the person edit.
+vi.mock("./SigningLikelihoodButton", () => ({
+  SigningLikelihoodButton: ({
+    eventId,
+    value,
+    canEdit,
+  }: {
+    eventId: string;
+    value: number | null;
+    canEdit: boolean;
+  }) => (
+    <div
+      data-signing-likelihood=""
+      data-event={eventId}
+      data-value={value ?? ""}
+      data-can-edit={String(Boolean(canEdit))}
+    />
+  ),
+}));
 // Open AR takes its look from the invoice page's header button; that module pulls in the PDF hooks.
 vi.mock("@/features/accountantCollections/components/OpenPdfButton", () => ({
   HEADER_BUTTON: "stand-in-header-button",
@@ -272,6 +292,100 @@ describe("QuoteDetailView", () => {
 
       mocks.state = { quote: null, isLoading: false, error: null };
       expect(render()).not.toContain("Open AR");
+    });
+  });
+
+  // The signing likelihood (docs/specs/signing-likelihood.md): in the Contract tab's action row, for
+  // a quote that is New or Quote Sent; editable by `manageQuote` and not on a deleted quote.
+  describe("the signing likelihood", () => {
+    const ELEMENT = "data-signing-likelihood";
+
+    it.each(["draft", "quoted"])(
+      "is drawn for a %s quote, with its event and value",
+      (eventStatus) => {
+        mocks.can = { manageQuote: true };
+        mocks.state = {
+          quote: quote({ eventStatus, signingLikelihood: 40 }),
+          isLoading: false,
+          error: null,
+        };
+        const html = render();
+
+        expect(html).toContain(ELEMENT);
+        expect(html).toContain('data-event="ev-1"');
+        expect(html).toContain('data-value="40"');
+      },
+    );
+
+    it("is drawn with no value when none is set", () => {
+      mocks.can = { manageQuote: true };
+      mocks.state = {
+        quote: quote({ eventStatus: "quoted", signingLikelihood: null }),
+        isLoading: false,
+        error: null,
+      };
+
+      expect(render()).toContain('data-value=""');
+    });
+
+    it("is drawn in the Contract tab's action row, before the contract total", () => {
+      mocks.can = { manageQuote: true };
+      mocks.state = { quote: quote({ eventStatus: "quoted" }), isLoading: false, error: null };
+      const html = render();
+
+      expect(html.indexOf(ELEMENT)).toBeGreaterThan(html.indexOf('role="tablist"'));
+      expect(html.indexOf(ELEMENT)).toBeLessThan(html.indexOf("Contract Total"));
+    });
+
+    it.each(["booked", "unsigned_changes", "lost", null])(
+      "is not drawn for a quote whose status is %s",
+      (eventStatus) => {
+        mocks.can = { manageQuote: true };
+        mocks.state = {
+          quote: quote({ eventStatus, signingLikelihood: 40 }),
+          isLoading: false,
+          error: null,
+        };
+
+        expect(render()).not.toContain(ELEMENT);
+      },
+    );
+
+    it("may be edited by whoever manages the quote", () => {
+      mocks.can = { manageQuote: true };
+      mocks.state = { quote: quote({ eventStatus: "quoted" }), isLoading: false, error: null };
+
+      expect(render()).toContain('data-can-edit="true"');
+    });
+
+    it("is shown but read-only to an accountant, a viewer and an account manager on another's quote", () => {
+      // None of them has manageQuote; an accountant's changeStatus does not give the edit.
+      const cans: Record<string, boolean>[] = [
+        { manageQuote: false, changeStatus: true },
+        { manageQuote: false },
+        {},
+      ];
+      for (const can of cans) {
+        mocks.can = can;
+        mocks.state = { quote: quote({ eventStatus: "quoted" }), isLoading: false, error: null };
+        const html = render();
+
+        expect(html).toContain(ELEMENT);
+        expect(html).toContain('data-can-edit="false"');
+      }
+    });
+
+    it("is shown but read-only on a deleted quote", () => {
+      mocks.can = { manageQuote: true };
+      mocks.state = {
+        quote: quote({ eventStatus: "quoted", deleted: true }),
+        isLoading: false,
+        error: null,
+      };
+      const html = render();
+
+      expect(html).toContain(ELEMENT);
+      expect(html).toContain('data-can-edit="false"');
     });
   });
 

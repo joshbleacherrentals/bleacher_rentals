@@ -31,6 +31,8 @@ export type QuoteDetail = {
   /** Whether the tax amount was typed by hand (Events.is_tax_overridden), not worked out. */
   isTaxOverridden: boolean;
   bookedAt: string | null;
+  /** Events.signing_likelihood: whole percent 0-100, null = not set. */
+  signingLikelihood: number | null;
   createdAt: string;
   createdByUserUuid: string | null;
   address: {
@@ -91,6 +93,7 @@ type Row = {
   tax_amount_cents: number | null;
   is_tax_overridden: number | null;
   booked_at: string | null;
+  signing_likelihood: number | null;
   created_at: string;
   created_by_user_uuid: string | null;
   address_street: string | null;
@@ -149,6 +152,7 @@ export async function fetchQuoteDetail(eventId: string): Promise<QuoteDetail | n
       "e.tax_amount_cents as tax_amount_cents",
       "e.is_tax_overridden as is_tax_overridden",
       "e.booked_at as booked_at",
+      "e.signing_likelihood as signing_likelihood",
       "e.created_at as created_at",
       "e.created_by_user_uuid as created_by_user_uuid",
       "a.street as address_street",
@@ -208,6 +212,7 @@ export async function fetchQuoteDetail(eventId: string): Promise<QuoteDetail | n
     taxAmountCents: r.tax_amount_cents,
     isTaxOverridden: r.is_tax_overridden === 1,
     bookedAt: r.booked_at,
+    signingLikelihood: r.signing_likelihood,
     createdAt: r.created_at,
     createdByUserUuid: r.created_by_user_uuid,
     address: r.address_street

@@ -306,7 +306,12 @@ export async function GET(req: NextRequest) {
     debug.rawEstimate = estimate;
 
     // ── 7. Extract tax info ──
-    const totalTax: number = estimate.TxnTaxDetail?.TotalTax ?? 0;
+    // A rate of 0% is only believable when QuickBooks says so: its tax block (TxnTaxDetail) with a
+    // numeric TotalTax, which it sends for a zero-tax address too (Portland, OR gives TotalTax 0).
+    // With no such block the estimate did not price tax at all, and reading that as 0% would save
+    // the quote with no tax. It is reported as a failure below, after the estimate is deleted.
+    const hasTaxTotal = typeof estimate.TxnTaxDetail?.TotalTax === "number";
+    const totalTax: number = hasTaxTotal ? estimate.TxnTaxDetail.TotalTax : 0;
     const taxPercent = subtotal > 0 ? (totalTax / subtotal) * 100 : 0;
 
     const taxLines = (estimate.TxnTaxDetail?.TaxLine ?? []).map((tl: any) => ({
@@ -340,6 +345,13 @@ export async function GET(req: NextRequest) {
       console.error("Failed to delete temp estimate:", deleteErr);
     }
     debug.deleteResult = deleteResult;
+
+    if (!hasTaxTotal) {
+      return NextResponse.json(
+        { error: "QuickBooks did not return a tax total for this address", debug },
+        { status: 502 },
+      );
+    }
 
     return NextResponse.json({
       taxPercent: Math.round(taxPercent * 10000) / 10000,

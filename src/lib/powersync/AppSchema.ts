@@ -253,6 +253,8 @@ const EventsCols = {
   deleted: column.integer,
   invoice_number: column.integer,
   is_qbo: column.integer,
+  // The salesperson's estimate that the client signs, a whole number 0-100; null = not set.
+  signing_likelihood: column.integer,
   po_number: column.text,
   quote_valid_till: column.text,
   terms_and_conditions_uuid: column.text,
