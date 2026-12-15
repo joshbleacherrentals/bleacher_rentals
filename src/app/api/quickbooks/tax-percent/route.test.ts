@@ -79,3 +79,86 @@ describe("GET /api/quickbooks/tax-percent — Canadian addresses", () => {
     expect(json.taxMode).toBeUndefined();
   });
 });
+
+/** A stubbed QuickBooks: answers each call the route makes by its URL. */
+function stubQuickBooks(estimate: Record<string, unknown>) {
+  const calls: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string, init?: { method?: string }) => {
+      calls.push(`${init?.method ?? "GET"} ${input}`);
+      const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+      if (input.includes("/preferences")) {
+        return json({ Preferences: { TaxPrefs: { PartnerTaxEnabled: true } } });
+      }
+      if (input.includes("FROM%20Customer")) {
+        return json({ QueryResponse: { Customer: [{ Id: "1", DisplayName: "Customer" }] } });
+      }
+      if (input.includes("FROM%20Item")) {
+        return json({ QueryResponse: { Item: [{ Id: "7", Name: "Service" }] } });
+      }
+      if (input.includes("FROM%20TaxCode") || input.includes("FROM%20TaxRate")) {
+        return json({ QueryResponse: {} });
+      }
+      if (input.includes("operation=delete")) return json({});
+      if (input.includes("/estimate"))
+        return json({ Estimate: { Id: "99", SyncToken: "0", ...estimate } });
+      throw new Error(`unexpected call: ${input}`);
+    }),
+  );
+  return calls;
+}
+
+describe("GET /api/quickbooks/tax-percent — US addresses, the zero-tax rule", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("returns 0% when QuickBooks says so with a tax block (Oregon has no sales tax)", async () => {
+    stubQuickBooks({ TxnTaxDetail: { TotalTax: 0, TaxLine: [{ Amount: 0 }] } });
+
+    const res = await GET(
+      url({ connectionId: "conn-1", state: "Oregon", city: "Portland", subtotal: "100" }),
+    );
+
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.taxPercent).toBe(0);
+    expect(json.taxMode).toBe("automated");
+  });
+
+  it("returns the rate when QuickBooks charged tax", async () => {
+    stubQuickBooks({ TxnTaxDetail: { TotalTax: 6.5, TaxLine: [] } });
+
+    const res = await GET(url({ connectionId: "conn-1", state: "FL", subtotal: "100" }));
+
+    expect((await res.json()).taxPercent).toBe(6.5);
+  });
+
+  it("is an error, not 0%, when QuickBooks returns no tax block at all", async () => {
+    stubQuickBooks({});
+
+    const res = await GET(url({ connectionId: "conn-1", state: "FL", subtotal: "100" }));
+
+    expect(res.status).toBe(502);
+    const json = await res.json();
+    expect(json.error).toMatch(/tax/i);
+    expect(json.taxPercent).toBeUndefined();
+  });
+
+  it("is an error when the tax block has no numeric TotalTax", async () => {
+    stubQuickBooks({ TxnTaxDetail: { TaxLine: [] } });
+
+    const res = await GET(url({ connectionId: "conn-1", state: "FL", subtotal: "100" }));
+
+    expect(res.status).toBe(502);
+  });
+
+  it("still deletes the temporary estimate when it reports the error", async () => {
+    const calls = stubQuickBooks({});
+
+    await GET(url({ connectionId: "conn-1", state: "FL", subtotal: "100" }));
+
+    expect(calls.some((c) => c.startsWith("POST") && c.includes("operation=delete"))).toBe(true);
+  });
+});

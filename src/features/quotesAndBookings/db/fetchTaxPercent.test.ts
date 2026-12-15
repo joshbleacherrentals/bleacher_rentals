@@ -182,4 +182,40 @@ describe("fetchTaxPercent", () => {
       taxMode: "manual",
     });
   });
+
+  it("treats a 0% response as a loaded rate, not as a failure", async () => {
+    vi.mocked(globalThis.fetch).mockResolvedValue(
+      new Response(
+        JSON.stringify({ taxPercent: 0, totalTax: 0, subtotal: 100, taxMode: "automated" }),
+        { status: 200 },
+      ),
+    );
+
+    const result = await fetchTaxPercent({
+      connectionId: "conn-abc",
+      address: {
+        street: "1234 NW Everett St",
+        city: "Portland",
+        stateProvince: "OR",
+        zipPostal: "97209",
+      },
+      subtotal: 100,
+    });
+
+    expect(result).toEqual({ taxPercent: 0, totalTax: 0, subtotal: 100, taxMode: "automated" });
+  });
+
+  it("returns null when the response has no numeric taxPercent", async () => {
+    for (const body of [{}, { taxPercent: null }, { taxPercent: "8" }, { taxPercent: NaN }]) {
+      vi.mocked(globalThis.fetch).mockResolvedValue(
+        new Response(JSON.stringify(body), { status: 200 }),
+      );
+      const result = await fetchTaxPercent({
+        connectionId: "conn-abc",
+        address: mockAddress,
+        subtotal: 1000,
+      });
+      expect(result).toBeNull();
+    }
+  });
 });

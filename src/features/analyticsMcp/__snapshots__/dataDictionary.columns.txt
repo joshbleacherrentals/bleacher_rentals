@@ -634,6 +634,7 @@ Events.quote_valid_till
 Events.sales_office_uuid
 Events.setup_start
 Events.seven_row
+Events.signing_likelihood
 Events.tax_amount_cents
 Events.tax_percent
 Events.teardown_end
