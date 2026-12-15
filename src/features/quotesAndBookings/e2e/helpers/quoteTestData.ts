@@ -257,3 +257,90 @@ export async function cleanupQuote(
   // After the event, which references it.
   if (contactId) await db.from("Contacts").delete().eq("id", contactId);
 }
+
+/**
+ * Give a quote a sales office with a QuickBooks connection and a US address, so the form asks
+ * QuickBooks for the tax rate when it opens. Returns the address id for `deleteAddress`.
+ */
+export async function giveQuoteOfficeAndAddress(eventId: string): Promise<string> {
+  const db = admin();
+  const { data: office, error: officeError } = await db
+    .from("SalesOffices")
+    .select("id")
+    .eq("name", "Bleacher Rentals Florida LLC")
+    .not("quickbook_uuid", "is", null)
+    .limit(1)
+    .single();
+  if (officeError || !office) {
+    throw new Error(`giveQuoteOfficeAndAddress: no Florida office: ${officeError?.message}`);
+  }
+
+  const { data: address, error: addressError } = await db
+    .from("Addresses")
+    .insert({
+      street: "100 Main St",
+      city: "Elkton",
+      state_province: "FL",
+      zip_postal: "32033",
+    })
+    .select("id")
+    .single();
+  if (addressError || !address) {
+    throw new Error(`giveQuoteOfficeAndAddress: address insert failed: ${addressError?.message}`);
+  }
+
+  const { error } = await db
+    .from("Events")
+    .update({ sales_office_uuid: office.id, address_uuid: address.id })
+    .eq("id", eventId);
+  if (error) throw new Error(`giveQuoteOfficeAndAddress: event update failed: ${error.message}`);
+  return address.id as string;
+}
+
+/** The tax as saved on the event, for checking what a Save wrote. */
+export async function getEventTax(
+  eventId: string,
+): Promise<{ taxPercent: number | null; taxAmountCents: number | null }> {
+  const { data, error } = await admin()
+    .from("Events")
+    .select("tax_percent, tax_amount_cents")
+    .eq("id", eventId)
+    .single();
+  if (error || !data) throw new Error(`getEventTax failed: ${error?.message}`);
+  return { taxPercent: data.tax_percent, taxAmountCents: data.tax_amount_cents };
+}
+
+export async function deleteAddress(addressId: string): Promise<void> {
+  await admin().from("Addresses").delete().eq("id", addressId);
+}
+
+/** Change columns of an event, as the service role (a status, an owner, a signing likelihood). */
+export async function updateEvent(
+  eventId: string,
+  patch: {
+    event_status?: "draft" | "quoted" | "booked" | "unsigned_changes" | "lost";
+    created_by_user_uuid?: string | null;
+    signing_likelihood?: number | null;
+  },
+): Promise<void> {
+  const { error } = await admin().from("Events").update(patch).eq("id", eventId);
+  if (error) throw new Error(`updateEvent: ${error.message}`);
+}
+
+/** The `Users.id` of the seeded user with this email, so a quote can be made theirs. */
+export async function userIdByEmail(email: string): Promise<string> {
+  const { data, error } = await admin().from("Users").select("id").eq("email", email).single();
+  if (error || !data) throw new Error(`userIdByEmail: ${error?.message ?? "not found"}`);
+  return data.id as string;
+}
+
+/** What is stored in Events.signing_likelihood, read as the service role. */
+export async function readSigningLikelihood(eventId: string): Promise<number | null> {
+  const { data, error } = await admin()
+    .from("Events")
+    .select("signing_likelihood")
+    .eq("id", eventId)
+    .single();
+  if (error || !data) throw new Error(`readSigningLikelihood: ${error?.message ?? "not found"}`);
+  return data.signing_likelihood as number | null;
+}

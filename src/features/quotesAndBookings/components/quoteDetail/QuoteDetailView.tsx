@@ -17,7 +17,9 @@ import { LogTab } from "./tabs/LogTab";
 import { MessagesTab } from "./tabs/MessagesTab";
 import { SubmissionTab } from "./tabs/SubmissionTab";
 import { useLeadSubmission } from "../../hooks/useLeadSubmission";
+import { showsSigningLikelihood } from "../../utils/signingLikelihood";
 import { BookedAtButton } from "./BookedAtButton";
+import { SigningLikelihoodButton } from "./SigningLikelihoodButton";
 import { OpenApButton } from "./OpenApButton";
 import { QuoteActionBar } from "./QuoteActionBar";
 import { QuoteStatusButton } from "./QuoteStatusButton";
@@ -275,6 +277,15 @@ export function QuoteDetailView({ eventId }: { eventId: string }) {
         <div className="bg-white px-6 py-6 rounded-b-lg">
           <TabsContent value="contract">
             <div className="flex items-center justify-end gap-3 mb-6">
+              {/* New and Quote Sent quotes only, for everyone who sees the page; only whoever may
+                  edit the quote (Edit and Delete's rule) gets the button, on a deleted one nobody. */}
+              {showsSigningLikelihood(quote.eventStatus) && (
+                <SigningLikelihoodButton
+                  eventId={eventId}
+                  value={quote.signingLikelihood}
+                  canEdit={can.manageQuote && !isDeleted}
+                />
+              )}
               {/* Booked quotes only, for whoever may edit the quote: puts back a booked date that
                   was lost when the event moved between statuses. */}
               {quote.eventStatus === "booked" && can.manageQuote && !isDeleted && (

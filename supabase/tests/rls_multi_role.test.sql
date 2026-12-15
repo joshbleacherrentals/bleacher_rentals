@@ -1868,7 +1868,7 @@ BEGIN
   -- ==========================================================================
   -- PART P: Roadmap table permissions
   --   RoadmapQuarters/Sprints/Features: admin CRUD, developer SELECT only
-  --   RoadmapTasks: admin+developer CRUD, AM SELECT+INSERT+UPDATE, viewer SELECT
+  --   RoadmapTasks: admin+developer CRUD, AM and viewer SELECT+INSERT+UPDATE
   -- ==========================================================================
   DECLARE
     rq_id          UUID;
@@ -1978,13 +1978,16 @@ BEGIN
     ASSERT v_count = 1, format('P10 viewer SELECT RoadmapTasks: expected 1, got %s', v_count);
     RAISE NOTICE 'TEST P10 (viewer → RoadmapTasks SELECT) ✓';
 
-    -- ---- P11: Viewer CANNOT insert RoadmapTasks ----
-    BEGIN
-      INSERT INTO public."RoadmapTasks" (title, is_backlog) VALUES ('Viewer Ticket', true);
-      ASSERT false, 'P11 viewer INSERT RoadmapTasks should have failed';
-    EXCEPTION WHEN insufficient_privilege THEN
-      RAISE NOTICE 'TEST P11 (viewer → RoadmapTasks INSERT blocked) ✓';
-    END;
+    -- ---- P11: Viewer CAN insert+update RoadmapTasks, CANNOT delete (migration
+    --      20261215130000: viewer and accountant file and edit backlog tickets) ----
+    INSERT INTO public."RoadmapTasks" (title, is_backlog) VALUES ('Viewer Ticket', true);
+    UPDATE public."RoadmapTasks" SET title = 'Viewer Updated' WHERE id = rt_id;
+    GET DIAGNOSTICS v_count = ROW_COUNT;
+    ASSERT v_count = 1, format('P11 viewer UPDATE RoadmapTasks: expected 1 updated, got %s', v_count);
+    DELETE FROM public."RoadmapTasks" WHERE id = rt_id;
+    GET DIAGNOSTICS v_count = ROW_COUNT;
+    ASSERT v_count = 0, format('P11 viewer DELETE RoadmapTasks: expected 0 deleted, got %s', v_count);
+    RAISE NOTICE 'TEST P11 (viewer → RoadmapTasks INSERT+UPDATE, DELETE blocked) ✓';
 
     -- ---- P12: Viewer CANNOT select RoadmapQuarters ----
     SELECT count(*) INTO v_count FROM public."RoadmapQuarters" WHERE id = rq_id;

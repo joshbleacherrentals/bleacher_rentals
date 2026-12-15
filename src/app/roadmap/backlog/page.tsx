@@ -24,7 +24,7 @@ import { useRoadmapCurrentUserUuid } from "../_lib/hooks/useRoadmapCurrentUserUu
 import { useMySubscribedTaskIds, useAllTaskSubscriptionsMap } from "../_lib/hooks/useSubscriptions";
 import { useRoadmapUsers } from "../_lib/hooks/useRoadmapUsers";
 import { useRoadmapAccessLevel } from "../_lib/hooks/useRoadmapAccessLevel";
-import { useTeamPermissions } from "@/features/manageTeam/hooks/useTeamPermissions";
+import { useUserAccess } from "@/features/userAccess/client";
 import { canEditRoadmapTasks } from "../_lib/util/canEditRoadmapTasks";
 import { useDraftCreator } from "../_lib/hooks/useDraftCreator";
 import { createDraftTask } from "../_lib/db/tasks";
@@ -46,8 +46,8 @@ export default function BacklogPage() {
   const { userUuid } = useRoadmapCurrentUserUuid();
   const myTaskIds = useMySubscribedTaskIds(userUuid);
   const { isDeveloper } = useRoadmapAccessLevel();
-  const { isAccountManager, isMaintainer } = useTeamPermissions();
-  const canEditTasks = canEditRoadmapTasks(isDeveloper, isAccountManager, isMaintainer);
+  const access = useUserAccess();
+  const canEditTasks = canEditRoadmapTasks(access.status === "active" ? access.roles : []);
   const subscriptionsMap = useAllTaskSubscriptionsMap();
   const { userMap } = useRoadmapUsers();
 

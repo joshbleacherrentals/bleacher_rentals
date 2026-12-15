@@ -29,6 +29,8 @@ import { useClerkSupabaseClient } from "@/utils/supabase/useClerkSupabaseClient"
 import { createSuccessToast } from "@/components/toasts/SuccessToast";
 import { createErrorToast, createErrorToastNoThrow } from "@/components/toasts/ErrorToast";
 import { useAutoTax } from "../../hooks/useAutoTax";
+import { getTaxSaveBlock, taxBlockMessage } from "../../utils/taxSaveGate";
+import { QuoteActionButtons } from "./QuoteActionButtons";
 import { useCurrentUserUuid } from "../../hooks/useCurrentUserUuid";
 import { triage } from "@/features/alerts/triage";
 import { usePermissionsStore } from "@/features/userAccess/state/usePermissionsStore";
@@ -66,7 +68,26 @@ export function CreateQuoteForm() {
   const canSendDirectly = perms.isAdmin || perms.isAccountManager;
 
   // Auto-fetch tax from QBO when office + address are set
-  const { qboError, countryMismatch } = useAutoTax();
+  const { qboError, countryMismatch, retry: retryTax } = useAutoTax();
+
+  // Saving before the rate is known would save the quote with no tax, so every path that writes
+  // the quote (Save, Preview PDF, Send Quote, the unsaved-changes dialog) waits for it. A tax typed
+  // by hand is the way out when QuickBooks cannot be reached.
+  const taxLoading = useCreateQuoteStore((s) => s.taxLoading);
+  const taxOverrideCents = useCreateQuoteStore((s) => s.taxOverrideCents);
+  const taxBlock = getTaxSaveBlock({
+    loading: taxLoading,
+    qboError,
+    countryMismatch,
+    taxOverrideCents,
+  });
+
+  /** True (after telling the user why) when the tax is not known and nothing may be saved. */
+  const refuseWhileTaxUnknown = (): boolean => {
+    if (!taxBlock) return false;
+    createErrorToastNoThrow([taxBlockMessage(taxBlock) ?? "The tax is not known yet."]);
+    return true;
+  };
 
   const isEditing = !!editingEventId;
 
@@ -140,6 +161,7 @@ export function CreateQuoteForm() {
    * or null on error.
    */
   const persistQuote = async (): Promise<string | null> => {
+    if (refuseWhileTaxUnknown()) return null;
     if (!validateLost()) return null;
     if (!(await confirmPriceChanges())) return null;
     setSaving(true);
@@ -194,6 +216,7 @@ export function CreateQuoteForm() {
   };
 
   const handlePreviewPdf = async () => {
+    if (refuseWhileTaxUnknown()) return;
     if (!validateLost() || !validateRequiredFields()) return;
     if (!(await confirmPriceChanges())) return;
     setSaving(true);
@@ -224,6 +247,7 @@ export function CreateQuoteForm() {
   // Sending is two steps: save the quote as it stands (so the preview can be built from it), then
   // review it in SendQuoteDialog. The status only becomes "quoted" when Send is pressed.
   const handleSendQuote = async () => {
+    if (refuseWhileTaxUnknown()) return;
     if (!validateLost() || !validateRequiredFields()) return;
 
     const state = useCreateQuoteStore.getState();
@@ -306,18 +330,28 @@ export function CreateQuoteForm() {
             ? "This is a Canadian (CAD) Sales Office, but the event address is in the US."
             : "This is a US (USD) Sales Office, but the event address is in Canada."}{" "}
           Tax cannot be calculated — pick a Sales Office in the same country as the event, or enter
-          the tax manually.
+          the tax manually. The quote cannot be saved until then.
         </div>
       )}
 
       {qboError && (
         <div className="rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700 mb-4">
-          Failed to load tax data from QuickBooks. Make sure QuickBooks is connected to this Sales
+          Failed to load tax data from QuickBooks, so the quote cannot be saved yet. Retry, or enter
+          the tax manually (the pencil next to Tax). Make sure QuickBooks is connected to this Sales
           Office. If you have access,{" "}
           <a href="/quickbooks" className="underline font-semibold hover:text-red-800">
             go to the QuickBooks page
           </a>{" "}
           to authenticate a connection.
+          <div className="mt-2">
+            <button
+              type="button"
+              onClick={retryTax}
+              className="px-3 py-1 text-xs font-semibold text-red-700 border border-red-300 rounded-sm bg-white hover:bg-red-100 transition cursor-pointer"
+            >
+              Retry
+            </button>
+          </div>
         </div>
       )}
 
@@ -334,38 +368,15 @@ export function CreateQuoteForm() {
         <TermsSection />
       </div>
 
-      <div className="flex items-center justify-between pt-6 pb-4 mt-8 border-t border-gray-200">
-        <button
-          onClick={handleCancel}
-          className="px-4 py-2 text-sm font-medium text-gray-700 border border-gray-300 rounded-sm hover:bg-gray-50 transition cursor-pointer"
-        >
-          Cancel
-        </button>
-        <div className="flex items-center gap-3">
-          <button
-            onClick={handleSave}
-            disabled={saving}
-            className="px-4 py-2 text-sm font-medium text-gray-700 border border-gray-300 rounded-sm hover:bg-gray-50 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {saving ? "Saving..." : "Save"}
-          </button>
-          <button
-            onClick={handlePreviewPdf}
-            className="px-4 py-2 text-sm font-medium text-gray-700 border border-gray-300 rounded-sm hover:bg-gray-50 transition cursor-pointer"
-          >
-            Preview PDF
-          </button>
-          {canSendDirectly && (
-            <button
-              onClick={handleSendQuote}
-              disabled={saving}
-              className="px-4 py-2 text-sm font-semibold text-white bg-darkBlue rounded-sm shadow-md hover:bg-lightBlue transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {saving ? "Saving..." : "Send Quote →"}
-            </button>
-          )}
-        </div>
-      </div>
+      <QuoteActionButtons
+        saving={saving}
+        taxBlock={taxBlock}
+        canSendDirectly={canSendDirectly}
+        onCancel={handleCancel}
+        onSave={handleSave}
+        onPreviewPdf={handlePreviewPdf}
+        onSendQuote={handleSendQuote}
+      />
 
       <AddLineItemModal />
       <EditPaymentScheduleModal />

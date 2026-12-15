@@ -180,7 +180,16 @@ describe("mergeRoleConfigs — the accountant role (Work Trackers and the Accoun
       "/permissions",
       "/blocked-emails",
       "/changelog",
+      "/roadmap/backlog",
     ]);
+  });
+
+  // The Backlog page, reached from the header's "Request a Feature": an accountant files and edits
+  // tickets there, as a maintainer does, and the sprint boards stay out of reach.
+  it("lets an accountant open the roadmap backlog — and only that part of the roadmap", () => {
+    expect(canAccessPath(["accountant"], "/roadmap/backlog")).toBe(true);
+    expect(canAccessPath(["accountant"], "/roadmap")).toBe(false);
+    expect(mergeRoleConfigs(["accountant"]).allowedPaths).not.toContain("/roadmap");
   });
 
   // docs/specs/accountant-collections-16-customer-page-view.md §1 and §5: the customer's page,
@@ -360,10 +369,15 @@ describe("mergeRoleConfigs — the accountant role (Work Trackers and the Accoun
     }
   });
 
-  it("takes nothing away from an account manager who is also an accountant, and adds the Accountant page and Quote Types", () => {
+  it("takes nothing away from an account manager who is also an accountant, and adds the Accountant page, Quote Types and the backlog path (already inside the account manager's /roadmap)", () => {
     const am = mergeRoleConfigs(["account_manager"]);
     const both = mergeRoleConfigs(["account_manager", "accountant"]);
-    expect(both.allowedPaths).toEqual([...am.allowedPaths, "/accountant", "/qbo-quote-types"]);
+    expect(both.allowedPaths).toEqual([
+      ...am.allowedPaths,
+      "/accountant",
+      "/qbo-quote-types",
+      "/roadmap/backlog",
+    ]);
     expect(both.defaultRedirect).toBe("/dashboard");
   });
 

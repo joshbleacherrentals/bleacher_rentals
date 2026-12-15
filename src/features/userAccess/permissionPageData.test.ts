@@ -29,13 +29,14 @@ describe("permission matrix", () => {
     const accountant = (label: string) =>
       PERMISSIONS.find((p) => p.label === label)?.roles.accountant;
 
-    it("is only granted Work Trackers, the driver payment rows, Accounts Receivable, Quotes & Bookings, payments, the QuickBooks invoice and its alerts, the internal chat, Companies & Contacts and their Allô calls and texts, Vendors, Blocked Emails, Edit Team Members, Quote Types, the status of a quote, and the read of repairs", () => {
+    it("is only granted Work Trackers, the driver payment rows, the Backlog, Accounts Receivable, Quotes & Bookings, payments, the QuickBooks invoice and its alerts, the internal chat, Companies & Contacts and their Allô calls and texts, Vendors, Blocked Emails, Edit Team Members, Quote Types, the status of a quote, and the read of repairs", () => {
       const granted = PERMISSIONS.filter((p) => p.roles.accountant.level !== "none").map(
         (p) => p.label,
       );
       expect(granted.sort()).toEqual([
         "Accounts Receivable",
         "Ask Claude About Our Data", // docs/specs/analytics-mcp.md D2: open to every active account
+        "Backlog / Tickets", // the Backlog page (Request a Feature): submits and edits tickets, no delete
         "Bleacher ROI", // docs/specs/accountant-roi-05-tab.md: the ROI tab of the Accountant page
         "Blocked Customer Emails",
         "Calls and Texts from Allô", // read-only, approved 2026-12-07
@@ -62,6 +63,7 @@ describe("permission matrix", () => {
         "Record a Payment",
         "Repairs & Maintenance", // docs/specs/accountant-roi-01-access.md: read for the ROI tab, no page
         "Send Emails",
+        "Signing Likelihood", // read: sees the value on a quote, changes nothing
         "Vendors",
         "Work Trackers",
       ]);
@@ -202,6 +204,28 @@ describe("permission matrix", () => {
     it("keeps the Booked Date row at none for an accountant, and says the date follows the status", () => {
       expect(accountant("Booked Date")?.level).toBe("none");
       expect(accountant("Booked Date")?.note).toMatch(/follows the status/i);
+    });
+
+    // docs/specs/signing-likelihood.md §3.3: everyone who opens the quote sees the number; Edit and
+    // Delete's rule decides who changes it.
+    it("has a Signing Likelihood row: full for an admin, custom for an account manager, read for a viewer and an accountant", () => {
+      const row = PERMISSIONS.find((p) => p.label === "Signing Likelihood");
+      expect(row?.category).toBe("Day to Day Operations");
+      expect(Object.keys(row?.roles ?? {}).sort()).toEqual([...roles].sort());
+      const levels = Object.fromEntries(
+        Object.entries(row?.roles ?? {}).map(([role, access]) => [role, access.level]),
+      );
+      expect(levels).toEqual({
+        admin: "full",
+        account_manager: "custom",
+        accountant: "read",
+        viewer: "read",
+        developer: "none",
+        driver: "none",
+        maintainer: "none",
+      });
+      expect(row?.roles.account_manager.note).toMatch(/only .* they created/i);
+      expect(row?.description).toMatch(/0 to 100/);
     });
 
     // docs/specs/qbo-invoice-09-banner.md §5: the red notice on a quote whose QuickBooks invoice needs

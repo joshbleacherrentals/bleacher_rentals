@@ -18,7 +18,7 @@ import { buildQuoteDetailQueries, mergeQuoteDetail } from "./quoteDetailData";
 // including for an event that does not exist.
 
 // The old query, verbatim from `fetchQuoteDetail` (compiled by Kysely). Parameter: the event id.
-const OLD_SQL = `select "e"."id" as "id", "e"."invoice_number" as "invoice_number", "e"."event_name" as "event_name", "e"."event_status" as "event_status", "e"."lead_submission" as "lead_submission", "e"."hide_lead_alert" as "hide_lead_alert", "e"."lost_reason" as "lost_reason", "e"."lost_reason_note" as "lost_reason_note", "e"."event_start" as "event_start", "e"."event_end" as "event_end", "e"."setup_start" as "setup_start", "e"."teardown_end" as "teardown_end", "e"."notes" as "notes", "e"."internal_notes" as "internal_notes", "e"."external_notes" as "external_notes", "e"."pickup_instructions" as "pickup_instructions", "e"."dropoff_instructions" as "dropoff_instructions", "e"."contract_revenue_cents" as "contract_revenue_cents", "e"."event_type_uuid" as "event_type_uuid", "e"."quote_valid_till" as "quote_valid_till", "e"."sales_office_uuid" as "sales_office_uuid", "e"."terms_and_conditions_uuid" as "terms_and_conditions_uuid", "e"."tax_percent" as "tax_percent", "e"."tax_amount_cents" as "tax_amount_cents", "e"."is_tax_overridden" as "is_tax_overridden", "e"."booked_at" as "booked_at", "e"."created_at" as "created_at", "e"."created_by_user_uuid" as "created_by_user_uuid", "a"."street" as "address_street", "a"."city" as "address_city", "a"."state_province" as "address_state_province", "a"."zip_postal" as "address_zip_postal", "v"."id" as "venue_id", "v"."name" as "venue_name", "ct"."id" as "contact_id", "ct"."first_name" as "contact_first_name", "ct"."last_name" as "contact_last_name", "ct"."email" as "contact_email", "ct"."phone" as "contact_phone", "fc"."id" as "fc_id", "fc"."first_name" as "fc_first_name", "fc"."last_name" as "fc_last_name", "fc"."email" as "fc_email", "fc"."phone" as "fc_phone", "u"."first_name" as "am_first_name", "u"."last_name" as "am_last_name", "e"."deleted" as "deleted" from "Events" as "e" left join "Addresses" as "a" on "e"."address_uuid" = "a"."id" left join "Venues" as "v" on "e"."venue_uuid" = "v"."id" left join "Contacts" as "ct" on "e"."contact_uuid" = "ct"."id" left join "Contacts" as "fc" on "e"."finance_contact_uuid" = "fc"."id" left join "Users" as "u" on "e"."created_by_user_uuid" = "u"."id" where "e"."id" = ?`;
+const OLD_SQL = `select "e"."id" as "id", "e"."invoice_number" as "invoice_number", "e"."event_name" as "event_name", "e"."event_status" as "event_status", "e"."lead_submission" as "lead_submission", "e"."hide_lead_alert" as "hide_lead_alert", "e"."lost_reason" as "lost_reason", "e"."lost_reason_note" as "lost_reason_note", "e"."event_start" as "event_start", "e"."event_end" as "event_end", "e"."setup_start" as "setup_start", "e"."teardown_end" as "teardown_end", "e"."notes" as "notes", "e"."internal_notes" as "internal_notes", "e"."external_notes" as "external_notes", "e"."pickup_instructions" as "pickup_instructions", "e"."dropoff_instructions" as "dropoff_instructions", "e"."contract_revenue_cents" as "contract_revenue_cents", "e"."event_type_uuid" as "event_type_uuid", "e"."quote_valid_till" as "quote_valid_till", "e"."sales_office_uuid" as "sales_office_uuid", "e"."terms_and_conditions_uuid" as "terms_and_conditions_uuid", "e"."tax_percent" as "tax_percent", "e"."tax_amount_cents" as "tax_amount_cents", "e"."is_tax_overridden" as "is_tax_overridden", "e"."booked_at" as "booked_at", "e"."signing_likelihood" as "signing_likelihood", "e"."created_at" as "created_at", "e"."created_by_user_uuid" as "created_by_user_uuid", "a"."street" as "address_street", "a"."city" as "address_city", "a"."state_province" as "address_state_province", "a"."zip_postal" as "address_zip_postal", "v"."id" as "venue_id", "v"."name" as "venue_name", "ct"."id" as "contact_id", "ct"."first_name" as "contact_first_name", "ct"."last_name" as "contact_last_name", "ct"."email" as "contact_email", "ct"."phone" as "contact_phone", "fc"."id" as "fc_id", "fc"."first_name" as "fc_first_name", "fc"."last_name" as "fc_last_name", "fc"."email" as "fc_email", "fc"."phone" as "fc_phone", "u"."first_name" as "am_first_name", "u"."last_name" as "am_last_name", "e"."deleted" as "deleted" from "Events" as "e" left join "Addresses" as "a" on "e"."address_uuid" = "a"."id" left join "Venues" as "v" on "e"."venue_uuid" = "v"."id" left join "Contacts" as "ct" on "e"."contact_uuid" = "ct"."id" left join "Contacts" as "fc" on "e"."finance_contact_uuid" = "fc"."id" left join "Users" as "u" on "e"."created_by_user_uuid" = "u"."id" where "e"."id" = ?`;
 
 type Row = Record<string, string | number | null>;
 
@@ -54,6 +54,7 @@ function oldMapping(rows: Row[]): QuoteDetail | null {
     taxAmountCents: r.tax_amount_cents,
     isTaxOverridden: r.is_tax_overridden === 1,
     bookedAt: r.booked_at,
+    signingLikelihood: r.signing_likelihood,
     createdAt: r.created_at,
     createdByUserUuid: r.created_by_user_uuid,
     address: r.address_street
@@ -126,7 +127,7 @@ function seed(db: DatabaseSync, rand: () => number): void {
       terms_and_conditions_uuid text, tax_percent real, tax_amount_cents integer,
       is_tax_overridden integer, booked_at text, created_at text, created_by_user_uuid text,
       deleted integer, address_uuid text, venue_uuid text, contact_uuid text,
-      finance_contact_uuid text);
+      finance_contact_uuid text, signing_likelihood integer);
     create table "Addresses" (id text primary key, street text, city text, state_province text,
       zip_postal text);
     create table "Venues" (id text primary key, name text);
@@ -174,7 +175,7 @@ function seed(db: DatabaseSync, rand: () => number): void {
 
   for (const id of EVENT_IDS) {
     // Foreign keys may point at a row that is not synced (the "-missing" ids), or at nothing.
-    insert(`insert into "Events" values (${Array(33).fill("?").join(", ")})`, [
+    insert(`insert into "Events" values (${Array(34).fill("?").join(", ")})`, [
       id,
       orNull(1000 + EVENT_IDS.indexOf(id)),
       orNull(`Event ${id}`),
@@ -208,6 +209,7 @@ function seed(db: DatabaseSync, rand: () => number): void {
       orNull(pick([...venueIds, "ve-missing"]), 0.4),
       orNull(pick([...contactIds, "co-missing"]), 0.2),
       orNull(pick([...contactIds, "co-missing"]), 0.4),
+      orNull(pick([0, 40, 100]), 0.5),
     ]);
   }
 }

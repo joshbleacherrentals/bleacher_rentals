@@ -59,6 +59,7 @@ function eventRow(over: Record<string, unknown> = {}) {
     tax_amount_cents: 14500,
     is_tax_overridden: 0,
     booked_at: null,
+    signing_likelihood: null,
     created_at: "2026-03-01T10:00:00Z",
     created_by_user_uuid: "user-1",
     deleted: 0,
@@ -158,6 +159,7 @@ describe("mergeQuoteDetail", () => {
       taxPercent: 13,
       taxAmountCents: 14500,
       bookedAt: null,
+      signingLikelihood: null,
       createdAt: "2026-03-01T10:00:00Z",
       createdByUserUuid: "user-1",
     });

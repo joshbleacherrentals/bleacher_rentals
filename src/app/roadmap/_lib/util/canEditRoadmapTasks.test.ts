@@ -1,28 +1,27 @@
 import { describe, it, expect } from "vitest";
+import type { WebRole } from "@/features/userAccess/logic/determineAccess";
 import { canEditRoadmapTasks } from "./canEditRoadmapTasks";
 
 describe("canEditRoadmapTasks", () => {
-  it("admin (isDeveloper=true) → true", () => {
-    expect(canEditRoadmapTasks(true, false, false)).toBe(true);
+  // Every role that opens the web app files and edits backlog tickets. Deleting is a separate
+  // rule (the modal's Delete button is for developers and admins only).
+  it.each(["admin", "developer", "account_manager", "maintainer", "viewer", "accountant"] as const)(
+    "%s → true",
+    (role) => {
+      expect(canEditRoadmapTasks([role])).toBe(true);
+    },
+  );
+
+  it("a driver alone has no web access, so no web edit right → false", () => {
+    expect(canEditRoadmapTasks(["driver"])).toBe(false);
   });
 
-  it("developer (isDeveloper=true) → true", () => {
-    expect(canEditRoadmapTasks(true, false, false)).toBe(true);
+  it("no roles (not signed in, or still loading) → false", () => {
+    expect(canEditRoadmapTasks([])).toBe(false);
   });
 
-  it("account manager → true", () => {
-    expect(canEditRoadmapTasks(false, true, false)).toBe(true);
-  });
-
-  it("admin + account manager → true", () => {
-    expect(canEditRoadmapTasks(true, true, false)).toBe(true);
-  });
-
-  it("maintainer → true", () => {
-    expect(canEditRoadmapTasks(false, false, true)).toBe(true);
-  });
-
-  it("viewer (neither developer, AM nor maintainer) → false", () => {
-    expect(canEditRoadmapTasks(false, false, false)).toBe(false);
+  it("a driver who is also an accountant → true", () => {
+    const roles: WebRole[] = ["accountant", "driver"];
+    expect(canEditRoadmapTasks(roles)).toBe(true);
   });
 });
