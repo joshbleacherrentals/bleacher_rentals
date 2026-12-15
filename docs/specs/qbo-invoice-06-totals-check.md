@@ -171,7 +171,9 @@ it covers. The long texts of the banner are spec 09's.
 - **`number`** — "Invoice number does not match": `DocNumber`.
 - **`dates`** — "Dates do not match": `TxnDate` (invoice date, the Event Start) and `DueDate`.
 - **`customer`** — "Customer does not match": `CustomerRef` and `BillAddr.Line1` (the client's
-  name).
+  name). An empty `BillAddr.Line1` is not a difference (amended 2026-12-15): QuickBooks does not
+  keep a Bill to that only repeats the customer's name, so the invoice's `BillAddr` has an `Id` and
+  no lines, and QuickBooks prints the customer's name instead. The customer is still compared.
 - **`address`** — "Location of sale does not match": `ShipAddr`.
 - **`memo`** — "Memo does not match": `PrivateNote` (the quote's title).
 - **`lines`** — "Invoice lines do not match": the number of sales-item lines is not one.
