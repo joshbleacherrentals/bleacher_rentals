@@ -6,6 +6,8 @@ import {
   isSigningLikelihood,
   parseSigningLikelihood,
   showsSigningLikelihood,
+  signingLikelihoodCaughtUp,
+  shownSigningLikelihood,
   stepSigningLikelihood,
   typedSigningLikelihoodChange,
 } from "./signingLikelihood";
@@ -116,5 +118,32 @@ describe("typedSigningLikelihoodChange", () => {
     for (const bad of ["101", "-1", "37.5", "abc", "12abc"]) {
       expect(typedSigningLikelihoodChange(bad, 40)).toBeNull();
     }
+  });
+});
+
+describe("shownSigningLikelihood", () => {
+  it("shows what was just saved while the page still holds the old value", () => {
+    expect(shownSigningLikelihood({ to: 50 }, 25)).toBe(50);
+    expect(shownSigningLikelihood({ to: null }, 25)).toBeNull();
+    expect(shownSigningLikelihood({ to: 0 }, null)).toBe(0);
+  });
+
+  it("shows the page's value when nothing was saved here", () => {
+    expect(shownSigningLikelihood(null, 25)).toBe(25);
+    expect(shownSigningLikelihood(null, null)).toBeNull();
+  });
+});
+
+describe("signingLikelihoodCaughtUp", () => {
+  it("is true when nothing was saved here, or the page now holds the saved value", () => {
+    expect(signingLikelihoodCaughtUp(null, 25)).toBe(true);
+    expect(signingLikelihoodCaughtUp({ to: 50 }, 50)).toBe(true);
+    expect(signingLikelihoodCaughtUp({ to: null }, null)).toBe(true);
+  });
+
+  it("is false while the page still holds something else, so the saved value stays on show", () => {
+    expect(signingLikelihoodCaughtUp({ to: 50 }, 25)).toBe(false);
+    expect(signingLikelihoodCaughtUp({ to: 0 }, null)).toBe(false);
+    expect(signingLikelihoodCaughtUp({ to: null }, 25)).toBe(false);
   });
 });

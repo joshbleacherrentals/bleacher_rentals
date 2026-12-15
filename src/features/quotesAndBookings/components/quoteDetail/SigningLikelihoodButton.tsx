@@ -10,6 +10,8 @@ import {
   SIGNING_LIKELIHOOD_PRESETS,
   formatSigningLikelihood,
   parseSigningLikelihood,
+  shownSigningLikelihood,
+  signingLikelihoodCaughtUp,
   stepSigningLikelihood,
   typedSigningLikelihoodChange,
 } from "../../utils/signingLikelihood";
@@ -169,8 +171,8 @@ export function SigningLikelihoodForm({
 /**
  * The signing likelihood of a quote, in the Contract tab's action row: `Signing likelihood: 40%`,
  * and a dash when none is set. For someone who may edit it is a bordered button (the look of the
- * Booked button) that opens a small window with quick buttons, a number field with − and +, and Clear, and saves at once; for anyone else it
- * is plain text. The page decides who may edit and for which statuses it draws it at all
+ * Booked button) that opens a small window with quick buttons, a number field with − and +, and
+ * Clear, and saves at once; for anyone else it is plain text. The page decides who may edit and for which statuses it draws it at all
  * (docs/specs/signing-likelihood.md).
  */
 export function SigningLikelihoodButton({
@@ -183,17 +185,26 @@ export function SigningLikelihoodButton({
   value: number | null;
   canEdit: boolean;
 }) {
-  const caption = `${LABEL}: ${formatSigningLikelihood(value)}`;
-
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [touched, setTouched] = useState(false);
-  // What the database holds as far as this window knows, kept apart from `value` so that two clicks
-  // in a row compare against the first one's result and not against a page that has not caught up.
-  const stored = useRef(value);
+  // The value last saved from this window, shown at once: the page reads it back from the local
+  // database a moment later (about a second on a slow machine). It is let go when the page holds
+  // the same number, and until then the page's older value, or an older write still arriving,
+  // does not take over.
+  const [saved, setSaved] = useState<{ to: number | null } | null>(null);
+  // The last value written, kept apart from the state so that two clicks in a row compare against
+  // the first one's result and not against a render that has not happened yet.
+  const written = useRef(value);
   useEffect(() => {
-    stored.current = value;
-  }, [value]);
+    if (signingLikelihoodCaughtUp(saved, value)) {
+      setSaved(null);
+      written.current = value;
+    }
+  }, [saved, value]);
+
+  const shown = shownSigningLikelihood(saved, value);
+  const caption = `${LABEL}: ${formatSigningLikelihood(canEdit ? shown : value)}`;
 
   if (!canEdit) {
     return <span className="text-sm font-medium text-gray-700">{caption}</span>;
@@ -203,12 +214,14 @@ export function SigningLikelihoodButton({
   const commit = async (entered: string | null): Promise<boolean> => {
     const result = await saveSigningLikelihood({
       eventId,
-      from: stored.current,
+      from: written.current,
       text: entered,
     });
     if (result.status === "saved") {
       const parsed = entered === null ? null : parseSigningLikelihood(entered);
-      stored.current = parsed && parsed.ok ? parsed.value : null;
+      const to = parsed && parsed.ok ? parsed.value : null;
+      written.current = to;
+      setSaved({ to });
       return true;
     }
     if (result.status === "invalid") setTouched(true);
@@ -218,9 +231,9 @@ export function SigningLikelihoodButton({
   const onOpenChange = (next: boolean) => {
     if (next) {
       // Open on the stored value, not on what was left in the field the last time.
-      setText(value == null ? "" : String(value));
+      setText(shown == null ? "" : String(shown));
       setTouched(false);
-    } else if (typedSigningLikelihoodChange(text, stored.current) !== null) {
+    } else if (typedSigningLikelihoodChange(text, written.current) !== null) {
       // A number typed and not yet saved is saved when the window closes, not lost.
       void commit(text);
     }
@@ -264,7 +277,7 @@ export function SigningLikelihoodButton({
         <SigningLikelihoodForm
           text={text}
           touched={touched}
-          canClear={value != null}
+          canClear={shown != null}
           onTextChange={(next) => {
             setText(next);
             setTouched(true);

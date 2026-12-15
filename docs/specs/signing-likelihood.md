@@ -147,7 +147,11 @@ New files:
     a quick button saves and closes; − and + (and the arrow keys) save at once and stay open; a valid
     typed number not yet saved is saved when the window closes (`typedSigningLikelihoodChange`).
     Writes compare against the last stored value held in a ref, so two quick clicks never compare
-    against a stale page value. The field is pre-filled with the stored value; Clear is disabled
+    against a stale page value. What was just saved is shown on the button at once
+    (`shownSigningLikelihood`), without waiting for the page to read it back from the local
+    database, which takes about a second on a slow machine; the page's older value does not take
+    over, and the saved value is let go when the page holds the same number
+    (`signingLikelihoodCaughtUp`). The field is pre-filled with the shown value; Clear is disabled
     while the value is `NULL`. On a failed
     write: an error toast, the popover stays open. No success toast.
 

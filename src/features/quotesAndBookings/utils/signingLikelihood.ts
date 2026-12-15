@@ -59,3 +59,23 @@ export function typedSigningLikelihoodChange(text: string, stored: number | null
   const parsed = parseSigningLikelihood(text);
   return parsed.ok && parsed.value !== stored ? parsed.value : null;
 }
+
+/**
+ * What the popover's button shows. The page reads the value back from the local database, which
+ * takes a moment after a write, so for that moment the value just saved here (`saved`, null when
+ * nothing was saved) is shown instead of the page's `stored` one.
+ */
+export function shownSigningLikelihood(
+  saved: { to: number | null } | null,
+  stored: number | null,
+): number | null {
+  return saved ? saved.to : stored;
+}
+
+/** Whether the page has read back what was saved here, so the saved value may be let go. */
+export function signingLikelihoodCaughtUp(
+  saved: { to: number | null } | null,
+  stored: number | null,
+): boolean {
+  return saved === null || saved.to === stored;
+}
