@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // A debugging address with no button anywhere: GET ?eventId=… shows the quote's invoice exactly as
-// QuickBooks sends it. Any signed-in person with an active account may open it (decision of the
-// product owner); 401/403 come from requireActiveUser. 400 for a missing or non-uuid eventId; 404
+// QuickBooks sends it. Only a developer may open it (decision of the product owner); 401/403 come
+// from requireDeveloper. 400 for a missing or non-uuid eventId; 404
 // for no such event, for no invoice link, and for an invoice QuickBooks no longer has; 409 when the
 // quote's sales office has no QuickBooks connection. The answer is formatted JSON.
 
-const requireActiveUser = vi.fn(async (): Promise<string> => "clerk_user");
-vi.mock("@/features/userAccess/logic/requireActiveUser", () => ({
-  requireActiveUser: () => requireActiveUser(),
+const requireDeveloper = vi.fn(async (): Promise<string> => "clerk_user");
+vi.mock("@/features/userAccess/logic/requireDeveloper", () => ({
+  requireDeveloper: () => requireDeveloper(),
 }));
 
 const stored = {
@@ -64,7 +64,7 @@ describe("GET /api/quickbooks/invoice/raw", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     process.env.QBO_ENVIRONMENT = "production";
-    requireActiveUser.mockImplementation(async () => "clerk_user");
+    requireDeveloper.mockImplementation(async () => "clerk_user");
     stored.event = { id: EVENT_ID, qbo_invoice_id: "145", sales_office_uuid: "office" };
     stored.office = { quickbook_uuid: "connection-1" };
     stored.error = null;
@@ -78,7 +78,7 @@ describe("GET /api/quickbooks/invoice/raw", () => {
   });
 
   it("answers 401 for a missing session and reads nothing", async () => {
-    requireActiveUser.mockImplementation(async () => {
+    requireDeveloper.mockImplementation(async () => {
       throw refusal(401, "Unauthorized");
     });
 
@@ -89,8 +89,8 @@ describe("GET /api/quickbooks/invoice/raw", () => {
     expect(readRawQboInvoice).not.toHaveBeenCalled();
   });
 
-  it("answers 403 for an inactive account and reads nothing", async () => {
-    requireActiveUser.mockImplementation(async () => {
+  it("answers 403 for anyone who is not a developer and reads nothing", async () => {
+    requireDeveloper.mockImplementation(async () => {
       throw refusal(403, "Forbidden");
     });
 

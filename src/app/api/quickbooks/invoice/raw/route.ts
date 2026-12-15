@@ -1,6 +1,6 @@
 import { getSupabaseAdmin } from "@/features/quickbooks-integration/invoice/createInvoice";
 import { readRawQboInvoice } from "@/features/quickbooks-integration/invoice/qboInvoiceApi";
-import { requireActiveUser } from "@/features/userAccess/logic/requireActiveUser";
+import { requireDeveloper } from "@/features/userAccess/logic/requireDeveloper";
 import { NextRequest, NextResponse } from "next/server";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -9,12 +9,11 @@ const json = (body: unknown, status = 200) => NextResponse.json(body, { status }
 
 // A debugging address with no button or link anywhere in the app: open /api/quickbooks/invoice/raw
 // ?eventId=<quote id> in the browser to see the quote's invoice exactly as QuickBooks sends it, and
-// which QuickBooks environment the server asked. Any signed-in person with an active account may
-// open it, whatever the role (the product owner's decision). The link is read with the service role
-// and nothing is written.
+// which QuickBooks environment the server asked. Only a developer may open it (the product
+// owner's decision). The link is read with the service role and nothing is written.
 export async function GET(req: NextRequest) {
   try {
-    await requireActiveUser();
+    await requireDeveloper();
 
     const eventId = req.nextUrl.searchParams.get("eventId");
     if (!eventId || !UUID_RE.test(eventId)) {
