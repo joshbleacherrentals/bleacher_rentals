@@ -89,7 +89,12 @@ export function compareInvoice(input: {
   if (expectedCustomer === "" || expectedCustomer !== text(actual.customerId)) {
     add("customer", "Customer", expectedCustomer || NOT_LINKED, text(actual.customerId));
   }
-  compareText("customer", "Bill to", expected.BillAddr.Line1, actual.billToLine1);
+  // An empty Bill to is not a difference: QuickBooks does not keep a Bill to that only repeats the
+  // customer's name (the invoice's BillAddr then has an Id and no lines) and prints the customer's
+  // name instead. The customer itself is compared above.
+  if (text(actual.billToLine1) !== "") {
+    compareText("customer", "Bill to", expected.BillAddr.Line1, actual.billToLine1);
+  }
 
   // The ship-to is read as text from every part QuickBooks holds: an invoice saved by hand in
   // QuickBooks keeps the street in Line1 and moves the city, province and postal code into free-text
