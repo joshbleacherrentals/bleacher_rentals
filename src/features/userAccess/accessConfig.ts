@@ -213,6 +213,9 @@ const ROLE_CONFIG: Record<WebRole, RoleConfig> = {
       "/permissions",
       "/blocked-emails",
       "/changelog",
+      // /roadmap/backlog (not all of /roadmap): they file and edit backlog tickets, reached from the
+      // header's "Request a Feature", as a maintainer does. The sprint boards stay out of reach.
+      "/roadmap/backlog",
     ],
     showSidebar: true,
   },
