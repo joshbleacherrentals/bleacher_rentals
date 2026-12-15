@@ -120,6 +120,20 @@ describe("compareInvoice — an invoice that is the quote's", () => {
     expect(compare(noCity, body).matches).toBe(true);
   });
 
+  // QuickBooks does not keep a Bill to that only repeats the customer's name: the invoice then has a
+  // BillAddr with an Id and no lines, and QuickBooks prints the customer's name there. The customer
+  // is compared on its own, so an empty Bill to is not a difference.
+  it("does not count an empty Bill to as a difference", () => {
+    expect(compare(snapshot({ billToLine1: "" })).matches).toBe(true);
+    expect(compare(snapshot({ billToLine1: "   " })).matches).toBe(true);
+  });
+
+  it("still reports another customer when the Bill to is empty", () => {
+    expect(compare(snapshot({ billToLine1: "", customerId: "cust-2" })).differences).toEqual([
+      { reason: "customer", field: "Customer", quote: "cust-1", qbo: "cust-2" },
+    ]);
+  });
+
   it("compares dates as YYYY-MM-DD", () => {
     expect(
       compare(snapshot({ txnDate: "2026-11-01T00:00:00", dueDate: "2026-10-15" })).matches,
