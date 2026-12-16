@@ -76,6 +76,17 @@ vi.mock("@/features/quotesAndBookings/pdf/quoteDocumentData", () => ({
 vi.mock("@/features/quotesAndBookings/db/logEventChanges", () => ({
   logSingleChange: () => Promise.resolve(),
 }));
+// The consent writer has its own tests (recordMarketingConsent.test.ts); here only the route's
+// use of it is checked: when it runs, with what, and that it can never break signing.
+const consentCalls: Array<{ order: number; input: unknown }> = [];
+let consentThrows = false;
+vi.mock("@/features/marketingConsent/server/recordMarketingConsent", () => ({
+  recordMarketingConsent: (_supabase: unknown, input: unknown) => {
+    consentCalls.push({ order: writes.length, input });
+    if (consentThrows) throw new Error("consent exploded");
+    return Promise.resolve({ stored: true });
+  },
+}));
 
 import { POST, maxDuration } from "./route";
 import { NextRequest } from "next/server";
@@ -99,6 +110,8 @@ describe("POST /api/contracts/sign — sign-time guard", () => {
     writes.length = 0;
     currentContractHash = "HASH_CURRENT";
     signatureRecorded = false;
+    consentCalls.length = 0;
+    consentThrows = false;
   });
 
   it("sets a longer maxDuration so the signed emails are not cut off", () => {
@@ -139,5 +152,53 @@ describe("POST /api/contracts/sign — sign-time guard", () => {
     const res = await POST(signRequest({ ...VALID }));
     expect(res.status).toBe(400);
     expect(writes).toHaveLength(0);
+  });
+});
+
+describe("POST /api/contracts/sign — marketing consent", () => {
+  beforeEach(() => {
+    writes.length = 0;
+    currentContractHash = "HASH_CURRENT";
+    signatureRecorded = false;
+    consentCalls.length = 0;
+    consentThrows = false;
+  });
+  const signed = { ...VALID, expectedContractHash: "HASH_CURRENT" };
+
+  it("hands the tick to the consent writer after the signature insert, with the new signature id", async () => {
+    const res = await POST(signRequest({ ...signed, marketingConsent: { language: "en" } }));
+    expect(res.status).toBe(200);
+    expect(consentCalls).toHaveLength(1);
+    expect(consentCalls[0]!.input).toEqual({
+      eventId: VALID.eventId,
+      signatureId: "sig-1",
+      marketingConsent: { language: "en" },
+    });
+    const insertAt = writes.findIndex((w) => w.table === "ContractSignatures" && w.op === "insert");
+    expect(consentCalls[0]!.order).toBeGreaterThan(insertAt);
+  });
+
+  it("passes no consent when the body has none (box unticked or never shown)", async () => {
+    await POST(signRequest(signed));
+    expect(consentCalls[0]!.input).toMatchObject({ marketingConsent: undefined });
+  });
+
+  it("never calls the consent writer for a refused signing", async () => {
+    await POST(
+      signRequest({
+        ...signed,
+        expectedContractHash: "HASH_OLD",
+        marketingConsent: { language: "en" },
+      }),
+    );
+    await POST(signRequest({ ...VALID, marketingConsent: { language: "en" } }));
+    expect(consentCalls).toHaveLength(0);
+  });
+
+  it("keeps the signing even if the consent writer throws", async () => {
+    consentThrows = true;
+    const res = await POST(signRequest({ ...signed, marketingConsent: { language: "en" } }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ signatureId: "sig-1" });
   });
 });
