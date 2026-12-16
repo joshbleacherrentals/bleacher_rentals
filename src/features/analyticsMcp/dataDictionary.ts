@@ -155,8 +155,9 @@ export const BUSINESS_RULES: BusinessRule[] = [
   },
   {
     topic: "Distances and times",
-    rule: "WorkTrackers.distance_meters / drive_minutes = the loaded haul, pickup to dropoff (miles = m / 1609.34). deadhead_in_* = empty drive to the pickup (from home or the previous trip); return_home_* = empty drive home after the day's last trip. Each driven km belongs to one tracker. These come from Google; the deadhead/return columns are only filled by the auto planner.",
-    source: "supabase/migrations/20261125120000_auto_work_trackers_model_fields.sql",
+    rule: "WorkTrackers.distance_meters / drive_minutes = the loaded haul, pickup to dropoff (miles = m / 1609.34). deadhead_in_* = empty drive to the pickup (from home or the previous trip); return_home_* = empty drive home after the day's last trip. Each driven km belongs to one tracker. These come from Google (traffic-unaware, so the same addresses give the same numbers); the work tracker modal keeps the saved distance/time, asking Google again only when the pickup or dropoff changes, and recalculates pay_cents only when the trip or the driver changes (not when a driver's rates change later). The deadhead/return columns are only filled by the auto planner.",
+    source:
+      "supabase/migrations/20261125120000_auto_work_trackers_model_fields.sql, src/features/workTrackers/util/tripRoute.ts",
   },
   {
     topic: "Driver scorecard",
