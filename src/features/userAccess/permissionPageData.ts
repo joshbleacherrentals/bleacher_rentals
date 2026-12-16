@@ -503,7 +503,7 @@ export const PERMISSIONS: PermissionEntry[] = [
   {
     label: "Send To Client",
     description:
-      "The Send button on a quote: it shows the email that goes to the customer and sends it with the quote PDF attached. The same screen opens right after a quote is marked Lost, with the office's Quote lost email (no PDF): press Send to tell the customer, or Don't send to skip it — the quote stays Lost either way.",
+      "The Send button on a quote: it shows the email that goes to the customer and sends it with the quote PDF attached. Sending a quote that is New moves it to Quote Sent, whether it is sent from the quote form or from the quote page, and this is written to its Log. The same screen opens right after a quote is marked Lost, with the office's Quote lost email (no PDF): press Send to tell the customer, or Don't send to skip it — the quote stays Lost either way.",
     category: "Day to Day Operations",
     roles: {
       admin: full(

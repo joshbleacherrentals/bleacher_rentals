@@ -3,6 +3,7 @@ import {
   allowedStatuses,
   assertStatusTransition,
   canTransition,
+  statusAfterSend,
   statusLabel,
 } from "./statusTransitions";
 
@@ -65,5 +66,22 @@ describe("statusLabel", () => {
     expect(statusLabel("unsigned_changes")).toBe("Unsigned Changes");
     expect(statusLabel("weird")).toBe("weird");
     expect(statusLabel(null)).toBe("Unknown");
+  });
+});
+
+describe("statusAfterSend", () => {
+  it("moves a New quote to Quote Sent when the quote is sent", () => {
+    expect(statusAfterSend("quote", "draft")).toBe("quoted");
+  });
+
+  it("leaves every other status alone", () => {
+    for (const s of ["quoted", "booked", "unsigned_changes", "lost", null]) {
+      expect(statusAfterSend("quote", s)).toBeNull();
+    }
+  });
+
+  it("never changes the status for the rejection email", () => {
+    expect(statusAfterSend("rejection", "draft")).toBeNull();
+    expect(statusAfterSend("rejection", "lost")).toBeNull();
   });
 });

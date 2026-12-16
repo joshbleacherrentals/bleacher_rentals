@@ -136,7 +136,7 @@ export async function runSend(params: {
   const result = await post(params.eventId, input);
   if (!result.ok) {
     return params.onBeforeSend
-      ? { ok: false, message: `Saved as Quoted, but the email did not send: ${result.message}` }
+      ? { ok: false, message: `Marked Quote Sent, but the email did not send: ${result.message}` }
       : result;
   }
 

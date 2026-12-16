@@ -1,4 +1,5 @@
 import type { QuoteStatus } from "../types/quoteTypes";
+import type { SendKind } from "./sendQuote";
 
 /**
  * How a quote's status may move. The stored values are `draft`, `quoted`, `booked`,
@@ -50,4 +51,13 @@ export function allowedStatuses(from: string | null | undefined): QuoteStatus[] 
 export function assertStatusTransition(from: string | null | undefined, to: QuoteStatus): void {
   if (canTransition(from, to)) return;
   throw new Error(`A quote that is ${statusLabel(from)} cannot be changed to ${statusLabel(to)}.`);
+}
+
+/**
+ * The status a quote moves to when its email is sent, or null to leave it as it is. Sending the
+ * quote is what makes a New quote Quote Sent, wherever it is sent from (the quote form or the quote
+ * page). A quote already past New keeps its status, and the rejection email never changes it.
+ */
+export function statusAfterSend(kind: SendKind, status: string | null): QuoteStatus | null {
+  return kind === "quote" && status === "draft" ? "quoted" : null;
 }

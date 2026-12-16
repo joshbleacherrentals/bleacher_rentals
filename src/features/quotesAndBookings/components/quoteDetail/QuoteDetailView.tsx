@@ -38,6 +38,8 @@ import { getAmRoleForZone } from "@/features/userAccess/logic/getAmRoleForZone";
 import { db } from "@/components/providers/SystemProvider";
 import { expect, useTypedQuery } from "@/lib/powersync/typedQuery";
 import { logQuoteSentLocal } from "../../db/logQuoteSentLocal";
+import { changeQuoteStatus } from "../../db/changeQuoteStatus";
+import { statusAfterSend } from "../../utils/statusTransitions";
 import { SendQuoteDialog } from "../sendQuote/SendQuoteDialog";
 import { cleanRecipients, type SendKind } from "../../utils/sendQuote";
 import { formatInvoiceNumber } from "../../utils/invoiceNumber";
@@ -168,6 +170,7 @@ export function QuoteDetailView({ eventId }: { eventId: string }) {
   };
 
   const sendRecipients = cleanRecipients([quote?.contact?.email, quote?.financeContact?.email]);
+  const sendStatus = statusAfterSend(sendKind, quote?.eventStatus ?? null);
 
   const handleSendToClient = () => {
     if (sendRecipients.length === 0) {
@@ -355,6 +358,22 @@ export function QuoteDetailView({ eventId }: { eventId: string }) {
         eventId={eventId}
         recipientEmails={sendRecipients}
         kind={sendKind}
+        // Sending a New quote makes it Quote Sent, as Send on the quote form does.
+        onBeforeSend={
+          sendStatus
+            ? () =>
+                changeQuoteStatus(
+                  {
+                    eventId,
+                    from: quote.eventStatus,
+                    to: sendStatus,
+                    refreshAlerts: can.refreshAlerts,
+                  },
+                  supabase,
+                  perms.userId,
+                )
+            : undefined
+        }
         onSent={(sent, addedFiles) =>
           logQuoteSentLocal({
             eventId,
