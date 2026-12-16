@@ -72,6 +72,11 @@ export type BleacherEvent = {
   isMaintenance?: boolean;
   isSubrental?: boolean;
   alertCount?: number;
+  /**
+   * Days the event's deposit has been overdue, set only for the roles that read money and only
+   * when the event is in the Deposits list of Collections. Absent: no coin.
+   */
+  depositOverdueDays?: number;
   // Mark spans injected from current selection (not yet persisted)
   isSelected?: boolean;
 };
