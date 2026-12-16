@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth } from "@/features/userAccess/logic/requireAuth";
 import { buildRoutesWaypoint } from "./waypoint";
+import { formatRouteDistance, formatRouteDuration } from "@/features/workTrackers/util/tripRoute";
 
 export async function GET(req: NextRequest) {
   try {
@@ -87,10 +88,9 @@ export async function GET(req: NextRequest) {
   const kilometers = distanceMeters ? distanceMeters / 1000 : null;
 
   // Format for display
-  const durationText = durationSeconds ? formatDuration(durationSeconds) : null;
-  const distanceText = distanceMeters
-    ? `${miles?.toFixed(1)} mi (${kilometers?.toFixed(1)} km)`
-    : null;
+  // Same text the work tracker modal shows for a saved route (util/tripRoute.ts).
+  const durationText = durationSeconds ? formatRouteDuration(durationSeconds) : null;
+  const distanceText = distanceMeters ? formatRouteDistance(distanceMeters) : null;
 
   // Normalize a compact payload
   const payload = {
@@ -106,14 +106,4 @@ export async function GET(req: NextRequest) {
   };
 
   return NextResponse.json(payload);
-}
-
-function formatDuration(seconds: number): string {
-  const hours = Math.floor(seconds / 3600);
-  const mins = Math.floor((seconds % 3600) / 60);
-
-  if (hours > 0) {
-    return mins > 0 ? `${hours} hr ${mins} min` : `${hours} hr`;
-  }
-  return `${mins} min`;
 }
