@@ -6,8 +6,8 @@ import { bookedAtDay, bookedAtFromDay, formatBookedDay } from "../utils/bookedAt
 import { logSingleChange } from "./logEventChanges";
 
 /**
- * Sets the booked date of a quote from the date button on the quote page: an event that moved
- * between statuses has lost its `booked_at` (changeQuoteStatus), and this puts the right day back.
+ * Sets the booked date of a quote from the date button on the quote page, to correct the day it
+ * was booked. It is the only thing that changes a booked date: status changes keep it.
  * Written through the local database like any other edit, so the page follows by itself.
  *
  * The chosen day (`YYYY-MM-DD`) is saved at 12:00 in `timezone`, the app's timezone (see
