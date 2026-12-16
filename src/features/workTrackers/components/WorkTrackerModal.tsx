@@ -18,6 +18,13 @@ import { Tables } from "../../../../database.types";
 import { fetchDriverPaymentData } from "@/app/team/_lib/db";
 import { readBleacherOptions } from "@/features/workTrackers/db/readBleacherOptions";
 import { toLatLngString, describeDriverPay, describeDeadheadPay } from "../util";
+import {
+  autoPayInputsKey,
+  decideAutoPay,
+  savedTripRoute,
+  type AutoPayGate,
+  type LoadedTripRoute,
+} from "../util/tripRoute";
 import RouteMapPreview from "./RouteMapPreview";
 import { useClerkSupabaseClient } from "@/utils/supabase/useClerkSupabaseClient";
 import WorkTrackerStatusBadge from "./WorkTrackerStatusBadge";
@@ -179,6 +186,11 @@ export default function WorkTrackerModal({
   // hand-edited or button-triggered.
   const autoHaulingLineItemIdRef = useRef<string | null>(null);
   const autoDeadheadLineItemIdRef = useRef<string | null>(null);
+  // The saved tracker's addresses and route as loaded: while the addresses are unchanged its saved
+  // distance and time are reused instead of asking Google again (see util/tripRoute.ts).
+  const [loadedRoute, setLoadedRoute] = useState<LoadedTripRoute | null>(null);
+  // Which pay inputs the automatic Hauling/Deadhead amounts were last worked out from.
+  const autoPayGateRef = useRef<AutoPayGate | null>(null);
 
   // Fetch available work tracker types (local-first via PowerSync)
   const { types: workTrackerTypes } = useWorkTrackerTypes();
@@ -237,10 +249,22 @@ export default function WorkTrackerModal({
   };
 
   // Try lat/lng first, fallback to address string
-  const origin = toLatLngString(pickUpAddress ?? undefined) || formatAddressString(pickUpAddress);
-  const dest = toLatLngString(dropOffAddress ?? undefined) || formatAddressString(dropOffAddress);
+  const routeEndpoint = (addr: AddressData | null): string =>
+    toLatLngString(addr ?? undefined) || formatAddressString(addr);
+  const origin = routeEndpoint(pickUpAddress);
+  const dest = routeEndpoint(dropOffAddress);
 
-  const distanceQueryEnabled = Boolean(origin && dest) && !isSingleFieldSetType;
+  // A saved tracker's addresses are only known once it has loaded; until then `origin`/`dest` may
+  // still hold the previously opened tracker's, so neither Google nor the saved route is used.
+  const openingNew = selectedWorkTracker?.id === "-1";
+  const routeReady =
+    !isSingleFieldSetType &&
+    (openingNew ||
+      (!!selectedWorkTracker && loadedRoute?.workTrackerId === selectedWorkTracker.id));
+  const savedRoute = routeReady
+    ? savedTripRoute(loadedRoute, { workTrackerId: selectedWorkTracker?.id, origin, dest })
+    : null;
+  const distanceQueryEnabled = routeReady && Boolean(origin && dest) && !savedRoute;
 
   // Debug logging (disabled — was noisy on every render)
   // console.log("Distance Query Debug:", {
@@ -254,9 +278,9 @@ export default function WorkTrackerModal({
   // });
 
   const {
-    data: leg,
-    isFetching: isLegFetching,
-    error: legErr,
+    data: googleLeg,
+    isFetching: isGoogleLegFetching,
+    error: googleLegErr,
   } = useQuery({
     queryKey: ["gmaps-distance", origin, dest],
     enabled: distanceQueryEnabled,
@@ -276,6 +300,9 @@ export default function WorkTrackerModal({
       }>;
     },
   });
+  const leg = savedRoute ?? (distanceQueryEnabled ? googleLeg : undefined);
+  const isLegFetching = distanceQueryEnabled && isGoogleLegFetching;
+  const legErr = distanceQueryEnabled ? googleLegErr : null;
 
   useEffect(() => {
     setWorkTracker(selectedWorkTracker);
@@ -699,6 +726,7 @@ export default function WorkTrackerModal({
       setInitialStatus("draft");
       setPickUpAddress(null);
       setDropOffAddress(null);
+      setLoadedRoute(null);
       initialSnapshotRef.current = buildWorkTrackerSnapshot(selectedWorkTracker, null, null);
       // The "Trip" default is applied by the effect above once the types load — deliberately not
       // duplicated here, so `workTrackerTypes` can stay out of this effect's deps. It re-emits
@@ -729,6 +757,18 @@ export default function WorkTrackerModal({
       );
       setPickUpAddress(nextPickupAddress);
       setDropOffAddress(nextDropoffAddress);
+      const loadedTracker = fetchedWorkTracker.workTracker;
+      setLoadedRoute(
+        loadedTracker
+          ? {
+              workTrackerId: loadedTracker.id,
+              origin: routeEndpoint(nextPickupAddress),
+              dest: routeEndpoint(nextDropoffAddress),
+              distanceMeters: loadedTracker.distance_meters,
+              driveMinutes: loadedTracker.drive_minutes,
+            }
+          : null,
+      );
     }
   }, [selectedWorkTracker, fetchedWorkTracker]);
 
@@ -911,8 +951,23 @@ export default function WorkTrackerModal({
   // Keep the auto-managed Hauling/Deadhead line items' amounts in step with
   // payBreakdown/deadheadBreakdown — themselves derived from pickup/dropoff (via
   // `leg`) and the selected driver (via `driverPaymentData`) — instead of
-  // requiring their own calculate button.
+  // requiring their own calculate button. A saved tracker opened on its saved route keeps the
+  // amounts it was saved with; they are only recalculated once the trip or the driver changes.
+  const autoPayKey =
+    selectedWorkTracker && (isNew || !isLineItemsLoading)
+      ? autoPayInputsKey(leg, driverPaymentData)
+      : null;
   useEffect(() => {
+    if (!selectedWorkTracker) return;
+    const decision = decideAutoPay(
+      autoPayGateRef.current,
+      selectedWorkTracker.id,
+      autoPayKey,
+      !isNew && savedRoute !== null,
+    );
+    autoPayGateRef.current = decision.next;
+    if (!decision.apply) return;
+
     const haulingId = autoHaulingLineItemIdRef.current;
     const deadheadId = autoDeadheadLineItemIdRef.current;
     if ((!haulingId || !payBreakdown) && (!deadheadId || !deadheadBreakdown)) return;
@@ -938,7 +993,9 @@ export default function WorkTrackerModal({
         return item;
       }),
     );
-  }, [payBreakdown, deadheadBreakdown]);
+    // Runs when the pay inputs change (`autoPayKey`), which also covers the breakdowns.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoPayKey, selectedWorkTracker?.id]);
 
   const lineItemsTotalCents = useMemo(
     () => calculateWorkTrackerLineItemsTotalCents(lineItems),
