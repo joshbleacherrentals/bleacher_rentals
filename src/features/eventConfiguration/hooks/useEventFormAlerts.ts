@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo } from "react";
-import { useCurrentEventStore } from "../state/useCurrentEventStore";
+import { useCurrentEventStore, type CurrentEventStore } from "../state/useCurrentEventStore";
 import { usePsEventsQuery } from "@/features/dashboard/db/hooks/powersync/usePsEvents";
 import { usePsBleacherEventsQuery } from "@/features/dashboard/db/hooks/powersync/usePsBleacherEvents";
 import { usePsBleachersQuery } from "@/features/dashboard/db/hooks/powersync/usePsBleachers";
@@ -10,6 +10,7 @@ import type { AlertPayload, InMemoryAlertContext } from "@/features/alerts/types
 import { calculateBestHue } from "@/features/dashboard/functions";
 import { mergeAlertFamily, sameAlertList } from "./alertFamilies";
 import { isPastBusinessDate } from "@/features/alerts/util/pastAlerts";
+import { setEventHue } from "../functions/saveEventPanelChange";
 
 /**
  * Computes the event form's in-memory alerts from live PowerSync data.
@@ -76,10 +77,31 @@ export function useEventFormAlerts() {
   // one place that turns "the event changed" into derived form state.
   useEffect(() => {
     if (isLoading) return;
-    if (!event.eventStart || !event.eventEnd) return;
-    if (event.hslHue !== null) return;
-
-    const newHue = calculateBestHue(event, allEvents);
-    if (newHue !== null) useCurrentEventStore.getState().setField("hslHue", newHue);
+    assignMissingHue(event, allEvents);
   }, [isLoading, event, allEvents]);
+}
+
+/**
+ * Gives the open event a hue when it has none: shown in the form and saved to the row.
+ *
+ * It used to be shown only, so the dashboard kept drawing the booked event solid grey (EventBody's
+ * fallback) while this form showed it in colour. A new, unsaved event has no id yet:
+ * createQuoteEvent gives it a hue when it is inserted.
+ */
+export function assignMissingHue(
+  event: Pick<CurrentEventStore, "eventUuid" | "eventStart" | "eventEnd" | "hslHue">,
+  allEvents: Parameters<typeof calculateBestHue>[1],
+): void {
+  if (!event.eventStart || !event.eventEnd) return;
+  if (event.hslHue !== null) return;
+
+  const newHue = calculateBestHue(event, allEvents);
+  if (newHue === null) return;
+  useCurrentEventStore.getState().setField("hslHue", newHue);
+
+  if (event.eventUuid) {
+    setEventHue({ eventUuid: event.eventUuid, hslHue: newHue }).catch((error) =>
+      console.error("Could not save the event colour", error),
+    );
+  }
 }
