@@ -20,7 +20,7 @@ export const SCORECARD_TEMPLATES: Record<
   "quotes-signed": {
     label: "Quotes Signed",
     description:
-      "Showing all events with a Booked At date within the selected period. The scorecard counts rows where Booked At falls in the range.",
+      "Showing all booked events with a Booked At date within the selected period. The scorecard counts rows where Booked At falls in the range.",
   },
   "value-of-quotes-sent": {
     label: "Value of Quotes Sent",
@@ -30,7 +30,7 @@ export const SCORECARD_TEMPLATES: Record<
   "value-of-quotes-signed": {
     label: "Value of Quotes Signed",
     description:
-      "Showing all events with a Booked At date within the selected period. The scorecard sums the contract revenue of those events.",
+      "Showing all booked events with a Booked At date within the selected period. The scorecard sums the contract revenue of those events.",
   },
   revenue: {
     label: "Revenue",
@@ -128,9 +128,9 @@ export function filtersForTemplate(
     case "value-of-quotes-sent":
       return { ...base, quoteSentFrom: from, quoteSentTo: effectiveTo };
     case "quotes-signed":
-      return { ...base, bookedFrom: from, bookedTo: effectiveTo };
     case "value-of-quotes-signed":
-      return { ...base, bookedFrom: from, bookedTo: effectiveTo };
+      // A quote keeps its first booked date when it is sent again, so only booked quotes count.
+      return { ...base, statuses: ["booked"], bookedFrom: from, bookedTo: effectiveTo };
     case "revenue":
       return { ...base, statuses: ["booked"], eventFrom: from, eventTo: effectiveTo };
   }

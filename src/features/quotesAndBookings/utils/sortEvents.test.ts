@@ -119,18 +119,22 @@ describe("sortEvents", () => {
   it("sorts booked date chronologically, unbooked last", () => {
     const events = [
       makeEvent({ id: "unbooked" }),
-      makeEvent({ id: "early", booked_at: "2026-02-01T00:00:00Z" }),
-      makeEvent({ id: "late", booked_at: "2026-05-01T00:00:00Z" }),
+      makeEvent({ id: "early", event_status: "booked", booked_at: "2026-02-01T00:00:00Z" }),
+      makeEvent({ id: "late", event_status: "booked", booked_at: "2026-05-01T00:00:00Z" }),
+      // Sent again after signing: it keeps its booked date, but is not booked now.
+      makeEvent({ id: "resent", event_status: "quoted", booked_at: "2026-09-01T00:00:00Z" }),
     ];
     expect(sortBy(events, { key: "booked_at", direction: "desc" })).toEqual([
       "late",
       "early",
       "unbooked",
+      "resent",
     ]);
     expect(sortBy(events, { key: "booked_at", direction: "asc" })).toEqual([
       "early",
       "late",
       "unbooked",
+      "resent",
     ]);
   });
 

@@ -60,9 +60,9 @@ export const BUSINESS_RULES: BusinessRule[] = [
   // --- Sales ---
   {
     topic: "Event status",
-    rule: "Events.event_status: draft = 'New', not sent yet; quoted = 'Quote Sent' (sending a draft quote to the client, from the quote form or the quote page, makes it quoted; until December 2026 a send from the quote page left it draft, so an older draft row can have an EventChangeLog field_name = 'email_sent' row and in fact have been sent); booked = 'Quote Signed' (a sale); unsigned_changes = was booked, then the contract was edited after signing (still a sale awaiting re-signature); lost = 'Lost' (lost_reason says why; null on older rows = not recorded). An event never goes back to draft. booked_at is stamped when the status becomes booked and is cleared if it leaves booked/unsigned_changes, so lost events have no booked_at. quote_sent_at is stamped once, the first time the event leaves draft, and never changes (older rows were backfilled from created_at).",
+    rule: "Events.event_status: draft = 'New', not sent yet; quoted = 'Quote Sent' (sending a draft quote to the client, from the quote form or the quote page, makes it quoted; until December 2026 a send from the quote page left it draft, so an older draft row can have an EventChangeLog field_name = 'email_sent' row and in fact have been sent); booked = 'Quote Signed' (a sale); unsigned_changes = was booked, then the contract was edited after signing (still a sale awaiting re-signature); lost = 'Lost' (lost_reason says why; null on older rows = not recorded). An event never goes back to draft. booked_at is the day the event was first signed: stamped when the status becomes booked and it has none yet (signing again after unsigned_changes or quoted keeps the original day), never cleared by a status change (a booked event that goes back to quoted, unsigned_changes or lost keeps it, and keeps the same day if booked again; older lost events may have a null booked_at, from before this rule). A quoted or lost event can therefore carry a stale booked_at: treat booked_at as a sale only while event_status is booked (or unsigned_changes). quote_sent_at is stamped once, the first time the event leaves draft, and never changes (older rows were backfilled from created_at).",
     source:
-      "src/features/quotesAndBookings/utils/statusTransitions.ts, src/features/quotesAndBookings/db/changeQuoteStatus.ts, supabase/migrations/20260212175842_scorecard.sql",
+      "src/features/quotesAndBookings/utils/statusTransitions.ts, src/features/quotesAndBookings/db/changeQuoteStatus.ts, supabase/migrations/20261216120000_booked_at_keeps_first_signing.sql",
   },
   {
     topic: "Event total and tax",
@@ -71,7 +71,7 @@ export const BUSINESS_RULES: BusinessRule[] = [
   },
   {
     topic: "Sales scorecard KPIs (the /scorecard page)",
-    rule: "All over Events with deleted = false. Quotes Sent = count by quote_sent_at in the period (any status). Value of Quotes = sum contract_revenue_cents by quote_sent_at. Sales (Quotes Signed) = count by booked_at in the period (any status). Value of Sales = sum contract_revenue_cents by booked_at. Revenue = sum contract_revenue_cents where event_status = 'booked' by event_start (so unsigned_changes is excluded). Driver Pay = sum WorkTrackers.pay_cents by WorkTrackers.date, no status filter. Gross Margin % = (Revenue − Driver Pay) / Revenue × 100 (0 when Revenue is 0). Caveats: these include tax and add CAD to USD with no conversion. Per account manager: events whose created_by_user_uuid is the manager's Users.id (the quote owner); driver pay of trackers whose Drivers.account_manager_uuid is that manager. Targets are in ScorecardTargets.",
+    rule: "All over Events with deleted = false. Quotes Sent = count by quote_sent_at in the period (any status). Value of Quotes = sum contract_revenue_cents by quote_sent_at. Sales (Quotes Signed) = count where event_status = 'booked' by booked_at in the period. Value of Sales = sum contract_revenue_cents where event_status = 'booked' by booked_at. Revenue = sum contract_revenue_cents where event_status = 'booked' by event_start (so unsigned_changes is excluded). Driver Pay = sum WorkTrackers.pay_cents by WorkTrackers.date, no status filter. Gross Margin % = (Revenue − Driver Pay) / Revenue × 100 (0 when Revenue is 0). Caveats: these include tax and add CAD to USD with no conversion. Per account manager: events whose created_by_user_uuid is the manager's Users.id (the quote owner); driver pay of trackers whose Drivers.account_manager_uuid is that manager. Targets are in ScorecardTargets.",
     source:
       "src/features/quotesAndBookings/utils/scorecardTemplates.ts, src/features/scorecard/hooks/accountManager/useAccountManagerScorecard.ts, src/features/scorecard/util/scorecardAggregation.ts",
   },
@@ -223,7 +223,8 @@ export const DATA_DICTIONARY: DataDictionary = {
       contract_revenue_cents: "Grand total INCLUDING tax, in the sales office's currency.",
       tax_amount_cents: "Saved tax (may be a manual override, is_tax_overridden).",
       tax_percent: "Tax rate in percent (13 = 13%).",
-      booked_at: "When it became booked (signed). Null unless booked / unsigned_changes.",
+      booked_at:
+        "When it was first booked (signed); never cleared by a status change, so a quoted or lost event may keep it. Null for never-booked events. Count it as a sale only while event_status is booked / unsigned_changes.",
       quote_sent_at: "When the quote was first sent. Never changes after.",
       signing_likelihood:
         "The salesperson's estimate that the client signs, a whole number 0-100 (percent). NULL = not set, the value of every event until someone types one (0 is a real estimate, not 'missing'). Typed by hand on the quote page, and only while the event is draft or quoted; the number is kept, not cleared, when the event later becomes booked or lost, so do not read it as a forecast for booked or lost events.",
