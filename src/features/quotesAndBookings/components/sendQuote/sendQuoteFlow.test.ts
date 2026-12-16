@@ -65,7 +65,7 @@ describe("runSend", () => {
     });
     expect(result).toEqual({
       ok: false,
-      message: "Saved as Quoted, but the email did not send: No template",
+      message: "Marked Quote Sent, but the email did not send: No template",
     });
   });
 
