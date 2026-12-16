@@ -6,6 +6,7 @@ import { QuotePdfDocument } from "@/features/quotesAndBookings/pdf/QuotePdfDocum
 import { logSingleChange } from "@/features/quotesAndBookings/db/logEventChanges";
 import { sendTriggerEmail } from "@/features/automaticEmails/server/sendTriggerEmail";
 import { QUOTE_SIGNED_CLIENT, QUOTE_SIGNED_AM } from "@/features/automaticEmails/triggers";
+import { recordMarketingConsent } from "@/features/marketingConsent/server/recordMarketingConsent";
 
 // Signing renders and uploads the signed PDF (~8 s), then sends the client and account-manager
 // emails. On the 10 s default Vercel killed the request before the last email went out, so account
@@ -114,6 +115,19 @@ export async function POST(req: NextRequest) {
     "booked",
     "status_change",
   );
+
+  // The optional marketing-email box (CASL): stored only now that the signature exists, only when
+  // the customer ticked it, and never able to fail or delay the signing beyond one insert.
+  // docs/specs/marketing-consent-03-record-on-signing.md.
+  try {
+    await recordMarketingConsent(supabase, {
+      eventId,
+      signatureId: data.id,
+      marketingConsent: body.marketingConsent,
+    });
+  } catch (e) {
+    console.error("[marketing-consent] unexpected failure (signature still saved):", e);
+  }
 
   // Generate and store the signed PDF. Keep the rendered doc + buffer around so
   // the automated email can reuse them without re-rendering.

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  companyFullAddress,
   formatQuoteDate,
   formatQuoteDateRange,
   formatQuoteDateTime,
@@ -115,5 +116,18 @@ describe("formatQuoteMoney", () => {
     expect(formatQuoteMoney(123456789, "CAD", "fr")).toBe(
       `1${NBSP}234${NBSP}567,89${NBSP}$${NBSP}CA`,
     );
+  });
+});
+
+describe("companyFullAddress (the page header's address text)", () => {
+  it("prints the street, then the zip after a comma", () => {
+    expect(
+      companyFullAddress({ street: "2454 Nixon Road, Simcoe, ON, Canada", zip: "N3Y 4K6" }),
+    ).toBe("2454 Nixon Road, Simcoe, ON, Canada, N3Y 4K6");
+  });
+
+  it("prints only the street when there is no zip, and nothing when there is neither", () => {
+    expect(companyFullAddress({ street: "100 Main St", zip: "" })).toBe("100 Main St");
+    expect(companyFullAddress({ street: "", zip: "" })).toBe("");
   });
 });
