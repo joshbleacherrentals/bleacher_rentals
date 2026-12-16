@@ -159,6 +159,10 @@ export default function WorkTrackerModal({
   const dropoffAddress = useAddressFromUuid(selectedWorkTracker?.dropoff_address_uuid ?? null);
   const [pickUpAddress, setPickUpAddress] = useState<AddressData | null>(pickupAddress);
   const [dropOffAddress, setDropOffAddress] = useState<AddressData | null>(dropoffAddress);
+  // A field holds text that was typed but not picked from the list. Only a picked address becomes
+  // the tracker's address, so Save refuses until the user picks one (or empties the field).
+  const [pickupTextUnselected, setPickupTextUnselected] = useState(false);
+  const [dropoffTextUnselected, setDropoffTextUnselected] = useState(false);
 
   const [initialStatus, setInitialStatus] = useState<Tables<"WorkTrackers">["status"]>(
     selectedWorkTracker?.status ?? "draft",
@@ -1059,6 +1063,13 @@ export default function WorkTrackerModal({
       return;
     }
 
+    // Before the "no changes" check: typed text is not a change until it is picked, and saying so is
+    // the real reason nothing would be saved.
+    if (pickupTextUnselected || dropoffTextUnselected) {
+      createErrorToast(["Choose the address from the list before saving."]);
+      return;
+    }
+
     const before = initialSnapshotRef.current;
     const after = buildWorkTrackerSnapshot(workTracker, pickUpAddress, dropOffAddress);
     const fieldChangeType =
@@ -1407,6 +1418,8 @@ export default function WorkTrackerModal({
                               <div className="flex flex-row gap-2 items-center">
                                 <AddressAutocomplete
                                   className="bg-white"
+                                  requireSelection
+                                  onUnselectedTextChange={setPickupTextUnselected}
                                   onAddressSelect={(data) =>
                                     setPickUpAddress({
                                       ...data,
@@ -1556,6 +1569,8 @@ export default function WorkTrackerModal({
                             <div className="flex flex-row gap-2 items-center">
                               <AddressAutocomplete
                                 className="bg-white"
+                                requireSelection
+                                onUnselectedTextChange={setDropoffTextUnselected}
                                 onAddressSelect={(data) =>
                                   setDropOffAddress({
                                     ...data,
