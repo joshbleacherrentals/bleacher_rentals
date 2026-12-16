@@ -1,9 +1,9 @@
 # Marketing consent 03 — record the consent when the customer signs
 
-Status: **DRAFT 2026-12-16, awaiting "Approved"**. Part 3 of 3 of
+Status: **IMPLEMENTED 2026-12-16** (approved the same day; e2e written, not run). Part 3 of 3 of
 [marketing-consent-plan](marketing-consent-plan.md) (decisions D1 to D14 and the facts are there).
 Needs specs 01 (the table) and 02 (the functions, the page's request body). No decision is open here;
-only the French text is BLOCKED (plan D5). One logic, one commit.
+the French text was added on 2026-12-16 (plan D5). One logic, one commit.
 
 ## 0. What this spec does
 
@@ -124,7 +124,7 @@ tests of the public page (model: `firstInstallmentOnSigning.public.spec.ts`):
 - S6. Ticking then unticking before Sign stores nothing.
 - S7. The box is separate from the contract: signing works with the box shown and unticked, and the Sign
   button's enabled state does not depend on it.
-- S8. French: when French is chosen, the French label is shown (**BLOCKED** until the text exists).
+- S8. French: for a contact whose language is French the French label is shown, and the stored record is French.
 
 The helpers read the rows with the service role in the test, as the other public specs do. The e2e needs a local
 database after `supabase db reset` (migration of spec 01).

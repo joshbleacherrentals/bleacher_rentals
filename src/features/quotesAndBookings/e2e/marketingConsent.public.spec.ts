@@ -214,6 +214,34 @@ test("a contact with no email is not offered the box", async ({ page }) => {
   }
 });
 
-// BLOCKED until the user supplies the French text (docs/specs/marketing-consent-plan.md D5): until
-// then a French page shows no box at all, which is what the first assertion would check.
-test.fixme("S8: with French chosen the French label is shown", async () => {});
+test("S8: a customer on the French page sees the French label and the stored proof is French", async ({
+  page,
+}) => {
+  const FR_LABEL =
+    "Oui, envoyez-moi par courriel des conseils de planification d'événements, des idées d'aménagement des places assises et des offres spéciales de Bleacher Rentals. Je peux me désabonner en tout temps.";
+  let f: Fixture | null = null;
+  try {
+    const quote = await createQuote();
+    const termsId = await assignTerms(quote.eventId);
+    const contactId = await giveEventContact(quote.eventId, "s8-consent@example.com", "french");
+    f = { quote, termsId, contactId };
+
+    await openSignTab(page, quote.eventId);
+    await expect(page.getByText(FR_LABEL)).toBeVisible();
+    await expect(page.getByTestId("marketing-consent-checkbox")).not.toBeChecked();
+
+    await page.locator('input[placeholder="Nom complet"]:visible').fill("Jeanne Cliente");
+    await page.getByTestId("marketing-consent-checkbox").check();
+    const signed = page.waitForResponse(
+      (r) => r.url().includes("/api/contracts/sign") && r.request().method() === "POST",
+    );
+    await page.getByRole("button", { name: "Signer le contrat" }).click();
+    expect((await signed).status()).toBe(200);
+
+    const rows = await consentRows(quote.eventId);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ language: "fr", consent_text: FR_LABEL });
+  } finally {
+    await drop(f, true);
+  }
+});

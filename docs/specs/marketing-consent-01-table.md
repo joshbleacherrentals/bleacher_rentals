@@ -1,6 +1,7 @@
 # Marketing consent 01 — the `MarketingConsents` table
 
-Status: **DRAFT 2026-12-16, awaiting "Approved"**. Part 1 of 3 of
+Status: **IMPLEMENTED 2026-12-16** (approved the same day; SQL test 8 of 8 and 5 mutations red; the
+migration is not applied to any database yet). Part 1 of 3 of
 [marketing-consent-plan](marketing-consent-plan.md); the plan holds the decisions (D1 to D14) and the
 facts. Nothing else of the series is needed to build this spec. One logic, one commit.
 

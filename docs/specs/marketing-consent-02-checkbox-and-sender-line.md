@@ -1,10 +1,9 @@
 # Marketing consent 02 — the checkbox and the sender line
 
-Status: **DRAFT 2026-12-16, awaiting "Approved"**. Part 2 of 3 of
+Status: **IMPLEMENTED 2026-12-16** (approved the same day). Part 2 of 3 of
 [marketing-consent-plan](marketing-consent-plan.md) (decisions D1 to D14 and the facts are there).
 Needs nothing from spec 01 to be built (it only reads the table, which spec 01 creates; the offer
-check is tested with a fake). The French text of the checkbox is **BLOCKED** (plan D5): the user
-supplies it, and the French string is added only then. One logic, one commit.
+check is tested with a fake). The French text of the checkbox was added on 2026-12-16 (plan D5). One logic, one commit.
 
 ## 0. What this spec does
 
@@ -98,9 +97,10 @@ more.) The one place that resolves the contact lives in a small server helper
   checkbox is.
 - **Not tied to signing:** the Sign button's `disabled` rule is untouched (still only the typed name and
   `signing`). The tick is read only when the button is pressed.
-- **Text:** `quoteStrings.ts` gets `marketingConsentLabel` with
+- **Text:** a `marketingConsentLabel(language)` in `marketingConsent/consentText.ts` (not in
+  `quoteStrings.ts`, so the stored proof is the exact string) with
   `en: "Yes, send me event planning tips, seating ideas and special offers from Bleacher Rentals by email. I can unsubscribe at any time."`
-  and `fr`: **BLOCKED until the user gives it**. The sender line has no translatable words
+  and the French translation of plan D5. The sender line has no translatable words
   (name, address, phone, host), so it needs no key. `noHardcodedText.test.ts` must stay green (no literal
   in the markup).
 - **Language switch:** the label follows `data.language`, as the other strings do; a switch while the box
@@ -128,7 +128,7 @@ Vitest, plain functions and `renderToStaticMarkup` (the repo has no DOM test set
    with a consent for the current email, `true` with a consent for an older email, `false` with no email,
    `false` for a deleted contact, `false` when a query errors; the finance contact is used when set; the
    response holds no email.
-7. The `quoteStrings` tests: every key has `en`; the new one's French text is added when supplied.
+7. `consentText` tests: the exact English text and the French text; each language has one.
 8. `noHardcodedText` stays green.
 
 E2E, written in spec 03 (they need the write).

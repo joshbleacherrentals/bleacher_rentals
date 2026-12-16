@@ -112,13 +112,15 @@ describe("recordMarketingConsent", () => {
     expect(writes).toHaveLength(0);
   });
 
-  it("stores nothing in French while there is no French text", async () => {
+  it("stores the French text when the customer saw the page in French", async () => {
     const { client, writes } = setup();
     expect(await recordMarketingConsent(client, input({ language: "fr" }))).toEqual({
-      stored: false,
-      reason: "no_text",
+      stored: true,
     });
-    expect(writes).toHaveLength(0);
+    expect(writes[0]!.payload).toMatchObject({
+      language: "fr",
+      consent_text: MARKETING_CONSENT_LABEL.fr,
+    });
   });
 
   it("stores nothing when the contact already consented for the current email", async () => {

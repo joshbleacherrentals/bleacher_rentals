@@ -29,7 +29,11 @@ export type ConsentRow = {
 };
 
 /** A fresh contact with an email (null for none), shown as the client of the event. */
-export async function giveEventContact(eventId: string, email: string | null): Promise<string> {
+export async function giveEventContact(
+  eventId: string,
+  email: string | null,
+  preferredLanguage: "english" | "french" = "english",
+): Promise<string> {
   const db = admin();
   const { data, error } = await db
     .from("Contacts")
@@ -37,7 +41,7 @@ export async function giveEventContact(eventId: string, email: string | null): P
       first_name: "Consent",
       last_name: `Contact ${Date.now()}${Math.floor(Math.random() * 1000)}`,
       email,
-      preferred_language: "english",
+      preferred_language: preferredLanguage,
       deleted: false,
     })
     .select("id")

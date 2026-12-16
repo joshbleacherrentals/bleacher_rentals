@@ -1,6 +1,8 @@
 # Marketing email consent (CASL) — plan
 
-Status: **DRAFT 2026-12-16, awaiting "Approved"** (three specs, none implemented).
+Status: **IMPLEMENTED 2026-12-16** (approved the same day; committed 2ef227b8, the French text and
+this status added after; e2e written, not run; the migration is not applied to any database yet).
+What differs from the text of the specs is in §6.
 Specs of the series:
 
 1. [marketing-consent-01-table](marketing-consent-01-table.md): the `MarketingConsents` table, its RLS,
@@ -42,8 +44,9 @@ flag on the contact, and it is append-only. Signing works with or without the ti
 - **D4, the proof keeps the full text.** Every record stores a full snapshot of the checkbox text and
   the sender line, exactly as the customer saw them, plus the language they saw them in.
 - **D5, language.** The text depends on the language the customer picked (English or French). The
-  English text is the one above. **The French text is BLOCKED: the user will supply it.** Nothing is
-  invented.
+  English text is the one above. The French text was first left to the user; on 2026-12-16 the user
+  asked Claude to translate it and use it: _Oui, envoyez-moi par courriel des conseils de planification d'événements, des idées d'aménagement des places assises et des offres spéciales de Bleacher Rentals. Je peux me désabonner en tout temps._ (Canadian French). It is a translation, not
+  reviewed by a French speaker or a lawyer; the user took it as it is.
 - **D6, when a record is made.** Only when the customer ticks the box and then signs. Unticking before
   signing writes nothing. A tick without a signature never writes anything.
 - **D7, when the checkbox is hidden.** It is not shown when (a) the shown contact already has a consent
@@ -75,12 +78,12 @@ flag on the contact, and it is append-only. Signing works with or without the ti
 - **Export or sync to the email tool.** Which tool, and what is needed (a CSV button, a server route, a
   sync). Not decided, **not built**. Nothing in the series depends on it. Because only the database holds
   the consents (D11), the first answer is probably a read-only route or a query; the user decides.
-- **The French text** of the checkbox (D5).
-- **Retention and CASL points beyond the request.** The user is not a lawyer and the request lists no
-  retention period. Questions for the user, never put in code: how long may or must a consent record be
-  kept; whether the unsubscribe link must be in every email the email tool sends (out of scope here); who
-  proves the consent when the contact's email is typed by staff and not by the customer (the record
-  proves only that the customer ticked while signing).
+- **Closed 2026-12-16 (user):** the French text (D5); **retention**: records are kept forever (so no
+  deletion job is ever built, and the append-only rule stands); **unsubscribe**: it happens by email in
+  a different program; this app only stores the data (so the unsubscribe link is not this app's work,
+  and nothing here records an unsubscribe).
+- **Still a question, never put in code:** who proves the consent when the contact's email is typed by
+  staff and not by the customer (the record proves only that the customer ticked while signing).
 
 ## 4. Facts found in the code (2026-12-16)
 
@@ -106,3 +109,13 @@ flag on the contact, and it is append-only. Signing works with or without the ti
 - The migration (spec 01), applied with the usual release.
 - No change in `../br_powersync` (D11).
 - Local databases need `supabase db reset` after the migration.
+
+## 6. What differs between the specs and the code
+
+- The checkbox text (English and French) lives in `src/features/marketingConsent/consentText.ts`, not in
+  `quoteStrings.ts` (spec 02 §3): the stored proof must be the exact string, and a language without text
+  would mean no box and no record.
+- `database.types.ts` was edited by hand for the new table (the local database lags, so `gtl` was unsafe).
+- The e2e cannot delete an event that has a consent (append-only); it hides the event instead.
+- `MarketingConsentField` was restyled after the first commit (a card in the page's blue, the whole card
+  clickable); its tests look for `checked=""`, because the style classes contain the word "checked".

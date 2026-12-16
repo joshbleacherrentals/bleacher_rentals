@@ -8,8 +8,11 @@ describe("marketing consent label", () => {
     );
   });
 
-  it("has no French text yet (the user supplies it), so none is invented", () => {
-    expect(marketingConsentLabel("fr")).toBeNull();
+  it("has the French text (Canadian French) for a customer who chose French", () => {
+    expect(MARKETING_CONSENT_LABEL.fr).toBe(
+      "Oui, envoyez-moi par courriel des conseils de planification d'événements, des idées d'aménagement des places assises et des offres spéciales de Bleacher Rentals. Je peux me désabonner en tout temps.",
+    );
+    expect(marketingConsentLabel("fr")).toBe(MARKETING_CONSENT_LABEL.fr);
   });
 
   it("returns the English label for en", () => {
