@@ -199,6 +199,14 @@ export const BUSINESS_RULES: BusinessRule[] = [
     source: "src/features/analyticsMcp/server/locationTools.ts",
   },
 
+  // --- Marketing consent ---
+  {
+    topic: "Marketing email consent",
+    rule: "A contact has consented to marketing email (CASL) when MarketingConsents has a row for that contact_uuid whose email equals the contact's current Contacts.email (compared trimmed and in lower case). A row for an older email does not count, and a contact who never ticked has not consented. The box is ticked by the customer on the Approve & Sign tab of the public quote page and is stored when the contract is signed: one row per ticked signing, with the exact text and sender line shown (consent_text, sender_line, language). Rows are never edited or deleted, so editing a contact's email later does not change them, and an unsubscribe (done in the email tool) is not recorded here. The box is not shown to a contact with no email.",
+    source:
+      "supabase/migrations/20261216130000_marketing_consents.sql, src/features/marketingConsent/logic/offerRule.ts",
+  },
+
   // --- People ---
   {
     topic: "Roles",
@@ -375,6 +383,21 @@ export const DATA_DICTIONARY: DataDictionary = {
     },
   },
   TermsAndConditions: { purpose: "Contract templates (HTML); is_default marks the default." },
+  MarketingConsents: {
+    purpose:
+      "Proof that a customer ticked the optional marketing-email box (CASL) when signing. One row per ticked box, never edited or deleted. Not a flag on the contact: see the business rule 'Marketing email consent'.",
+    columns: {
+      email:
+        "The contact's email at the time of the tick; later changes of the contact's email do not touch it.",
+      contract_signature_uuid:
+        "The signing (ContractSignatures) the box was ticked at; the source of the consent. Unique: one row per signing.",
+      language: "en or fr: the language of consent_text and sender_line.",
+      consent_text: "The checkbox text exactly as the customer saw it.",
+      sender_line:
+        "The sender line (office name, address, phone, website) exactly as the customer saw it.",
+      consented_at: "When the server stored the tick (UTC).",
+    },
+  },
   EventChangeLog: {
     purpose: "Audit trail of changes to events (field_name, prev_value, next_value, who, when).",
     columns: {

@@ -88,6 +88,10 @@ const PARTS_INVENTORY_NOTE =
 const ANALYTICS_DATA_NOTE =
   "Can connect Claude and ask questions about the data. Claude can read every table in the database, not only this role's own records, except the QuickBooks connection and the connector's own log. It cannot change anything.";
 
+// docs/specs/marketing-consent-plan.md D10: the Analytics MCP reads every table, this one included.
+const MARKETING_CONSENT_NONE_NOTE =
+  "Nothing in the app shows or changes consent records. Anyone who connects Claude to our data (see Ask Claude About Our Data) can still read them, like every other table.";
+
 export const PERMISSIONS: PermissionEntry[] = [
   // Day to Day Operations
   {
@@ -1613,6 +1617,25 @@ export const PERMISSIONS: PermissionEntry[] = [
       ),
       maintainer: read(ANALYTICS_DATA_NOTE),
       accountant: read(ANALYTICS_DATA_NOTE),
+    },
+  },
+
+  // docs/specs/marketing-consent-01-table.md §5 and marketing-consent-plan.md D9 to D11.
+  {
+    label: "Marketing Email Consents",
+    description:
+      "When a customer signs a contract they may tick an optional box to receive marketing email from Bleacher Rentals. The page stores the proof: the contact, their email, the date and time, the event, the signing and the exact text they saw. A record is never edited or deleted. No page of the app shows these records yet.",
+    category: "Data Access",
+    roles: {
+      admin: read(
+        "The database lets an administrator read the consent records, but no page of the app shows them yet. Nobody can add, change or delete a record from the app: a customer adds one by ticking the box when signing.",
+      ),
+      account_manager: none(MARKETING_CONSENT_NONE_NOTE),
+      developer: none(MARKETING_CONSENT_NONE_NOTE),
+      viewer: none(MARKETING_CONSENT_NONE_NOTE),
+      driver: none(MARKETING_CONSENT_NONE_NOTE),
+      maintainer: none(MARKETING_CONSENT_NONE_NOTE),
+      accountant: none(MARKETING_CONSENT_NONE_NOTE),
     },
   },
 ];

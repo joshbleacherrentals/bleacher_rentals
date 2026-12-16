@@ -6,10 +6,16 @@ import { TrackEvent } from "./useQuoteActivityTracker";
 import { formatQuoteDateTime } from "./quoteFormat";
 import { quoteText } from "./quoteStrings";
 import { QuoteCtaButton } from "./QuoteNextStep";
+import { MarketingConsentField } from "@/features/marketingConsent/components/MarketingConsentField";
+import { marketingConsentLabel } from "@/features/marketingConsent/consentText";
+import { buildSenderLine } from "@/features/marketingConsent/logic/senderLine";
+import { buildSignBody } from "@/features/marketingConsent/logic/signBody";
 
 type ContractData = {
   termsAndConditionsUuid: string | null;
   termsHtml: string | null;
+  /** Whether the optional marketing-email box is shown (docs/specs/marketing-consent-02-*). */
+  marketingConsentOffered?: boolean;
   signature: {
     id: string;
     signerName: string;
@@ -48,7 +54,12 @@ export function SignContractTab({
   const [loading, setLoading] = useState(true);
   const [signerName, setSignerName] = useState("");
   const [signing, setSigning] = useState(false);
+  // Never ticked in advance: the customer ticks it themselves, if at all.
+  const [marketingTicked, setMarketingTicked] = useState(false);
   const s = quoteText(data.language);
+  // No text in a language (French is not written yet) means no box, so nothing is stored for it.
+  const consentLabel = marketingConsentLabel(data.language);
+  const marketingShown = contract?.marketingConsentOffered === true && consentLabel !== null;
 
   useEffect(() => {
     fetch(`/api/contracts/${data.eventId}`)
@@ -64,13 +75,18 @@ export function SignContractTab({
       const res = await fetch("/api/contracts/sign", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          eventId: data.eventId,
-          termsAndConditionsUuid: contract.termsAndConditionsUuid,
-          signerName: signerName.trim(),
-          // Sign-time guard: the server rejects (409) if the quote changed since load.
-          expectedContractHash: data.contractHash,
-        }),
+        body: JSON.stringify(
+          buildSignBody({
+            eventId: data.eventId,
+            termsAndConditionsUuid: contract.termsAndConditionsUuid,
+            signerName: signerName.trim(),
+            // Sign-time guard: the server rejects (409) if the quote changed since load.
+            expectedContractHash: data.contractHash,
+            language: data.language,
+            offered: marketingShown,
+            ticked: marketingTicked,
+          }),
+        ),
       });
       if (res.status === 409) {
         // Quote changed underneath the client — do not record; prompt a refresh.
@@ -185,6 +201,15 @@ export function SignContractTab({
                     </tbody>
                   </table>
                 </div>
+              )}
+
+              {marketingShown && consentLabel !== null && (
+                <MarketingConsentField
+                  checked={marketingTicked}
+                  onChange={setMarketingTicked}
+                  label={consentLabel}
+                  senderLine={buildSenderLine(data.company)}
+                />
               )}
 
               <button
