@@ -18,9 +18,13 @@ export const calculateNumDays = (start: string, end: string): number => {
   return days;
 };
 
+/** Hues the dashboard never picks: they look ugly with the yellow setup and teardown blocks. */
+export const FORBIDDEN_HUE_MIN = 40;
+export const FORBIDDEN_HUE_MAX = 70;
+
 export function calculateBestHue(
-  currentEvent: CurrentEventStore,
-  events: PsEventRow[],
+  currentEvent: Pick<CurrentEventStore, "eventStart" | "eventEnd">,
+  events: Pick<PsEventRow, "event_start" | "event_end" | "hsl_hue">[],
 ): number | null {
   if (!currentEvent.eventStart || !currentEvent.eventEnd) return null;
 
@@ -54,7 +58,10 @@ export function calculateBestHue(
     .filter((hue) => hue !== null);
 
   // Exclude hues 40-70 because they look ugly with the yellow setup and teardown blocks
-  const forbiddenHues = Array.from({ length: 31 }, (_, i) => i + 40); // [40, 41, ..., 70]
+  const forbiddenHues = Array.from(
+    { length: FORBIDDEN_HUE_MAX - FORBIDDEN_HUE_MIN + 1 },
+    (_, i) => i + FORBIDDEN_HUE_MIN,
+  ); // [40, 41, ..., 70]
   // console.log("forbiddenHues", forbiddenHues);
   existingHues.push(...forbiddenHues);
 

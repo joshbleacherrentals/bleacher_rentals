@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo } from "react";
-import { useCurrentEventStore } from "../state/useCurrentEventStore";
+import { useCurrentEventStore, type CurrentEventStore } from "../state/useCurrentEventStore";
 import { usePsEventsQuery } from "@/features/dashboard/db/hooks/powersync/usePsEvents";
 import { usePsBleacherEventsQuery } from "@/features/dashboard/db/hooks/powersync/usePsBleacherEvents";
 import { usePsBleachersQuery } from "@/features/dashboard/db/hooks/powersync/usePsBleachers";
@@ -10,6 +10,7 @@ import type { AlertPayload, InMemoryAlertContext } from "@/features/alerts/types
 import { calculateBestHue } from "@/features/dashboard/functions";
 import { mergeAlertFamily, sameAlertList } from "./alertFamilies";
 import { isPastBusinessDate } from "@/features/alerts/util/pastAlerts";
+import { setEventHue } from "../functions/saveEventPanelChange";
 
 /**
  * Computes the event form's in-memory alerts from live PowerSync data.
@@ -28,7 +29,7 @@ import { isPastBusinessDate } from "@/features/alerts/util/pastAlerts";
 /** Titles this hook owns, derived from the definitions so the two cannot drift. */
 const OWNED_TITLES = alertDefinitions.filter((d) => d.evaluateInMemory).map((d) => d.title);
 
-export function useEventFormAlerts() {
+export function useEventFormAlerts({ canSaveHue }: { canSaveHue: boolean }) {
   const event = useCurrentEventStore((s) => s);
 
   const eventsQuery = usePsEventsQuery();
@@ -76,10 +77,37 @@ export function useEventFormAlerts() {
   // one place that turns "the event changed" into derived form state.
   useEffect(() => {
     if (isLoading) return;
-    if (!event.eventStart || !event.eventEnd) return;
-    if (event.hslHue !== null) return;
+    assignMissingHue(event, allEvents, canSaveHue);
+  }, [isLoading, event, allEvents, canSaveHue]);
+}
 
-    const newHue = calculateBestHue(event, allEvents);
-    if (newHue !== null) useCurrentEventStore.getState().setField("hslHue", newHue);
-  }, [isLoading, event, allEvents]);
+/**
+ * Gives the open event a hue when it has none: shown in the form and saved to the row.
+ *
+ * It used to be shown only, so the dashboard kept drawing the booked event solid grey (EventBody's
+ * fallback) while this form showed it in colour. Only someone who may edit the event saves it
+ * (`canSaveHue`); a new, unsaved event has no id yet:
+ * createQuoteEvent gives it a hue when it is inserted.
+ */
+export function assignMissingHue(
+  event: Pick<CurrentEventStore, "eventUuid" | "eventStart" | "eventEnd" | "hslHue">,
+  allEvents: Parameters<typeof calculateBestHue>[1],
+  /**
+   * `canEditEvent` for this user and event. Without it the hue is only shown: `events_update`
+   * refuses viewers, developers and drivers, and a refused upload stops PowerSync's uploads.
+   */
+  canSaveHue: boolean,
+): void {
+  if (!event.eventStart || !event.eventEnd) return;
+  if (event.hslHue !== null) return;
+
+  const newHue = calculateBestHue(event, allEvents);
+  if (newHue === null) return;
+  useCurrentEventStore.getState().setField("hslHue", newHue);
+
+  if (event.eventUuid && canSaveHue) {
+    setEventHue({ eventUuid: event.eventUuid, hslHue: newHue }).catch((error) =>
+      console.error("Could not save the event colour", error),
+    );
+  }
 }
