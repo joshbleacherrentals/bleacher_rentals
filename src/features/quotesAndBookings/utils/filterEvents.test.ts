@@ -213,3 +213,19 @@ describe("Zones filter", () => {
     ).toEqual(["e"]);
   });
 });
+
+describe("Booked date filter", () => {
+  const at = "2026-12-13T17:00:00.000Z";
+  const withStatus = (id: string, event_status: string) =>
+    ({ id, event_status, booked_at: at }) as QuotesBookingsEvent;
+
+  it("leaves out a quote sent back with its old booked date kept", () => {
+    expect(
+      filterQuotesBookingsEvents(
+        [withStatus("booked", "booked"), withStatus("resent", "quoted")],
+        { ...noFilters, bookedFrom: "2026-12-01", bookedTo: "2026-12-31" },
+        "America/Toronto",
+      ).map((e) => e.id),
+    ).toEqual(["booked"]);
+  });
+});

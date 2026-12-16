@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookedAtDay, bookedAtFromDay, formatBookedDay } from "./bookedAt";
+import { bookedAtDay, bookedAtFromDay, formatBookedDay, bookedAtIfBooked } from "./bookedAt";
 
 describe("bookedAtFromDay", () => {
   it("saves the chosen day at 12:00 in the app's timezone, as UTC", () => {
@@ -62,5 +62,26 @@ describe("formatBookedDay", () => {
 
   it("writes a dash when there is no day", () => {
     expect(formatBookedDay(null)).toBe("—");
+  });
+});
+
+describe("bookedAtIfBooked", () => {
+  const at = "2026-12-13T17:00:00.000Z";
+
+  it("gives the booked date of a booked quote", () => {
+    expect(bookedAtIfBooked({ event_status: "booked", booked_at: at })).toBe(at);
+  });
+
+  it("gives the booked date of a quote awaiting re-signature", () => {
+    expect(bookedAtIfBooked({ event_status: "unsigned_changes", booked_at: at })).toBe(at);
+  });
+
+  it("hides the kept date of a quote sent back to the client", () => {
+    expect(bookedAtIfBooked({ event_status: "quoted", booked_at: at })).toBeNull();
+  });
+
+  it("hides any date on a lost or draft quote", () => {
+    expect(bookedAtIfBooked({ event_status: "lost", booked_at: at })).toBeNull();
+    expect(bookedAtIfBooked({ event_status: "draft", booked_at: at })).toBeNull();
   });
 });
