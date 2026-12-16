@@ -117,7 +117,9 @@ BEGIN
   SET LOCAL ROLE authenticated;
   FOREACH r IN ARRAY roles_to_check LOOP
     PERFORM set_config('request.jwt.claims', json_build_object('sub', 'clerk_mc_' || r)::text, true);
-    SELECT count(*) INTO v_count FROM public."MarketingConsents";
+    -- Only this test's own row: a database that already holds consents (a developer's local one)
+    -- must not make the count wrong.
+    SELECT count(*) INTO v_count FROM public."MarketingConsents" WHERE id = v_consent;
     IF r = 'admin' THEN
       ASSERT v_count = 1, format('T4 admin should read 1 row, got %s', v_count);
     ELSE
