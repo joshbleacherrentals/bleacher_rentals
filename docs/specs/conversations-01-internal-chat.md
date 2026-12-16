@@ -1,6 +1,7 @@
 # Conversations 01: move the internal (event) chat onto Conversations
 
-Status: **DRAFT, waiting for "Approved"** (3 open decisions in §2). Written 2026-12-16.
+Status: **DRAFT, waiting for "Approved"** (3 open decisions in §2). Written 2026-12-16, revised
+2026-12-16 (D4 and D5).
 Series: **01 of 2.** 02 moves the backlog chat (`RoadmapTaskMessages` and friends, including the
 driver app) onto the same tables and gets its own spec.
 Scope: one migration, `AppSchema.ts`, the chat data layer, `../br_powersync/config/sync_rules.yaml`,
@@ -32,21 +33,27 @@ The goal is one set of generic tables that any parent (an event now, a backlog t
   are deprecated: no new code reads or writes them, and they are dropped in a later release.
 - **D3 — Two phases.** This spec covers the internal chat only. The backlog chat and the driver app
   come in spec 02.
+- **D4 — The link lives on the parent: `Events.conversation_uuid`** (was O1). The reason is that
+  `Conversations` should not get one column per kind of thing that can have a conversation. Spec 02
+  adds `RoadmapTasks.conversation_uuid` the same way. Checked: `recompute_quote_hashes` hashes named
+  fields only, so a new `Events` column does not change any quote hash (see §3, backfill). Every
+  device re-downloading every event once after the backfill is accepted.
+- **D5 — Soft delete only, for conversations and messages.** A conversation or a message is never
+  removed from the database. Both get `deleted_at`, and there is no `DELETE` policy on either table.
+  "Deleting" a message sets `deleted_at`. The chat then shows a placeholder or hides the message
+  (the UI detail is decided when it is built).
+  - Today no app code deletes an `EventMessages` row, even though the RLS allows it and the
+    permissions page says admins can "delete" any message. So D5 changes the rule, not a screen.
 
 ## 2. Open decisions (answer before "Approved")
 
-- **O1 — Where the link lives.** You suggested `Events.conversation_uuid`. **I recommend putting it on
-  the other side instead: `Conversations.event_uuid`**, because:
-  - Writing a column on every `Events` row in the backfill fires `recompute_quote_hashes_events`
-    (`AFTER INSERT OR UPDATE` on any column). If a hash changes, `invalidate_signature_on_contract_change`
-    runs on signed contracts. Even if the hashes do not change, every client re-downloads every event.
-  - With the link on `Conversations`, the `Events` table is not touched at all.
-  - Spec 02 then adds `Conversations.roadmap_task_uuid` the same way, and a future group chat has
-    neither column.
-- **O2 — Conversation id = event id.** An event's conversation gets `id = event_uuid`. Two offline
-  devices that both open the chat on a new event create the **same** row, and the upsert merges them.
-  With random ids the second insert would break the unique constraint, and PowerSync silently **drops**
-  a 23xxx error from its upload queue, so that device's messages would be lost.
+- **O2 — Conversation id = event id.** An event's conversation gets `id = Events.id`, so
+  `Events.conversation_uuid = Events.id` for every event. Two offline devices that both open the chat
+  on a new event create the **same** `Conversations` row and write the same `conversation_uuid`.
+  PowerSync uploads both as upserts, which merge. Their offline messages have their own random ids
+  and all point at that one conversation, so they end up in one chat, ordered by `created_at`. With
+  random conversation ids, the device that syncs last would win `Events.conversation_uuid`, and the
+  other device's messages would sit in a conversation nothing points to.
   Recommended: yes.
 - **O3 — Forward writes that still land on the old tables.** Between the migration and the release,
   and from browser tabs still running the old bundle (including offline queues), writes will keep
@@ -65,23 +72,26 @@ The goal is one set of generic tables that any parent (an event now, a backlog t
 
 ```sql
 create table public."Conversations" (
-  id          uuid        primary key,                 -- = event_uuid for kind 'event' (O2)
+  id          uuid        primary key,                 -- = Events.id for kind 'event' (O2)
   kind        text        not null check (kind in ('event')),  -- 02 adds 'backlog'
-  event_uuid  uuid        unique references public."Events"(id) on delete cascade,
   created_at  timestamptz not null default now(),
-  constraint conversations_event_kind check (
-    (kind = 'event' and event_uuid is not null and id = event_uuid)
-  )
+  deleted_at  timestamptz                              -- D5: soft delete only
 );
+
+-- D4: the parent points at its conversation. RESTRICT: a conversation in use can never be removed.
+alter table public."Events"
+  add column conversation_uuid uuid unique
+  references public."Conversations"(id) on delete restrict;
 
 create table public."ConversationMessages" (
   id                   uuid        primary key default gen_random_uuid(),
-  conversation_uuid    uuid        not null references public."Conversations"(id) on delete cascade,
+  conversation_uuid    uuid        not null references public."Conversations"(id) on delete restrict,
   user_uuid            uuid        not null references public."Users"(id),
   body                 text        not null,
   is_system            boolean     not null default false,
-  reply_to_message_id  uuid        references public."ConversationMessages"(id) on delete set null,
+  reply_to_message_id  uuid        references public."ConversationMessages"(id) on delete restrict,
   edited_at            timestamptz,
+  deleted_at           timestamptz,                    -- D5: soft delete only
   created_at           timestamptz not null default now()
 );  -- index (conversation_uuid, created_at)
 
@@ -115,20 +125,32 @@ create table public."ConversationTypingIndicators" (
 by `conversation_uuid`. `is_subscribed_to_event()` gets a twin, `is_subscribed_to_conversation()`.
 `Conversations` itself: select for the four roles, insert for admin, account manager and accountant
 (so that a client can create one, O2), and no update or delete from clients.
+**D5:** `Conversations` and `ConversationMessages` get **no `DELETE` policy**. Setting a message's
+`deleted_at` goes through the existing update policy, so the same people who may edit a message may
+delete it: an admin any message, an account manager or accountant only their own. Setting
+`Events.conversation_uuid` is covered by the existing `Events` update policies; the accountant fence
+on `Events` (`20261202130000_accountant_changes_event_status.sql`) must let that one column through.
+Mentions, read receipts, subscriptions and typing indicators keep their hard deletes: they are state
+(who follows, who has read, who is typing), not content.
 **Insert policies must not be stricter than today's.** PowerSync drops a 42501 error silently.
 
 **Triggers:**
 
 - `auto_subscribe_event_owner_to_chat()` is rewritten: it upserts the conversation
-  (`id = NEW.id, kind 'event'`) and then the owner's `ConversationSubscriptions` row. Every new event
-  therefore has a conversation on the server.
+  (`id = NEW.id, kind 'event'`), sets `Events.conversation_uuid = NEW.id` if it is null, and then
+  upserts the owner's `ConversationSubscriptions` row. Every new event therefore has a conversation
+  on the server.
 - (O3) The old tables get `forward_*_to_conversations` triggers (upsert by the same id, delete by id).
   They must ensure the conversation exists first.
 
 **Backfill, in the same migration and the same transaction:**
 
-1. One `Conversations` row for **every** event (`id = event_uuid`), deleted events included, so that
-   old chats stay readable as they are today.
+1. One `Conversations` row for **every** event (`id = Events.id`), deleted events included, so that
+   old chats stay readable as they are today. Then `Events.conversation_uuid = Events.id` for every
+   event. During this one update, the migration disables the `Events` triggers that react to any
+   change (`recompute_quote_hashes_events`, `events_auto_subscribe_owner` and any other `AFTER UPDATE` trigger). `conversation_uuid` is not part of
+   any quote hash, but an event whose stored hash predates a later change to the hash formula would
+   otherwise get a new hash and lose its signature.
 2. Copy messages, mentions, read receipts and subscriptions **with the same ids**. That keeps replies,
    unread state, read receipts and the links in `/messages/internal/[eventId]` intact. Typing
    indicators are not copied (they are short-lived).
@@ -138,7 +160,7 @@ by `conversation_uuid`. `is_subscribed_to_event()` gets a twin, `is_subscribed_t
 ## 4. PowerSync
 
 - `AppSchema.ts`: add the 6 tables with indexes (`conversation_uuid`, `message_id`, `user_uuid`,
-  `event_uuid`).
+  `deleted_at`). `Events` gets the `conversation_uuid` column.
 - `../br_powersync/config/sync_rules.yaml`: add the new tables to the admin, account manager, viewer
   and accountant web buckets, with the same `JOIN` as the `Event*` lines (and mentions per O4).
 - **Release order:**
@@ -159,8 +181,8 @@ export type ConversationKind = "event";
 export interface Conversation {
   id: string;
   kind: ConversationKind;
-  eventUuid: string | null;
   createdAt: string;
+  deletedAt: string | null;
 }
 
 export interface ConversationMessage {
@@ -171,6 +193,7 @@ export interface ConversationMessage {
   isSystem: boolean;
   replyToMessageId: string | null;
   editedAt: string | null;
+  deletedAt: string | null;
   createdAt: string;
 }
 
@@ -179,8 +202,13 @@ export function eventConversationId(eventUuid: string): string;
 
 // db/ (writes through typedExecute / typedWriteTransaction)
 export function ensureEventConversation(tx: Transaction, eventUuid: string): Promise<string>;
-// Upsert: idempotent. It runs inside the transaction of every write that needs the conversation
-// (first message, join, add member).
+// Upserts the Conversations row and sets Events.conversation_uuid. Idempotent. It runs inside the
+// transaction of every write that needs the conversation (first message, join, add member).
+
+export function softDeleteConversationMessage(messageId: string): Promise<void>; // sets deleted_at
+
+// Every read of messages filters `deleted_at is null`, or returns the row marked as deleted for
+// the placeholder. No code ever issues DELETE on Conversations or ConversationMessages.
 ```
 
 The old `db/*.ts` and `hooks/*.ts` in `eventChat` are rewritten against the `Conversation*` tables,
@@ -198,11 +226,13 @@ returns only `AppSchema.ts`, `dataDictionary.ts` and its snapshot.
 
 ## 6. Data dictionary and permissions
 
-- `dataDictionary.ts`: an entry for each new table (`Conversations.kind`, and the rule that
-  `id = event_uuid` for event conversations). The 5 `Event*` chat entries get _"DEPRECATED
+- `dataDictionary.ts`: an entry for each new table (`Conversations.kind`, `Events.conversation_uuid`,
+  the rule that it equals `Events.id`, and a business rule that soft-deleted conversations and
+  messages, `deleted_at is not null`, are excluded). The 5 `Event*` chat entries get _"DEPRECATED
   2026-12: replaced by Conversation_; do not query."\*, and the column snapshot gets updated.
-- `permissionPageData.ts`: **no change**, because who can do what does not change (D1). The "Event
-  Chat" row still describes the behavior correctly.
+- `permissionPageData.ts`: who can do what does not change (D1). The "Event Chat" row's admin note
+  says "delete … any message". Re-word it if the delete button ships with this spec, so the page
+  says that a deleted message is hidden, not erased.
 
 ## 7. Tests
 
@@ -213,13 +243,18 @@ returns only `AppSchema.ts`, `dataDictionary.ts` and its snapshot.
 - After the backfill, the counts match and a message keeps its id.
 - A new event gets a conversation and its owner's subscription.
 - (O3) A write to an old table shows up in the new tables.
-- Hard-deleting an event cascades to its conversation.
+- No role can `DELETE` a conversation or a message. Hard-deleting an event that has a conversation
+  is refused (`on delete restrict`).
+- Setting `deleted_at` on a message follows the edit rules: an admin any message, others only their own.
+- After the backfill, no event's `content_hash` or `contract_hash` has changed, and no signature was
+  invalidated.
 
 **Vitest:**
 
 - Port the existing `eventChat` unit tests and the `*.differential.test.ts` tests to the new tables.
 - `ensureEventConversation` is idempotent: run twice, and run in two transactions.
 - `eventConversationId`.
+- Message reads leave out soft-deleted rows (or mark them for the placeholder).
 
 **Playwright** (behavior that must not change; run only with your OK):
 
@@ -237,11 +272,12 @@ returns only `AppSchema.ts`, `dataDictionary.ts` and its snapshot.
 | Two offline devices create the same conversation                | Same id, so the upserts merge. No error.                                  |
 | An old browser tab or offline queue writes `EventMessages`      | The O3 trigger forwards it, so it is not lost.                            |
 | An event is soft-deleted (`deleted = true`)                     | The chat stays readable, as today.                                        |
-| An event is hard-deleted                                        | Its conversation and all children cascade, as today.                      |
+| An event is hard-deleted                                        | Refused while it has a conversation (D5). Events are soft-deleted anyway. |
+| A message is deleted                                            | `deleted_at` is set; the row and its replies stay.                        |
 | The Clerk token expires while the upload queue still has writes | PowerSync retries after the token refresh. Nothing is specific to this.   |
 | An RLS refusal on upload (42501)                                | Dropped by PowerSync. Hence the rule in §3: never stricter than today.    |
 | The backfill count does not match                               | The migration raises and rolls back. Nothing is half-migrated.            |
-| A reply to a message that is later deleted                      | `reply_to_message_id` becomes null (`on delete set null`), as today.      |
+| A reply to a message that is later deleted                      | The reply keeps its link; the quoted message shows as deleted.            |
 
 ## 9. Estimate
 
