@@ -38,3 +38,18 @@ export function formatBookedDay(day: string | null): string {
   const moment = DateTime.fromISO(day, { zone: "utc" }).setLocale("en-US");
   return moment.isValid ? moment.toFormat("MMM d, yyyy") : "—";
 }
+
+/**
+ * The booked date to show and count for a quote. `booked_at` is kept when a booked quote is sent
+ * again (changeQuoteStatus), so a quote back in Quote Sent still carries the day it was first
+ * signed. It is a sale only while it is booked, or booked with unsigned changes, so any other
+ * status has no booked date.
+ */
+export function bookedAtIfBooked(event: {
+  event_status: string | null;
+  booked_at: string | null;
+}): string | null {
+  return event.event_status === "booked" || event.event_status === "unsigned_changes"
+    ? event.booked_at
+    : null;
+}

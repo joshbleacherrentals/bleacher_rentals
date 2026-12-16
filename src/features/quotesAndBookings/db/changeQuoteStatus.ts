@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { sql } from "kysely";
 import type { Database } from "../../../../database.types";
 import { db } from "@/components/providers/SystemProvider";
 import { typedExecute } from "@/lib/powersync/typedQuery";
@@ -13,9 +14,12 @@ import { logSingleChange } from "./logEventChanges";
  * Changes only the status of a quote, from the status button on the quote page. Written through
  * the local database like any other edit, so the page follows by itself. The change must be one the
  * quote may make (utils/statusTransitions). A lost quote carries its reason; any other status
- * clears it. `booked_at` is set when a quote becomes booked, except one coming back from
- * unsigned_changes, which keeps the date it was first booked; any status other than booked or
- * unsigned_changes clears it, as the edit page does.
+ * clears it. `booked_at` is the day the quote was first signed: it is set when a quote becomes
+ * booked and has no booked date yet, and no status change ever clears it: a booked quote sent
+ * again, or marked lost by mistake and put back, keeps its original day (the database trigger
+ * sync_events_booked_at_once keeps it too). Only the date button changes it (changeBookedAt).
+ * The lists and the scorecard show the date only while the quote is booked
+ * (utils/bookedAt bookedAtIfBooked).
  *
  * `refreshAlerts` says whether this device holds the tables the alert cascade reads and writes
  * (Alerts, UserAlerts, BleacherEvents): an admin's and an account manager's do, an accountant's
@@ -44,12 +48,8 @@ export async function changeQuoteStatus(
 
   const bookedAt =
     to === "booked"
-      ? from === "unsigned_changes"
-        ? {}
-        : { booked_at: new Date().toISOString() }
-      : to === "unsigned_changes"
-        ? {}
-        : { booked_at: null };
+      ? { booked_at: sql<string>`coalesce("booked_at", ${new Date().toISOString()})` }
+      : {};
 
   await typedExecute(
     db

@@ -8,6 +8,7 @@
  * which is also the default order when nothing has been clicked.
  */
 import type { QuotesBookingsEvent, ReceivableBalances } from "../types";
+import { bookedAtIfBooked } from "./bookedAt";
 import { eventSubtotalCents, eventTaxCents } from "./eventAmounts";
 
 export type SortDirection = "asc" | "desc";
@@ -53,7 +54,7 @@ const SORT_VALUE: Record<SortKey, (e: SortableEvent) => SortValue> = {
   status: (e) => e.event_status || null,
   account_manager: accountManagerName,
   start_date: (e) => timestamp(e.event_start),
-  booked_at: (e) => timestamp(e.booked_at),
+  booked_at: (e) => timestamp(bookedAtIfBooked(e)),
   created_at: (e) => timestamp(e.created_at),
   subtotal: eventSubtotalCents,
   tax: eventTaxCents,

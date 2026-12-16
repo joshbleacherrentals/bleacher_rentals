@@ -1,4 +1,5 @@
 import type { InboundFields, QuotesBookingsEvent, QuotesBookingsFilters } from "../types";
+import { bookedAtIfBooked } from "./bookedAt";
 import { isWithinRange } from "./dateRange";
 import { UNKNOWN_ZONE } from "./zoneOfEvent";
 
@@ -49,7 +50,7 @@ export function filterQuotesBookingsEvents<E extends QuotesBookingsEvent & Inbou
       return false;
     }
 
-    if (!isWithinRange(event.booked_at, filters.bookedFrom, filters.bookedTo, timezone)) {
+    if (!isWithinRange(bookedAtIfBooked(event), filters.bookedFrom, filters.bookedTo, timezone)) {
       return false;
     }
 

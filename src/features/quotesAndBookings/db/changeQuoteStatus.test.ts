@@ -69,10 +69,20 @@ describe("changeQuoteStatus", () => {
     expect(executed).toHaveLength(1);
     expect(executed[0].sql).toMatch(/^update "Events" set /);
     expect(executed[0].sql).toContain('"event_status" = ?');
-    expect(executed[0].sql).toContain('"booked_at" = ?');
+    expect(executed[0].sql).toContain('"booked_at" = coalesce("booked_at", ?)');
     expect(executed[0].sql).toContain('"lost_reason" = ?');
     expect(executed[0].parameters).toContain("booked");
     expect(executed[0].parameters).toContain("ev-1");
+  });
+
+  it("keeps the first booked date when a quote is booked again", async () => {
+    await changeQuoteStatus(
+      { eventId: "ev-1", from: "quoted", to: "booked", refreshAlerts: true },
+      supabase,
+      "user-1",
+    );
+
+    expect(executed[0].sql).toContain('"booked_at" = coalesce("booked_at", ?)');
   });
 
   it("keeps the booked date of a quote coming back from unsigned changes", async () => {
@@ -82,18 +92,33 @@ describe("changeQuoteStatus", () => {
       "user-1",
     );
 
-    expect(executed[0].sql).not.toContain('"booked_at"');
+    expect(executed[0].sql).toContain('"booked_at" = coalesce("booked_at", ?)');
   });
 
-  it("clears the booked date when it leaves booked", async () => {
+  it("keeps the booked date when a booked quote is sent again", async () => {
     await changeQuoteStatus(
       { eventId: "ev-1", from: "booked", to: "quoted", refreshAlerts: true },
       supabase,
       "user-1",
     );
 
-    expect(executed[0].sql).toContain('"booked_at" = ?');
-    expect(executed[0].parameters).toContain(null);
+    expect(executed[0].sql).not.toContain('"booked_at"');
+  });
+
+  it("keeps the booked date when a booked quote is marked lost, so undoing it loses nothing", async () => {
+    await changeQuoteStatus(
+      {
+        eventId: "ev-1",
+        from: "booked",
+        to: "lost",
+        lostReason: "price_too_high",
+        refreshAlerts: true,
+      },
+      supabase,
+      "user-1",
+    );
+
+    expect(executed[0].sql).not.toContain('"booked_at"');
   });
 
   it("logs the change on the event", async () => {

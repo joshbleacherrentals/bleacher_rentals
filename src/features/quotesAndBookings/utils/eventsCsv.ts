@@ -3,6 +3,7 @@ import { buildCsv, csvTextField, escapeCsvField } from "@/lib/csv";
 import type { AccountsReceivableEvent, QuotesBookingsEvent } from "../types";
 import type { Currency } from "../types/quoteTypes";
 import { accountManagerName } from "../components/eventListCells";
+import { bookedAtIfBooked } from "./bookedAt";
 import { eventSubtotalCents, eventTaxCents } from "./eventAmounts";
 import { formatMoney } from "./formatMoney";
 import { INVOICE_REASON_TEXT } from "./invoiceAttention";
@@ -79,7 +80,7 @@ export function buildEventsCsv(
         escapeCsvField(eventStatusLabel(event)),
         csvTextField(accountManagerName(event)),
         dateField(event.event_start),
-        dateField(event.booked_at),
+        dateField(bookedAtIfBooked(event)),
         dateField(event.created_at),
         escapeCsvField(formatMoney(eventSubtotalCents(event), currency)),
         escapeCsvField(formatMoney(eventTaxCents(event), currency)),
