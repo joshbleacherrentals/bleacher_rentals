@@ -16,11 +16,18 @@ describe("MarketingConsentField", () => {
   it("renders an unticked checkbox when checked is false", () => {
     const html = render(false);
     expect(html).toContain('type="checkbox"');
-    expect(html).not.toContain("checked");
+    // The styling classes contain the word "checked" (checked:bg-…), so look for the attribute.
+    expect(html).not.toContain('checked=""');
   });
 
   it("renders a ticked checkbox when checked is true", () => {
-    expect(render(true)).toContain("checked");
+    expect(render(true)).toContain('checked=""');
+  });
+
+  it("keeps the box, its label and the sender line inside one clickable label card", () => {
+    const html = render(false);
+    expect(html).toMatch(/<label[^>]*for="[^"]+"/);
+    expect(html).toContain('aria-hidden="true"');
   });
 
   it("always shows the label and the sender line in the same block", () => {
