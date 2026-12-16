@@ -40,9 +40,13 @@ vi.mock("@/lib/powersync/typedQuery", () => ({
 
 vi.mock("./paymentInstallments", () => ({ syncPaymentInstallments: vi.fn() }));
 vi.mock("@/components/toasts/ErrorToast", () => ({ createErrorToast: vi.fn() }));
+vi.mock("@/features/eventConfiguration/functions/pickEventHue", () => ({
+  pickHueForNewEvent: vi.fn(() => Promise.resolve(217)),
+}));
 
 import { createQuoteEvent } from "./createQuoteEvent";
 import { syncPaymentInstallments } from "./paymentInstallments";
+import { pickHueForNewEvent } from "@/features/eventConfiguration/functions/pickEventHue";
 
 const baseState = {
   eventName: "Homecoming",
@@ -240,5 +244,24 @@ describe("createQuoteEvent — the invoice number", () => {
 
     expect(executed.some((q) => q.sql.startsWith('update "Events"'))).toBe(false);
     expect(executed.some((q) => q.sql.includes("invoice_number"))).toBe(false);
+  });
+});
+
+describe("createQuoteEvent — the dashboard colour", () => {
+  it("saves a hue on the new Events row, so it is never drawn grey once booked", async () => {
+    await createQuoteEvent(state, supabase, "user-1");
+
+    const insert = executed.find((q) => q.sql.startsWith('insert into "Events"'))!;
+    expect(insert.sql).toContain('"hsl_hue"');
+    expect(insert.parameters).toContain(217);
+  });
+
+  it("picks the hue from the new event's own dates", async () => {
+    await createQuoteEvent(state, supabase, "user-1");
+
+    expect(pickHueForNewEvent).toHaveBeenCalledWith({
+      eventStart: "2026-09-12",
+      eventEnd: "2026-09-13",
+    });
   });
 });

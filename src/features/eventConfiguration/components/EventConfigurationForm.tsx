@@ -42,7 +42,6 @@ export const EventConfigurationForm = ({
   const [activeTab, setActiveTab] = useState<Tab>("Core");
   const permissions = useTeamPermissions();
   useEventFormTransportationAlerts();
-  useEventFormAlerts();
   const { hasMismatch: hasDetailsMismatch } = useBleacherMismatch();
 
   const roles = usePermissionsStore((s) => s.roles);
@@ -65,6 +64,8 @@ export const EventConfigurationForm = ({
     originalOwnerUserUuid: currentEventStore.originalOwnerUserUuid,
     eventBleacherZoneIds,
   });
+  // After canEdit: the form saves a missing colour only for someone allowed to change it.
+  useEventFormAlerts({ canSaveHue: canEdit });
 
   // The Quote button is for anyone who can open Quotes & Bookings, whether or not they can edit.
   const canOpenQuote = !!currentEventStore.eventUuid && canAccessPath(roles, "/quotes-bookings");

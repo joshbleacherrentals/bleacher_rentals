@@ -11,6 +11,7 @@ import { typedExecute } from "@/lib/powersync/typedQuery";
 import { toEventLineItemValues } from "./toEventLineItemValues";
 import { postFinanceBookedNotice, shouldNotifyFinanceBooked } from "../utils/notifyFinanceBooked";
 import { taxOverrideFlag } from "../utils/taxOverride";
+import { pickHueForNewEvent } from "@/features/eventConfiguration/functions/pickEventHue";
 
 /**
  * Insert a new quote. Returns the id of the Events row.
@@ -65,6 +66,12 @@ export async function createQuoteEvent(
 
   const ownerUserUuid = state.ownerUserUuid ?? currentUserUuid ?? null;
 
+  // Saved now: an event without a hue is drawn solid grey on the dashboard once it is booked.
+  const hslHue = await pickHueForNewEvent({
+    eventStart: state.eventStart,
+    eventEnd: state.eventEnd,
+  });
+
   await typedExecute(
     db
       .insertInto("Events")
@@ -73,6 +80,7 @@ export async function createQuoteEvent(
         event_name: state.eventName,
         event_start: state.eventStart || null,
         event_end: state.eventEnd || null,
+        hsl_hue: hslHue,
         address_uuid: addressUuid,
         venue_uuid: venueUuid,
         event_status: state.status || "draft",
