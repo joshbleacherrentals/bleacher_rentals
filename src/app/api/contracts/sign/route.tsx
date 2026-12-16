@@ -81,13 +81,14 @@ export async function POST(req: NextRequest) {
   // Update event status to "booked"
   const { data: oldEvent } = await supabase
     .from("Events")
-    .select("event_status")
+    .select("event_status, booked_at")
     .eq("id", eventId)
     .single();
 
+  // A quote signed again (after unsigned changes, or sent again) keeps the day it was first booked.
   await supabase
     .from("Events")
-    .update({ event_status: "booked", booked_at: signedAt })
+    .update({ event_status: "booked", booked_at: oldEvent?.booked_at ?? signedAt })
     .eq("id", eventId);
 
   // Signing is part of what the public page shows — the signature and the new

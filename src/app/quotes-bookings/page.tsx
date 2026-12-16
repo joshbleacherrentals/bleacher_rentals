@@ -47,6 +47,7 @@ import { Pagination } from "@/components/Pagination";
 import { useLayoutContext } from "@/contexts/LayoutContexts";
 import { clampPage, getTotalPages, slicePage } from "@/features/quotesAndBookings/utils/pagination";
 import { buildEventsCsv, eventStatusLabel } from "@/features/quotesAndBookings/utils/eventsCsv";
+import { bookedAtIfBooked } from "@/features/quotesAndBookings/utils/bookedAt";
 import { csvFilename, downloadCsv } from "@/lib/csv";
 
 function getStatusVariant(status: string | null): "success" | "warning" | "error" | "default" {
@@ -240,9 +241,10 @@ export default function QuotesBookingsPage() {
       key: "end_date",
       header: "Booked",
       sortKey: "booked_at",
-      render: (event) => (
-        <CellSecondary>{event.booked_at ? formatListDate(event.booked_at) : "—"}</CellSecondary>
-      ),
+      render: (event) => {
+        const bookedAt = bookedAtIfBooked(event);
+        return <CellSecondary>{bookedAt ? formatListDate(bookedAt) : "—"}</CellSecondary>;
+      },
     },
     {
       key: "created_at",

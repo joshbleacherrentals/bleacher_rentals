@@ -125,7 +125,7 @@ export const PERMISSIONS: PermissionEntry[] = [
   {
     label: "Quote Status",
     description:
-      "The status button on the Contract tab of a quote or booking: New, Quote Sent, Quote Signed, Unsigned Changes or Lost. Click it to move the quote to another status; picking Lost asks for the reason, then offers to email the customer a rejection (see Send To Client). Use it when the status did not change by itself, for example to mark a quote signed when the client agreed some other way. The change is saved at once and written to the quote's Log. Moving a quote to Quote Signed emails finance and gives its first installment the day it was booked, and the booked date follows the status. A quote that has been sent never goes back to New, and Unsigned Changes, which the system sets when a signed contract is edited, can only go to Quote Signed or Lost. A website request that is still New also offers Fresh Inbound and Responded.",
+      "The status button on the Contract tab of a quote or booking: New, Quote Sent, Quote Signed, Unsigned Changes or Lost. Click it to move the quote to another status; picking Lost asks for the reason, then offers to email the customer a rejection (see Send To Client). Use it when the status did not change by itself, for example to mark a quote signed when the client agreed some other way. The change is saved at once and written to the quote's Log. Moving a quote to Quote Signed emails finance and gives its first installment the day it was booked. The first time a quote becomes Quote Signed it gets that day as its booked date, and it keeps that date whatever its status does after. A quote that has been sent never goes back to New, and Unsigned Changes, which the system sets when a signed contract is edited, can only go to Quote Signed or Lost. A website request that is still New also offers Fresh Inbound and Responded.",
     category: "Day to Day Operations",
     roles: {
       admin: full(
@@ -141,7 +141,7 @@ export const PERMISSIONS: PermissionEntry[] = [
       driver: none("Drivers only have access to the Driver Mobile App."),
       maintainer: none(MAINTAINER_NO_ACCESS_NOTE),
       accountant: full(
-        "Can change the status of any quote or booking, whoever created it, but not of a deleted one. The booked date and the lost reason follow from the status. Apart from the status, the QuickBooks Invoice Flag, payments and the payment schedule (see those rows), an accountant can change nothing on a quote — the database refuses every other change.",
+        "Can change the status of any quote or booking, whoever created it, but not of a deleted one. The lost reason follows from the status; the booked date is set the first time a quote is booked and kept after. Apart from the status, the QuickBooks Invoice Flag, payments and the payment schedule (see those rows), an accountant can change nothing on a quote — the database refuses every other change.",
       ),
     },
   },
@@ -149,7 +149,7 @@ export const PERMISSIONS: PermissionEntry[] = [
   {
     label: "Booked Date",
     description:
-      "The Booked button on the Contract tab of a booked quote, which shows the day the quote was booked and lets you change it. Use it to put the date back when an event moved between statuses and lost it. Picking a day saves it at once, at 12:00 in the timezone chosen in the app, and adds an 'Updated: Booked At' line to the quote's Log. The date drives the Booked column and filter on the Quotes & Bookings list, the weekly booked leaderboard and the Sales Scorecard.",
+      "The Booked button on the Contract tab of a booked quote, which shows the day the quote was booked and lets you change it. Use it to correct the day a quote was booked. Changing the status never changes this date: a quote sent again, or marked lost by mistake and signed again, keeps the day it was first booked. Picking a day saves it at once, at 12:00 in the timezone chosen in the app, and adds an 'Updated: Booked At' line to the quote's Log. The date drives the Booked column and filter on the Quotes & Bookings list, the weekly booked leaderboard and the Sales Scorecard, but only while the quote is booked.",
     category: "Day to Day Operations",
     roles: {
       admin: full("Can change the booked date of any booked quote."),
@@ -163,7 +163,7 @@ export const PERMISSIONS: PermissionEntry[] = [
       driver: none("Drivers only have access to the Driver Mobile App."),
       maintainer: none(MAINTAINER_NO_ACCESS_NOTE),
       accountant: none(
-        "Cannot use the Booked button, so cannot set the booked date by hand. The date still follows the status, as it does for everyone: a quote newly moved to Quote Signed is stamped with that moment, and one moved out of it loses its date.",
+        "Cannot use the Booked button, so cannot set the booked date by hand. The date still follows the status, as it does for everyone: a quote moved to Quote Signed for the first time is stamped with that moment, and it keeps that date if it later leaves Quote Signed and comes back.",
       ),
     },
   },
