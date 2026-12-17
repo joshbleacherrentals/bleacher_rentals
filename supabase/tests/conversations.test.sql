@@ -1,0 +1,392 @@
+-- ============================================================================
+-- Tests for Conversations 01 (the internal chat on Conversation* tables)
+-- Migration: 20261217120000_conversations.sql
+-- Spec:      docs/specs/conversations-01-internal-chat.md
+-- ============================================================================
+--   psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
+--     -v ON_ERROR_STOP=1 -f supabase/tests/conversations.test.sql
+--
+-- Everything runs in a transaction that is ROLLED BACK at the end.
+--
+-- Part 1 is the reason this file exists: the backfill writes conversation_uuid on EVERY event,
+-- and an ordinary UPDATE of an event recomputes its quote hashes. An event whose stored
+-- contract_hash is stale would then lose its signature and a booked event would become
+-- unsigned_changes. Part 1 builds exactly such events, first proves that an ordinary update DOES
+-- break them (so the test can see the danger), then proves that the backfill does NOT.
+--
+-- Refusals, as in accountant_internal_chat.test.sql: a refused INSERT raises 42501 (test_rows
+-- returns -1); a refused UPDATE or DELETE matches 0 rows.
+-- ============================================================================
+
+\set ON_ERROR_STOP on
+\timing off
+
+BEGIN;
+SET search_path TO extensions, public, "$user";
+-- ar_sync_tasks_on_events is deferred; ALTER TABLE "Events" is refused while it has pending events.
+SET CONSTRAINTS ALL IMMEDIATE;
+SELECT plan(56);
+
+CREATE FUNCTION public.test_rows(q text) RETURNS int
+LANGUAGE plpgsql AS $$
+DECLARE n int;
+BEGIN
+  EXECUTE q;
+  GET DIAGNOSTICS n = ROW_COUNT;
+  RETURN n;
+EXCEPTION WHEN insufficient_privilege THEN
+  RETURN -1;
+END;
+$$;
+
+CREATE FUNCTION public.test_as(p_sub text) RETURNS void
+LANGUAGE plpgsql AS $$
+BEGIN
+  RESET ROLE;
+  SET LOCAL ROLE authenticated;
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', p_sub)::text, true);
+END;
+$$;
+
+-- An event's hashes, status and signature state in one comparable value.
+CREATE FUNCTION public.test_quote_state(p_event uuid) RETURNS text
+LANGUAGE sql AS $$
+  SELECT concat_ws('|', e.content_hash, e.contract_hash, e.event_status::text,
+    (SELECT string_agg(s.status::text || ':' || coalesce(s.invalidated_at::text, '-'), ',' ORDER BY s.id)
+     FROM public."ContractSignatures" s WHERE s.event_uuid = e.id))
+  FROM public."Events" e WHERE e.id = p_event;
+$$;
+
+-- Put an event back to "before the migration": no conversation_uuid. Superuser, triggers off, so
+-- that preparing the fixture itself recomputes nothing.
+CREATE FUNCTION public.test_unlink_conversation(p_event uuid) RETURNS void
+LANGUAGE plpgsql AS $$
+BEGIN
+  ALTER TABLE public."Events" DISABLE TRIGGER USER;
+  UPDATE public."Events" SET conversation_uuid = NULL WHERE id = p_event;
+  ALTER TABLE public."Events" ENABLE TRIGGER USER;
+END;
+$$;
+
+-- ── Fixtures ────────────────────────────────────────────────────────────────
+
+INSERT INTO public."Users" (first_name, last_name, email, clerk_user_id, is_admin, is_viewer)
+VALUES ('CV', 'Admin', 'cv_admin@test.com', 'clerk_cv_admin', true, false)
+RETURNING id AS user_admin \gset
+
+INSERT INTO public."Users" (first_name, last_name, email, clerk_user_id, is_admin, is_viewer)
+VALUES ('CV', 'AM', 'cv_am@test.com', 'clerk_cv_am', false, false)
+RETURNING id AS user_am \gset
+INSERT INTO public."AccountManagers" (user_uuid, is_active) VALUES (:'user_am', true);
+
+INSERT INTO public."Users" (first_name, last_name, email, clerk_user_id, is_admin, is_viewer)
+VALUES ('CV', 'AM2', 'cv_am2@test.com', 'clerk_cv_am2', false, false)
+RETURNING id AS user_am2 \gset
+INSERT INTO public."AccountManagers" (user_uuid, is_active) VALUES (:'user_am2', true);
+
+INSERT INTO public."Users" (first_name, last_name, email, clerk_user_id, is_admin, is_viewer)
+VALUES ('CV', 'Acct', 'cv_acct@test.com', 'clerk_cv_acct', false, false)
+RETURNING id AS user_acct \gset
+INSERT INTO public."Accountants" (user_uuid, is_active) VALUES (:'user_acct', true);
+
+INSERT INTO public."Users" (first_name, last_name, email, clerk_user_id, is_admin, is_viewer)
+VALUES ('CV', 'Viewer', 'cv_viewer@test.com', 'clerk_cv_viewer', false, true)
+RETURNING id AS user_viewer \gset
+
+INSERT INTO public."Users" (first_name, last_name, email, clerk_user_id, is_admin, is_viewer)
+VALUES ('CV', 'Maint', 'cv_maint@test.com', 'clerk_cv_maint', false, false)
+RETURNING id AS user_maint \gset
+INSERT INTO public."Maintainers" (user_uuid, is_active) VALUES (:'user_maint', true);
+
+INSERT INTO public."TermsAndConditions" (name, html_content)
+VALUES ('CV terms', '<p>terms</p>') RETURNING id AS terms \gset
+
+-- ═══ Part 1: quote hashes and signatures ══════════════════════════════════════
+
+-- A booked event whose stored hash is current, with an active signature on it.
+INSERT INTO public."Events" (event_name, event_start, event_end, lenient, must_be_clean,
+                             event_status, tax_percent, tax_amount_cents, terms_and_conditions_uuid)
+VALUES ('CV fresh', '2026-07-01', '2026-07-02', false, false, 'booked', 0, 0, :'terms')
+RETURNING id AS ev_fresh \gset
+INSERT INTO public."ContractSignatures" (event_uuid, terms_and_conditions_uuid, signer_name, signed_contract_hash)
+SELECT :'ev_fresh', :'terms', 'Fresh Signer', contract_hash FROM public."Events" WHERE id = :'ev_fresh';
+
+-- Two booked events whose stored hashes are STALE (as if the hash formula changed after they were
+-- signed): stored hash = signed hash = 'stale-…', which a recompute would replace.
+INSERT INTO public."Events" (event_name, event_start, event_end, lenient, must_be_clean,
+                             event_status, tax_percent, tax_amount_cents, terms_and_conditions_uuid)
+VALUES ('CV stale', '2026-07-01', '2026-07-02', false, false, 'booked', 0, 0, :'terms')
+RETURNING id AS ev_stale \gset
+INSERT INTO public."Events" (event_name, event_start, event_end, lenient, must_be_clean,
+                             event_status, tax_percent, tax_amount_cents, terms_and_conditions_uuid)
+VALUES ('CV stale control', '2026-07-01', '2026-07-02', false, false, 'booked', 0, 0, :'terms')
+RETURNING id AS ev_control \gset
+
+ALTER TABLE public."Events" DISABLE TRIGGER USER;
+UPDATE public."Events" SET contract_hash = 'stale-contract', content_hash = 'stale-content'
+WHERE id IN (:'ev_stale', :'ev_control');
+ALTER TABLE public."Events" ENABLE TRIGGER USER;
+ALTER TABLE public."ContractSignatures" DISABLE TRIGGER USER;
+INSERT INTO public."ContractSignatures" (event_uuid, terms_and_conditions_uuid, signer_name, signed_contract_hash)
+VALUES (:'ev_stale', :'terms', 'Stale Signer', 'stale-contract'),
+       (:'ev_control', :'terms', 'Control Signer', 'stale-contract');
+ALTER TABLE public."ContractSignatures" ENABLE TRIGGER USER;
+
+-- The control: an ordinary update of a stale event DOES invalidate it. If this ever stops being
+-- true, the assertions below stop proving anything, and this test says so.
+UPDATE public."Events" SET conversation_uuid = conversation_uuid WHERE id = :'ev_control';
+SELECT is(
+  (SELECT status::text FROM public."ContractSignatures" WHERE event_uuid = :'ev_control'),
+  'invalidated',
+  'control: an ordinary UPDATE of an event with a stale hash invalidates its signature');
+SELECT is(
+  (SELECT event_status::text FROM public."Events" WHERE id = :'ev_control'),
+  'unsigned_changes',
+  'control: … and moves the booked event to unsigned_changes');
+
+-- Now the real thing: unlink both events, snapshot, run the backfill.
+SELECT public.test_unlink_conversation(:'ev_fresh');
+SELECT public.test_unlink_conversation(:'ev_stale');
+SELECT is((SELECT conversation_uuid FROM public."Events" WHERE id = :'ev_stale'), NULL,
+  'fixture: the stale event has no conversation_uuid before the backfill');
+
+SELECT public.test_quote_state(:'ev_fresh') AS fresh_before \gset
+SELECT public.test_quote_state(:'ev_stale') AS stale_before \gset
+
+SELECT lives_ok($$ SELECT public.conversations_backfill_from_event_chat() $$,
+  'the backfill runs (and its own hash/signature checks pass)');
+
+SELECT is(public.test_quote_state(:'ev_stale'), :'stale_before',
+  'backfill: the STALE event keeps its hashes, status and active signature');
+SELECT is(public.test_quote_state(:'ev_fresh'), :'fresh_before',
+  'backfill: the fresh event keeps its hashes, status and active signature');
+SELECT is((SELECT status::text FROM public."ContractSignatures" WHERE event_uuid = :'ev_stale'),
+  'active', 'backfill: the stale event''s signature is still active');
+SELECT is((SELECT event_status::text FROM public."Events" WHERE id = :'ev_stale'),
+  'booked', 'backfill: the stale event is still booked');
+SELECT is((SELECT conversation_uuid FROM public."Events" WHERE id = :'ev_stale'), :'ev_stale'::uuid,
+  'backfill: the stale event now has its own conversation');
+
+-- No signature anywhere in the database was invalidated by the backfill.
+SELECT is(
+  (SELECT count(*)::int FROM public."ContractSignatures"
+   WHERE status = 'invalidated' AND event_uuid <> :'ev_control'
+     AND invalidated_at >= now()),
+  0, 'backfill: no signature in the whole database was invalidated');
+
+-- Every Events trigger is enabled again afterwards.
+SELECT is(
+  (SELECT count(*)::int FROM pg_trigger
+   WHERE tgrelid = 'public."Events"'::regclass AND NOT tgisinternal AND tgenabled = 'D'),
+  0, 'backfill: every Events trigger is enabled again');
+SELECT is(
+  (SELECT tgenabled::text FROM pg_trigger
+   WHERE tgrelid = 'public."Events"'::regclass AND tgname = 'recompute_quote_hashes_events'),
+  'O', 'backfill: recompute_quote_hashes_events in particular is enabled');
+
+-- A trigger that was already disabled stays disabled (the backfill only re-enables what it
+-- disabled).
+ALTER TABLE public."Events" DISABLE TRIGGER work_tracker_event_links_event_refresh;
+SELECT public.test_unlink_conversation(:'ev_fresh');
+-- test_unlink_conversation re-enables USER triggers; disable it again for this check.
+ALTER TABLE public."Events" DISABLE TRIGGER work_tracker_event_links_event_refresh;
+SELECT public.conversations_backfill_from_event_chat();
+SELECT is(
+  (SELECT tgenabled::text FROM pg_trigger
+   WHERE tgrelid = 'public."Events"'::regclass AND tgname = 'work_tracker_event_links_event_refresh'),
+  'D', 'backfill: a trigger that was disabled before stays disabled');
+ALTER TABLE public."Events" ENABLE TRIGGER work_tracker_event_links_event_refresh;
+
+SELECT lives_ok($$ SELECT public.conversations_backfill_from_event_chat() $$,
+  'the backfill is idempotent (runs again without error)');
+SELECT is(public.test_quote_state(:'ev_stale'), :'stale_before',
+  'backfill run again: the stale event is still untouched');
+
+-- The backfill refuses to finish if a hash changed: simulate a trigger left on that rewrites a hash.
+CREATE FUNCTION public.test_break_hash() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE public."ContractSignatures" SET status = 'invalidated', invalidated_at = now()
+  WHERE event_uuid = NEW.id AND status = 'active';
+  RETURN NULL;
+END;
+$$;
+-- A trigger on ConversationMessages is not disabled by the backfill; make it break a signature
+-- when the backfill copies a message, and give the backfill one message to copy.
+INSERT INTO public."EventMessages" (event_uuid, user_uuid, body)
+VALUES (:'ev_stale', :'user_am', 'pre-migration message') RETURNING id AS msg_pre \gset
+DELETE FROM public."ConversationMessages" WHERE id = :'msg_pre';
+CREATE FUNCTION public.test_break_signature() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE public."ContractSignatures" SET status = 'invalidated', invalidated_at = now()
+  WHERE event_uuid = (SELECT id FROM public."Events" WHERE conversation_uuid = NEW.conversation_uuid)
+    AND status = 'active';
+  RETURN NULL;
+END;
+$$;
+CREATE TRIGGER test_break_signature AFTER INSERT ON public."ConversationMessages"
+  FOR EACH ROW EXECUTE FUNCTION public.test_break_signature();
+SELECT throws_like($$ SELECT public.conversations_backfill_from_event_chat() $$,
+  'conversations backfill: %',
+  'the backfill RAISES (and so rolls the migration back) if any signature changed');
+DROP TRIGGER test_break_signature ON public."ConversationMessages";
+SELECT public.conversations_backfill_from_event_chat();
+SELECT is((SELECT status::text FROM public."ContractSignatures" WHERE event_uuid = :'ev_stale'),
+  'active', 'after the refused backfill, the stale signature is active (its change was rolled back)');
+
+-- Writing conversation_uuid later never changes it (it is frozen once set).
+UPDATE public."Events" SET conversation_uuid = :'ev_fresh' WHERE id = :'ev_fresh';
+SELECT is((SELECT conversation_uuid FROM public."Events" WHERE id = :'ev_fresh'), :'ev_fresh'::uuid,
+  'conversation_uuid cannot be changed once set');
+
+-- A new event is created with its conversation in the INSERT itself: no extra UPDATE.
+INSERT INTO public."Events" (event_name, event_start, event_end, lenient, must_be_clean,
+                             event_status, tax_percent, tax_amount_cents, created_by_user_uuid)
+VALUES ('CV new', '2026-08-01', '2026-08-02', false, false, 'quoted', 0, 0, :'user_am')
+RETURNING id AS ev_new \gset
+SELECT is((SELECT conversation_uuid FROM public."Events" WHERE id = :'ev_new'), :'ev_new'::uuid,
+  'a new event gets conversation_uuid = its own id');
+SELECT is((SELECT kind FROM public."Conversations" WHERE id = :'ev_new'), 'event',
+  'a new event gets a Conversations row of kind event');
+SELECT ok(EXISTS (SELECT 1 FROM public."ConversationSubscriptions"
+                  WHERE conversation_uuid = :'ev_new' AND user_uuid = :'user_am'),
+  'a new event''s owner is subscribed to its conversation');
+SELECT ok(NOT EXISTS (SELECT 1 FROM public."EventSubscriptions" WHERE event_uuid = :'ev_new'),
+  'nothing is written to the old EventSubscriptions (D2)');
+
+-- ═══ Part 2: old → new forwarding (O3) ═════════════════════════════════════════
+
+SELECT ok(EXISTS (SELECT 1 FROM public."ConversationMessages"
+                  WHERE id = :'msg_pre' AND conversation_uuid = :'ev_stale'),
+  'backfill copied a message with the same id into the event''s conversation');
+
+INSERT INTO public."EventMessages" (event_uuid, user_uuid, body)
+VALUES (:'ev_fresh', :'user_am', 'old bundle') RETURNING id AS msg_old \gset
+SELECT is((SELECT body FROM public."ConversationMessages" WHERE id = :'msg_old'), 'old bundle',
+  'forward: an insert into EventMessages appears in ConversationMessages');
+UPDATE public."EventMessages" SET body = 'old bundle edited', edited_at = now() WHERE id = :'msg_old';
+SELECT is((SELECT body FROM public."ConversationMessages" WHERE id = :'msg_old'), 'old bundle edited',
+  'forward: an edit in EventMessages is copied');
+INSERT INTO public."EventMessageMentions" (message_id, mentioned_user_uuid) VALUES (:'msg_old', :'user_acct');
+SELECT ok(EXISTS (SELECT 1 FROM public."ConversationMessageMentions"
+                  WHERE message_id = :'msg_old' AND mentioned_user_uuid = :'user_acct'),
+  'forward: a mention is copied');
+INSERT INTO public."EventMessageReadReceipts" (message_id, user_uuid) VALUES (:'msg_old', :'user_am2');
+SELECT ok(EXISTS (SELECT 1 FROM public."ConversationMessageReadReceipts"
+                  WHERE message_id = :'msg_old' AND user_uuid = :'user_am2'),
+  'forward: a read receipt is copied');
+INSERT INTO public."EventSubscriptions" (event_uuid, user_uuid) VALUES (:'ev_fresh', :'user_am2');
+UPDATE public."EventSubscriptions" SET unread = true WHERE event_uuid = :'ev_fresh' AND user_uuid = :'user_am2';
+SELECT is((SELECT unread FROM public."ConversationSubscriptions"
+           WHERE conversation_uuid = :'ev_fresh' AND user_uuid = :'user_am2'), true,
+  'forward: a subscription and its unread flag are copied');
+DELETE FROM public."EventSubscriptions" WHERE event_uuid = :'ev_fresh' AND user_uuid = :'user_am2';
+SELECT ok(NOT EXISTS (SELECT 1 FROM public."ConversationSubscriptions"
+                      WHERE conversation_uuid = :'ev_fresh' AND user_uuid = :'user_am2'),
+  'forward: leaving (subscription delete) is copied');
+DELETE FROM public."EventMessages" WHERE id = :'msg_old';
+SELECT ok((SELECT deleted_at IS NOT NULL FROM public."ConversationMessages" WHERE id = :'msg_old'),
+  'forward: a deleted EventMessages row is SOFT-deleted in ConversationMessages, not removed');
+SELECT is(public.test_quote_state(:'ev_stale'), :'stale_before',
+  'forwarding chat writes never touch an event''s hashes');
+
+-- ═══ Part 3: RLS (same access as today, D1; soft delete only, D5) ══════════════
+
+INSERT INTO public."ConversationMessages" (id, conversation_uuid, user_uuid, body)
+VALUES (gen_random_uuid(), :'ev_fresh', :'user_am', 'am message') RETURNING id AS msg_am \gset
+INSERT INTO public."ConversationMessages" (id, conversation_uuid, user_uuid, body)
+VALUES (gen_random_uuid(), :'ev_fresh', :'user_acct', 'acct message') RETURNING id AS msg_acct \gset
+
+-- Reading
+SELECT public.test_as('clerk_cv_viewer');
+SELECT ok((SELECT count(*) FROM public."ConversationMessages" WHERE conversation_uuid = :'ev_fresh') >= 2,
+  'viewer reads every conversation''s messages');
+SELECT ok(EXISTS (SELECT 1 FROM public."Conversations" WHERE id = :'ev_fresh'), 'viewer reads conversations');
+SELECT is(public.test_rows(format(
+  'INSERT INTO public."ConversationMessages" (conversation_uuid, user_uuid, body) VALUES (%L, %L, %L)',
+  :'ev_fresh', :'user_viewer', 'nope')), -1, 'viewer cannot post');
+
+SELECT public.test_as('clerk_cv_maint');
+SELECT is((SELECT count(*)::int FROM public."ConversationMessages"), 0, 'a maintainer reads no messages');
+SELECT is((SELECT count(*)::int FROM public."Conversations"), 0, 'a maintainer reads no conversations');
+
+-- Posting and editing
+SELECT public.test_as('clerk_cv_am');
+SELECT is(public.test_rows(format(
+  'INSERT INTO public."ConversationMessages" (conversation_uuid, user_uuid, body) VALUES (%L, %L, %L)',
+  :'ev_fresh', :'user_am', 'am posts')), 1, 'account manager posts');
+SELECT is(public.test_rows(format(
+  'UPDATE public."ConversationMessages" SET body = %L WHERE id = %L', 'edited', :'msg_am')), 1,
+  'account manager edits their own message');
+SELECT is(public.test_rows(format(
+  'UPDATE public."ConversationMessages" SET body = %L WHERE id = %L', 'hijack', :'msg_acct')), 0,
+  'account manager cannot edit someone else''s message');
+SELECT is(public.test_rows(format(
+  'UPDATE public."ConversationMessages" SET deleted_at = now() WHERE id = %L', :'msg_am')), 1,
+  'account manager soft-deletes their own message');
+SELECT is(public.test_rows(format(
+  'UPDATE public."ConversationMessages" SET deleted_at = now() WHERE id = %L', :'msg_acct')), 0,
+  'account manager cannot soft-delete someone else''s message');
+
+SELECT public.test_as('clerk_cv_acct');
+SELECT is(public.test_rows(format(
+  'INSERT INTO public."ConversationMessages" (conversation_uuid, user_uuid, body) VALUES (%L, %L, %L)',
+  :'ev_fresh', :'user_acct', 'acct posts')), 1, 'accountant posts');
+SELECT is(public.test_rows(format(
+  'UPDATE public."ConversationMessages" SET body = %L WHERE id = %L', 'acct edit', :'msg_acct')), 1,
+  'accountant edits their own message');
+SELECT is(public.test_rows(format(
+  'INSERT INTO public."ConversationSubscriptions" (conversation_uuid, user_uuid) VALUES (%L, %L)',
+  :'ev_fresh', :'user_acct')), 1, 'accountant joins a conversation (their own subscription)');
+SELECT is(public.test_rows(format(
+  'INSERT INTO public."ConversationSubscriptions" (conversation_uuid, user_uuid) VALUES (%L, %L)',
+  :'ev_fresh', :'user_am2')), -1, 'accountant cannot add someone else to a conversation');
+
+-- Nobody hard-deletes a message or a conversation (D5)
+SELECT public.test_as('clerk_cv_admin');
+SELECT is(public.test_rows(format(
+  'UPDATE public."ConversationMessages" SET body = %L WHERE id = %L', 'admin edit', :'msg_acct')), 1,
+  'admin edits anyone''s message');
+SELECT is(public.test_rows(format('DELETE FROM public."ConversationMessages" WHERE id = %L', :'msg_acct')), 0,
+  'admin cannot hard-delete a message');
+SELECT is(public.test_rows(format('DELETE FROM public."Conversations" WHERE id = %L', :'ev_fresh')), 0,
+  'admin cannot hard-delete a conversation');
+SELECT hasnt_column('public', 'Conversations', 'deleted_at',
+  'a conversation cannot be soft-deleted either: there is no deleted_at (D5)');
+SELECT public.test_as('clerk_cv_am');
+SELECT is(public.test_rows(format('DELETE FROM public."ConversationMessages" WHERE id = %L', :'msg_am')), 0,
+  'account manager cannot hard-delete their own message');
+
+-- Upserting an event's conversation (ensureEventConversation, a PowerSync PUT) works
+SELECT is(public.test_rows(format(
+  'INSERT INTO public."Conversations" (id, kind) VALUES (%L, %L) ON CONFLICT (id) DO UPDATE SET kind = excluded.kind',
+  :'ev_fresh', 'event')), 1, 'account manager upserts an existing event conversation (PowerSync PUT)');
+
+RESET ROLE;
+SELECT is((SELECT count(*)::int FROM public."ConversationMessages" WHERE id IN (:'msg_am', :'msg_acct')), 2,
+  'both messages still exist after every delete attempt');
+
+-- Subscriptions: leave, unread
+SELECT public.test_as('clerk_cv_acct');
+SELECT is(public.test_rows(format(
+  'UPDATE public."ConversationSubscriptions" SET unread = true WHERE conversation_uuid = %L AND user_uuid = %L',
+  :'ev_fresh', :'user_acct')), 1, 'accountant marks their own subscription unread');
+SELECT is(public.test_rows(format(
+  'DELETE FROM public."ConversationSubscriptions" WHERE conversation_uuid = %L AND user_uuid = %L',
+  :'ev_fresh', :'user_acct')), 1, 'accountant leaves a conversation');
+
+-- ═══ Part 4: hard-deleting an event keeps its conversation ═════════════════════
+RESET ROLE;
+INSERT INTO public."Events" (event_name, event_start, event_end, lenient, must_be_clean,
+                             event_status, tax_percent, tax_amount_cents)
+VALUES ('CV doomed', '2026-09-01', '2026-09-02', false, false, 'quoted', 0, 0)
+RETURNING id AS ev_doomed \gset
+INSERT INTO public."ConversationMessages" (conversation_uuid, user_uuid, body)
+VALUES (:'ev_doomed', :'user_am', 'keep me');
+DELETE FROM public."Events" WHERE id = :'ev_doomed';
+SELECT is((SELECT count(*)::int FROM public."Conversations" WHERE id = :'ev_doomed'), 1,
+  'a hard-deleted event''s conversation is kept');
+SELECT is((SELECT count(*)::int FROM public."ConversationMessages" WHERE conversation_uuid = :'ev_doomed'), 1,
+  'a hard-deleted event''s messages are kept');
+
+SELECT * FROM finish();
+ROLLBACK;

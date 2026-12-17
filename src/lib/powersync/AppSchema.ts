@@ -273,6 +273,7 @@ const EventsCols = {
   venue_uuid: column.text,
   pickup_instructions: column.text,
   dropoff_instructions: column.text,
+  conversation_uuid: column.text,
 } satisfies PowerSyncColsFor<"Events">;
 const Events = new Table(EventsCols, {
   indexes: {
@@ -1401,6 +1402,66 @@ const EventTypingIndicators = new Table(EventTypingIndicatorsCols, {
   indexes: { event_uuid: ["event_uuid"] },
 });
 
+// Conversations (docs/specs/conversations-01-internal-chat.md). An event's conversation has the
+// event's id. Conversations and messages are soft-deleted only (deleted_at).
+const ConversationsCols = {
+  created_at: column.text,
+  kind: column.text,
+} satisfies PowerSyncColsFor<"Conversations">;
+const Conversations = new Table(ConversationsCols);
+
+const ConversationMessagesCols = {
+  body: column.text,
+  conversation_uuid: column.text,
+  created_at: column.text,
+  deleted_at: column.text,
+  edited_at: column.text,
+  is_system: column.integer,
+  reply_to_message_id: column.text,
+  user_uuid: column.text,
+} satisfies PowerSyncColsFor<"ConversationMessages">;
+const ConversationMessages = new Table(ConversationMessagesCols, {
+  indexes: { conversation_uuid: ["conversation_uuid"] },
+});
+
+const ConversationMessageMentionsCols = {
+  created_at: column.text,
+  mentioned_user_uuid: column.text,
+  message_id: column.text,
+} satisfies PowerSyncColsFor<"ConversationMessageMentions">;
+const ConversationMessageMentions = new Table(ConversationMessageMentionsCols, {
+  indexes: { message_id: ["message_id"], mentioned_user_uuid: ["mentioned_user_uuid"] },
+});
+
+const ConversationMessageReadReceiptsCols = {
+  message_id: column.text,
+  read_at: column.text,
+  user_uuid: column.text,
+} satisfies PowerSyncColsFor<"ConversationMessageReadReceipts">;
+const ConversationMessageReadReceipts = new Table(ConversationMessageReadReceiptsCols, {
+  indexes: { message_id: ["message_id"], user_uuid: ["user_uuid"] },
+});
+
+const ConversationSubscriptionsCols = {
+  conversation_uuid: column.text,
+  created_at: column.text,
+  unread: column.integer,
+  user_uuid: column.text,
+} satisfies PowerSyncColsFor<"ConversationSubscriptions">;
+const ConversationSubscriptions = new Table(ConversationSubscriptionsCols, {
+  indexes: { conversation_uuid: ["conversation_uuid"], user_uuid: ["user_uuid"] },
+});
+
+const ConversationTypingIndicatorsCols = {
+  conversation_uuid: column.text,
+  is_typing: column.integer,
+  updated_at: column.text,
+  user_uuid: column.text,
+} satisfies PowerSyncColsFor<"ConversationTypingIndicators">;
+const ConversationTypingIndicators = new Table(ConversationTypingIndicatorsCols, {
+  indexes: { conversation_uuid: ["conversation_uuid"] },
+});
+
 const PaymentInstallmentsCols = {
   amount_cents: column.integer,
   percentage_bps: column.integer,
@@ -1786,6 +1847,12 @@ export const AppSchema = new Schema({
   EventSubscriptions,
   EventTypes,
   EventTypingIndicators,
+  Conversations,
+  ConversationMessages,
+  ConversationMessageMentions,
+  ConversationMessageReadReceipts,
+  ConversationSubscriptions,
+  ConversationTypingIndicators,
   PaymentHistory,
   PaymentInstallments,
   PriceDurations,

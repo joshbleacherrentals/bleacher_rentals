@@ -1,42 +1,45 @@
 import { db } from "@/components/providers/SystemProvider";
-import { typedExecute } from "@/lib/powersync/typedQuery";
+import { typedExecute, typedWriteTransaction } from "@/lib/powersync/typedQuery";
+import { ensureEventConversation } from "@/features/conversations/db/ensureEventConversation";
 import { insertEventMessageMentions, replaceEventMessageMentions } from "./mentions";
 
-/** Payload for inserting a new row into EventMessages. */
+/** Payload for inserting a new message into an event's conversation. */
 export type SendEventMessageInput = {
   eventUuid: string;
   userUuid: string;
   body: string;
   /** System messages (e.g. "X joined") — rendered differently in the UI. */
   isSystem?: boolean;
-  /** Users @mentioned in this message (stored in EventMessageMentions). */
+  /** Users @mentioned in this message (stored in ConversationMessageMentions). */
   mentionedUserUuids?: string[];
   /** Parent message when this is a reply. */
   replyToMessageId?: string | null;
 };
 
 /**
- * Writes a chat message to the local PowerSync DB for one event.
- * PowerSync syncs the row to Supabase; other clients pick it up reactively.
+ * Writes a chat message to the local PowerSync DB for one event's conversation, creating the
+ * conversation locally first if it is not there yet (an event created offline). PowerSync syncs
+ * the rows to Supabase; other clients pick them up reactively.
  */
 export async function sendEventMessage(input: SendEventMessageInput): Promise<string> {
   const id = crypto.randomUUID();
 
-  // Insert into EventMessages — one row per message, scoped by event_uuid.
-  await typedExecute(
-    db
-      .insertInto("EventMessages")
+  await typedWriteTransaction(async (tx) => {
+    const conversationUuid = await ensureEventConversation(tx, input.eventUuid);
+    const insert = db
+      .insertInto("ConversationMessages")
       .values({
         id,
-        event_uuid: input.eventUuid,
+        conversation_uuid: conversationUuid,
         user_uuid: input.userUuid,
         body: input.body,
         is_system: input.isSystem ? 1 : 0,
         reply_to_message_id: input.replyToMessageId ?? null,
         created_at: new Date().toISOString(),
       })
-      .compile(),
-  );
+      .compile();
+    await tx.execute(insert.sql, [...insert.parameters]);
+  });
 
   const mentionTargets = (input.mentionedUserUuids ?? []).filter(
     (uuid) => uuid && uuid !== input.userUuid,
@@ -58,7 +61,7 @@ export type UpdateEventMessageInput = {
 export async function updateEventMessage(input: UpdateEventMessageInput): Promise<void> {
   await typedExecute(
     db
-      .updateTable("EventMessages")
+      .updateTable("ConversationMessages")
       .set({
         body: input.body,
         edited_at: new Date().toISOString(),

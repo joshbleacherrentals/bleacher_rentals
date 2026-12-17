@@ -374,7 +374,9 @@ describe("buildChatNotificationsQueries", () => {
 
   it("reads events and messages only through the user's own subscriptions", () => {
     for (const compiled of [queries.events, queries.messages]) {
-      expect(compiled.sql).toMatch(/in \(select "es"\."event_uuid" from "EventSubscriptions"/);
+      expect(compiled.sql).toMatch(
+        /in \(select "es"\."conversation_uuid" from "ConversationSubscriptions"/,
+      );
     }
   });
 });

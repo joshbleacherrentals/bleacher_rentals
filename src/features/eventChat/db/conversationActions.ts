@@ -1,6 +1,8 @@
 import type { Transaction } from "@powersync/web";
 import { db } from "@/components/providers/SystemProvider";
 import { typedWriteTransaction } from "@/lib/powersync/typedQuery";
+import { ensureEventConversation } from "@/features/conversations/db/ensureEventConversation";
+import { eventConversationId } from "@/features/conversations/ids";
 import { markEventChatUnread } from "./subscriptions";
 
 export { clearEventChatUnread, markEventChatUnread } from "./subscriptions";
@@ -8,17 +10,17 @@ export { clearEventChatUnread, markEventChatUnread } from "./subscriptions";
 /** A system message ("X added Y to the conversation.") and the user it is posted as. */
 export type ChatSystemMessage = { userUuid: string; body: string };
 
-/** Inserts the same EventMessages row `sendEventMessage` writes for a system message. */
+/** Inserts the same ConversationMessages row `sendEventMessage` writes for a system message. */
 async function insertSystemMessage(
   tx: Transaction,
   eventUuid: string,
   message: ChatSystemMessage,
 ): Promise<void> {
   const insert = db
-    .insertInto("EventMessages")
+    .insertInto("ConversationMessages")
     .values({
       id: crypto.randomUUID(),
-      event_uuid: eventUuid,
+      conversation_uuid: eventConversationId(eventUuid),
       user_uuid: message.userUuid,
       body: message.body,
       is_system: 1,
@@ -41,10 +43,11 @@ export async function addEventChatMember(
   message: ChatSystemMessage | null,
 ): Promise<string> {
   return typedWriteTransaction(async (tx) => {
+    const conversationUuid = await ensureEventConversation(tx, eventUuid);
     const lookup = db
-      .selectFrom("EventSubscriptions")
+      .selectFrom("ConversationSubscriptions")
       .select(["id"])
-      .where("event_uuid", "=", eventUuid)
+      .where("conversation_uuid", "=", conversationUuid)
       .where("user_uuid", "=", targetUserUuid)
       .limit(1)
       .compile();
@@ -56,10 +59,10 @@ export async function addEventChatMember(
     } else {
       subscriptionId = crypto.randomUUID();
       const insert = db
-        .insertInto("EventSubscriptions")
+        .insertInto("ConversationSubscriptions")
         .values({
           id: subscriptionId,
-          event_uuid: eventUuid,
+          conversation_uuid: conversationUuid,
           user_uuid: targetUserUuid,
           created_at: new Date().toISOString(),
           unread: 0,
@@ -84,9 +87,10 @@ export async function removeEventChatMember(
   message: ChatSystemMessage | null,
 ): Promise<void> {
   await typedWriteTransaction(async (tx) => {
+    if (message) await ensureEventConversation(tx, eventUuid);
     const remove = db
-      .deleteFrom("EventSubscriptions")
-      .where("event_uuid", "=", eventUuid)
+      .deleteFrom("ConversationSubscriptions")
+      .where("conversation_uuid", "=", eventConversationId(eventUuid))
       .where("user_uuid", "=", targetUserUuid)
       .compile();
     await tx.execute(remove.sql, [...remove.parameters]);
