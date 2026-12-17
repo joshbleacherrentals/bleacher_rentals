@@ -428,16 +428,38 @@ describe("permission matrix", () => {
       const EXPORT_SENTENCE =
         "Export to CSV in the page header downloads the list as it is on screen — the Collections / Deposits / All switch and Show Not Due Yet applied, sorted as shown.";
 
+      // The gold dollar badge of an overdue deposit on the Dashboard: admin and accountant only.
+      const DASHBOARD_COIN_SENTENCE =
+        "On the Dashboard they see the gold dollar badge on an event with an overdue deposit; hovering it shows the days overdue and clicking it opens the invoice page in a new tab.";
+
+      const COIN_HIDDEN_SENTENCE =
+        "The Dashboard does not show them the badge on an event with an overdue deposit.";
+
       it("tells the accountant what they can do there", () => {
         expect(accountant("Collections")?.note).toBe(
-          `Can open Collections and every invoice page, write the next task, and record, edit and delete manual payments there. ${CUSTOMER_PAGE_SENTENCE} ${OPEN_AP_SENTENCE} ${EXPORT_SENTENCE}`,
+          `Can open Collections and every invoice page, write the next task, and record, edit and delete manual payments there. ${CUSTOMER_PAGE_SENTENCE} ${OPEN_AP_SENTENCE} ${EXPORT_SENTENCE} ${DASHBOARD_COIN_SENTENCE}`,
         );
       });
 
       it("tells an admin the same", () => {
         expect(row?.roles.admin.note).toBe(
-          `Can open Collections and every invoice page, write the next task, and record, edit and delete manual payments there. ${CUSTOMER_PAGE_SENTENCE} ${OPEN_AP_SENTENCE} ${EXPORT_SENTENCE}`,
+          `Can open Collections and every invoice page, write the next task, and record, edit and delete manual payments there. ${CUSTOMER_PAGE_SENTENCE} ${OPEN_AP_SENTENCE} ${EXPORT_SENTENCE} ${DASHBOARD_COIN_SENTENCE}`,
         );
+      });
+
+      it("describes the badge: the same event as the Deposits list, for admin and accountant only", () => {
+        expect(row?.description).toContain(
+          "On the Dashboard, an event whose deposit is overdue wears a gold dollar badge",
+        );
+        expect(row?.description).toContain(
+          "the same event that the Deposits list of Collections shows",
+        );
+        expect(row?.description).toContain("drawn for administrators and accountants only");
+      });
+
+      it("tells an account manager and a viewer that the Dashboard does not show them the badge", () => {
+        expect(row?.roles.account_manager.note).toContain(COIN_HIDDEN_SENTENCE);
+        expect(row?.roles.viewer.note).toContain(COIN_HIDDEN_SENTENCE);
       });
 
       // The Open AR button in the header of a quote (getQuotesBookingsCapabilities.openAp).

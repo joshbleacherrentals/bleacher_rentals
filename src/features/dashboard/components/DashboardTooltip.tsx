@@ -38,7 +38,7 @@ export function DashboardTooltip() {
 
   if (!content) return null;
 
-  if (content.kind === "address") {
+  if (content.kind === "address" || content.kind === "text") {
     return (
       <TooltipBox x={x} y={y}>
         {content.text}

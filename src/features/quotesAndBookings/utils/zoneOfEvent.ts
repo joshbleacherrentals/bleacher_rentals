@@ -27,13 +27,19 @@ const DISTRICT_OF_COLUMBIA = new Set([
 ]);
 
 /**
- * A state or province as a lookup key: trimmed, lowercase, single-spaced, D.C. in one spelling, and a
+ * A state or province as a lookup key: without accents (Québec is Quebec), trimmed, lowercase,
+ * single-spaced, D.C. in one spelling, and a
  * state or province code (MT, ON) as its name (montana, ontario). A venue's state can be written
  * either way, and so can the zone table's, so both sides are compared by name. A code the table does
  * not know stays as it is.
  */
 export function normalizeStateProvince(value: string | null | undefined): string {
-  const key = (value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+  const key = (value ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
   if (DISTRICT_OF_COLUMBIA.has(key)) return "district of columbia";
   const name = ABBREV_TO_NAME[key.toUpperCase()];
   return name ? name.toLowerCase() : key;

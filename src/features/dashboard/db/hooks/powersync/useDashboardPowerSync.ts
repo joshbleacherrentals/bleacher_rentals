@@ -18,6 +18,7 @@ import { usePsBleacherMaintEvents } from "./usePsBleacherMaintEvents";
 import { usePsMaintenanceEvents } from "./usePsMaintenanceEvents";
 import { usePsDamageReports } from "./usePsDamageReports";
 import { usePsAlertCounts } from "./usePsAlertCounts";
+import { usePsDepositOverdue } from "./usePsDepositOverdue";
 import { usePsZones } from "./usePsZones";
 import { usePsStorageLocations } from "./usePsStorageLocations";
 import { usePsSubrentalEvents } from "./usePsSubrentalEvents";
@@ -55,6 +56,9 @@ export function useDashboardPowerSync(opts?: {
 
   // Alert counts → pushes into useAlertCountsStore reactively
   usePsAlertCounts();
+
+  // Overdue deposits → pushes into useDepositOverdueStore reactively (admin / accountant only)
+  usePsDepositOverdue();
 
   // ── Lookup maps (rebuilt when underlying data changes) ───────────────
   const homeBaseMap = useMemo(() => {
