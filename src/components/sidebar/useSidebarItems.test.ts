@@ -543,8 +543,15 @@ describe("useSidebarItems", () => {
     expect(messagesChildren(["account_manager", "accountant"])).toEqual(["Internal", "External"]);
   });
 
-  it("viewer, maintainer, developer and driver have no Messages", () => {
-    for (const role of ["viewer", "maintainer", "developer", "driver"] as const) {
+  // docs/specs/conversations-01-internal-chat.md D1
+  it("viewer and maintainer get Messages with Internal only", () => {
+    for (const role of ["viewer", "maintainer"] as const) {
+      expect(messagesChildren([role]), role).toEqual(["Internal"]);
+    }
+  });
+
+  it("developer and driver have no Messages yet (the backlog chat, spec 02)", () => {
+    for (const role of ["developer", "driver"] as const) {
       expect(messagesChildren([role]), role).toBeUndefined();
     }
   });

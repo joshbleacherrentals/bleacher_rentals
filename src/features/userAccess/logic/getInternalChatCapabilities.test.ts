@@ -5,8 +5,9 @@ import {
   type InternalChatCapabilities,
 } from "./getInternalChatCapabilities";
 
-// docs/specs/accountant-quotes-11-accountant-internal-chat.md §3 and §9.2. Written before the
-// function: it is the contract the function is made to satisfy.
+// docs/specs/accountant-quotes-11-accountant-internal-chat.md §3 and §9.2, then
+// docs/specs/conversations-01-internal-chat.md D1: every role that syncs events uses the chat
+// the way an account manager does. Written before the function: it is the contract it satisfies.
 
 const caps = (roles: WebRole[], isSubscribed = false) =>
   getInternalChatCapabilities({ roles, isSubscribed });
@@ -75,39 +76,22 @@ describe("account manager", () => {
   });
 });
 
-describe("accountant (D1: only themselves, D2: can leave)", () => {
-  it("subscribed: posts, can leave, can join — and still manages no members", () => {
-    expect(caps(["accountant"], true)).toEqual({
-      useInternalChat: true,
-      postInChat: true,
-      joinChat: true,
-      leaveChat: true,
-      manageChatMembers: false,
-    });
+// conversations-01 D1: the accountant, the viewer and the maintainer get the account manager's chat.
+describe.each(["accountant", "viewer", "maintainer"] as const)("%s", (role) => {
+  it("subscribed: everything, as an account manager", () => {
+    expect(caps([role], true)).toEqual(caps(["account_manager"], true));
   });
 
-  it("not subscribed: uses the chat and can join any event's chat, but cannot post or leave", () => {
-    expect(caps(["accountant"], false)).toEqual({
-      useInternalChat: true,
-      postInChat: false,
-      joinChat: true,
-      leaveChat: false,
-      manageChatMembers: false,
-    });
+  it("not subscribed: reads and can join, but cannot post, leave or manage members", () => {
+    expect(caps([role], false)).toEqual(caps(["account_manager"], false));
   });
-
-  it.each([true, false])(
-    "never manages members — neither adds nor removes anyone (subscribed: %s)",
-    (isSubscribed) => {
-      expect(caps(["accountant"], isSubscribed).manageChatMembers).toBe(false);
-    },
-  );
 });
 
-describe("every other role gets nothing, subscribed or not", () => {
-  it.each(["viewer", "maintainer", "developer", "driver"] as const)("%s", (role) => {
+// The database lets them in too (conversations-01 D1), but they sync no events, so the chat's screens
+// would be empty: they get them with the backlog chat (spec 02).
+describe("developer and driver: no chat screens yet, subscribed or not", () => {
+  it.each(["developer", "driver"] as const)("%s", (role) => {
     expect(caps([role], false)).toEqual(NOTHING);
-    // A stale subscription must not open the chat to a role that cannot use it.
     expect(caps([role], true)).toEqual(NOTHING);
   });
 
@@ -126,7 +110,7 @@ describe("roles are additive", () => {
     expect(caps(["accountant", "account_manager"], true).manageChatMembers).toBe(true);
   });
 
-  it("accountant + account manager, not subscribed: manageChatMembers needs the subscription", () => {
+  it("accountant + account manager, not subscribed: managing members needs the subscription", () => {
     expect(caps(["accountant", "account_manager"], false).manageChatMembers).toBe(false);
   });
 
@@ -189,7 +173,7 @@ describe("an admin and an account manager get exactly what they got before", () 
 });
 
 describe("who opens the chat pages", () => {
-  it("is an admin, an account manager and an accountant — and nobody else", () => {
+  it("is every role that syncs events: admin, account manager, accountant, viewer, maintainer", () => {
     const roles = [
       "admin",
       "account_manager",
@@ -200,6 +184,6 @@ describe("who opens the chat pages", () => {
       "driver",
     ] as const;
     const opens = roles.filter((role) => caps([role]).useInternalChat);
-    expect(opens).toEqual(["admin", "account_manager", "accountant"]);
+    expect(opens).toEqual(["admin", "account_manager", "accountant", "viewer", "maintainer"]);
   });
 });

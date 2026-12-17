@@ -40,14 +40,17 @@ test.describe("Quote capabilities (viewer)", () => {
     await expect(qboFlag(page)).toBeDisabled();
   });
 
-  test("S5: the chat message stands in for the internal chat", async ({ page }) => {
+  // docs/specs/conversations-01-internal-chat.md D1: the viewer has the internal chat now.
+  test("S5: the internal chat is there, not the message that stood in for it", async ({ page }) => {
     await page.goto(`${CARD}?tab=messages&activity=internal`);
-    // The text names three roles since docs/specs/accountant-quotes-11: the accountant uses the chat.
     await expect(
-      page.getByText(
-        "Internal chat is available to admins, account managers and accountants only.",
-      ),
-    ).toBeVisible();
+      page
+        .getByRole("button", { name: "Join chat" })
+        .or(page.getByRole("button", { name: "Chat menu" })),
+    ).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText("Internal chat is not available for your role yet.")).toHaveCount(
+      0,
+    );
   });
 
   test("S6: there is no + Create Quote on the list, and the list is still readable", async ({

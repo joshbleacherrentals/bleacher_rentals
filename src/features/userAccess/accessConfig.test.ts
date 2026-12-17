@@ -361,10 +361,13 @@ describe("mergeRoleConfigs — the accountant role (Work Trackers and the Accoun
     }
   });
 
-  it("leaves /messages to the roles that had it: an admin and an account manager keep it, a viewer, maintainer, developer and driver still do not have it", () => {
-    expect(mergeRoleConfigs(["admin"]).allowedPaths).toContain("/messages");
-    expect(mergeRoleConfigs(["account_manager"]).allowedPaths).toContain("/messages");
-    for (const role of ["viewer", "maintainer", "developer", "driver"] as const) {
+  // docs/specs/conversations-01-internal-chat.md D1: the viewer and the maintainer get the chat;
+  // the developer and the driver get it with the backlog chat (spec 02).
+  it("gives /messages to every role that syncs events, and not yet to a developer or a driver", () => {
+    for (const role of ["admin", "account_manager", "viewer", "maintainer"] as const) {
+      expect(mergeRoleConfigs([role]).allowedPaths, role).toContain("/messages");
+    }
+    for (const role of ["developer", "driver"] as const) {
       expect(mergeRoleConfigs([role]).allowedPaths, role).not.toContain("/messages");
     }
   });

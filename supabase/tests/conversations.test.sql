@@ -25,7 +25,7 @@ BEGIN;
 SET search_path TO extensions, public, "$user";
 -- ar_sync_tasks_on_events is deferred; ALTER TABLE "Events" is refused while it has pending events.
 SET CONSTRAINTS ALL IMMEDIATE;
-SELECT plan(56);
+SELECT plan(62);
 
 CREATE FUNCTION public.test_rows(q text) RETURNS int
 LANGUAGE plpgsql AS $$
@@ -97,6 +97,22 @@ INSERT INTO public."Users" (first_name, last_name, email, clerk_user_id, is_admi
 VALUES ('CV', 'Maint', 'cv_maint@test.com', 'clerk_cv_maint', false, false)
 RETURNING id AS user_maint \gset
 INSERT INTO public."Maintainers" (user_uuid, is_active) VALUES (:'user_maint', true);
+
+-- conversations-01 D1: a developer and a driver have accounts too, so they read and post; a
+-- deactivated user has none.
+INSERT INTO public."Users" (first_name, last_name, email, clerk_user_id, is_admin, is_viewer)
+VALUES ('CV', 'Dev', 'cv_dev@test.com', 'clerk_cv_dev', false, false)
+RETURNING id AS user_dev \gset
+INSERT INTO public."Developers" (user_uuid, is_active) VALUES (:'user_dev', true);
+
+INSERT INTO public."Users" (first_name, last_name, email, clerk_user_id, is_admin, is_viewer)
+VALUES ('CV', 'Driver', 'cv_driver@test.com', 'clerk_cv_driver', false, false)
+RETURNING id AS user_driver \gset
+INSERT INTO public."Drivers" (user_uuid, is_active) VALUES (:'user_driver', true);
+
+INSERT INTO public."Users" (first_name, last_name, email, clerk_user_id, is_admin, is_viewer, status_uuid)
+VALUES ('CV', 'Gone', 'cv_gone@test.com', 'clerk_cv_gone', true, false, '7b65d5a1-8ee0-4b7a-816d-d3ec1ed123c5')
+RETURNING id AS user_gone \gset
 
 INSERT INTO public."TermsAndConditions" (name, html_content)
 VALUES ('CV terms', '<p>terms</p>') RETURNING id AS terms \gset
@@ -289,7 +305,7 @@ SELECT ok((SELECT deleted_at IS NOT NULL FROM public."ConversationMessages" WHER
 SELECT is(public.test_quote_state(:'ev_stale'), :'stale_before',
   'forwarding chat writes never touch an event''s hashes');
 
--- ═══ Part 3: RLS (same access as today, D1; soft delete only, D5) ══════════════
+-- ═══ Part 3: RLS (every account reads and posts, conversations-01 D1; soft delete only, D5) ═══
 
 INSERT INTO public."ConversationMessages" (id, conversation_uuid, user_uuid, body)
 VALUES (gen_random_uuid(), :'ev_fresh', :'user_am', 'am message') RETURNING id AS msg_am \gset
@@ -303,11 +319,34 @@ SELECT ok((SELECT count(*) FROM public."ConversationMessages" WHERE conversation
 SELECT ok(EXISTS (SELECT 1 FROM public."Conversations" WHERE id = :'ev_fresh'), 'viewer reads conversations');
 SELECT is(public.test_rows(format(
   'INSERT INTO public."ConversationMessages" (conversation_uuid, user_uuid, body) VALUES (%L, %L, %L)',
-  :'ev_fresh', :'user_viewer', 'nope')), -1, 'viewer cannot post');
+  :'ev_fresh', :'user_viewer', 'viewer posts')), 1, 'viewer posts');
 
 SELECT public.test_as('clerk_cv_maint');
-SELECT is((SELECT count(*)::int FROM public."ConversationMessages"), 0, 'a maintainer reads no messages');
-SELECT is((SELECT count(*)::int FROM public."Conversations"), 0, 'a maintainer reads no conversations');
+SELECT ok((SELECT count(*) FROM public."ConversationMessages" WHERE conversation_uuid = :'ev_fresh') >= 2,
+  'a maintainer reads every conversation''s messages');
+SELECT is(public.test_rows(format(
+  'INSERT INTO public."ConversationMessages" (conversation_uuid, user_uuid, body) VALUES (%L, %L, %L)',
+  :'ev_fresh', :'user_maint', 'maintainer posts')), 1, 'a maintainer posts');
+
+SELECT public.test_as('clerk_cv_dev');
+SELECT ok(EXISTS (SELECT 1 FROM public."Conversations" WHERE id = :'ev_fresh'), 'a developer reads conversations');
+SELECT is(public.test_rows(format(
+  'INSERT INTO public."ConversationMessages" (conversation_uuid, user_uuid, body) VALUES (%L, %L, %L)',
+  :'ev_fresh', :'user_dev', 'developer posts')), 1, 'a developer posts');
+
+SELECT public.test_as('clerk_cv_driver');
+SELECT ok((SELECT count(*) FROM public."ConversationMessages" WHERE conversation_uuid = :'ev_fresh') >= 2,
+  'a driver reads every conversation''s messages');
+SELECT is(public.test_rows(format(
+  'INSERT INTO public."ConversationMessages" (conversation_uuid, user_uuid, body) VALUES (%L, %L, %L)',
+  :'ev_fresh', :'user_driver', 'driver posts')), 1, 'a driver posts');
+
+SELECT public.test_as('clerk_cv_gone');
+SELECT is((SELECT count(*)::int FROM public."ConversationMessages"), 0,
+  'a deactivated user reads no messages, even one who was an admin');
+SELECT is(public.test_rows(format(
+  'INSERT INTO public."ConversationMessages" (conversation_uuid, user_uuid, body) VALUES (%L, %L, %L)',
+  :'ev_fresh', :'user_gone', 'nope')), -1, 'a deactivated user cannot post');
 
 -- Posting and editing
 SELECT public.test_as('clerk_cv_am');
@@ -339,7 +378,7 @@ SELECT is(public.test_rows(format(
   :'ev_fresh', :'user_acct')), 1, 'accountant joins a conversation (their own subscription)');
 SELECT is(public.test_rows(format(
   'INSERT INTO public."ConversationSubscriptions" (conversation_uuid, user_uuid) VALUES (%L, %L)',
-  :'ev_fresh', :'user_am2')), -1, 'accountant cannot add someone else to a conversation');
+  :'ev_fresh', :'user_am2')), 1, 'accountant adds someone else to a conversation (conversations-01 D1)');
 
 -- Nobody hard-deletes a message or a conversation (D5)
 SELECT public.test_as('clerk_cv_admin');

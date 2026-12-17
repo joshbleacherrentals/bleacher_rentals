@@ -107,18 +107,18 @@ test.describe("Internal chat (accountant)", () => {
   // needs two signed-in users in one test.
   test.fixme("S3: mentions work both ways, with the notification and the bell", async () => {});
 
-  test("S4: the accountant has no members modal — no Chat members in the menu", async ({
-    page,
-  }) => {
+  // docs/specs/conversations-01-internal-chat.md D1: the accountant manages members in a chat they
+  // are in, as an account manager does.
+  test("S4: in a chat they are in, the accountant has the members modal", async ({ page }) => {
     await ensureJoined(page);
 
     await chatMenu(page).click();
     await expect(page.getByRole("menuitem", { name: "Leave chat" })).toBeVisible();
-    await expect(page.getByRole("menuitem", { name: "Chat members" })).toHaveCount(0);
+    await expect(page.getByRole("menuitem", { name: "Chat members" })).toBeVisible();
   });
 
   // S4 (the other half) — an admin or an account manager adds the accountant to a chat — needs a second
-  // signed-in user. The refusal of an accountant adding someone is asserted in the SQL test.
+  // signed-in user. The accountant adding someone is asserted in the SQL test.
   test.fixme("S4: an admin or an account manager can add the accountant to a chat", async () => {});
 
   test("S5: Leave chat removes the conversation from the accountant's list, says so in the chat, and they can join again", async ({

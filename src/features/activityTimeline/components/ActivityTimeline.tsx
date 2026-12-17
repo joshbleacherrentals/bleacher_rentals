@@ -97,9 +97,7 @@ export function ActivityTimeline({
         (internal.canUse ? (
           <ConversationChat conversation={eventConversation(internal.eventUuid)} />
         ) : (
-          <p className={EMPTY}>
-            Internal chat is available to admins, account managers and accountants only.
-          </p>
+          <p className={EMPTY}>Internal chat is not available for your role yet.</p>
         ))}
     </div>
   );

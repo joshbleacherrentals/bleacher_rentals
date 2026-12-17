@@ -14,16 +14,26 @@ export type InternalChatCapabilities = {
   useInternalChat: boolean;
   /** Posts, edits their own messages, marks read, shows typing. */
   postInChat: boolean;
-  /** The Join button: any admin, account manager or accountant. */
+  /** The Join button: anyone who uses the chat. */
   joinChat: boolean;
   /** Leave chat, from a chat the user is in. */
   leaveChat: boolean;
-  /**
-   * Adds others to a chat and removes others from it, together. The accountant never does (D1): they
-   * can join themselves and nobody else.
-   */
+  /** Adds others to a chat and removes others from it, together: an admin, or anyone in the chat. */
   manageChatMembers: boolean;
 };
+
+/**
+ * The roles that open the chat's screens: every role that syncs events, since today's only kind of
+ * conversation is an event's. The database lets every account in (conversations-01 D1); the developer
+ * and the driver get the screens with the backlog chat (spec 02).
+ */
+const CHAT_ROLES: readonly WebRole[] = [
+  "admin",
+  "account_manager",
+  "accountant",
+  "viewer",
+  "maintainer",
+];
 
 export function getInternalChatCapabilities(input: {
   roles: WebRole[];
@@ -32,17 +42,15 @@ export function getInternalChatCapabilities(input: {
   const { roles, isSubscribed } = input;
 
   const isAdmin = roles.includes("admin");
-  const isAccountManager = roles.includes("account_manager");
-  const isAccountant = roles.includes("accountant");
-  const usesChat = isAdmin || isAccountManager || isAccountant;
+  const usesChat = roles.some((role) => CHAT_ROLES.includes(role));
 
   return {
     useInternalChat: usesChat,
-    // An admin never has to join first; an account manager or an accountant writes only in a chat
-    // they are in (a kicked one reads only).
+    // An admin never has to join first; everyone else writes and manages members only in a chat
+    // they are in (a kicked one reads only). docs/specs/conversations-01-internal-chat.md D1
     postInChat: isAdmin || (usesChat && isSubscribed),
     joinChat: usesChat,
     leaveChat: usesChat && isSubscribed,
-    manageChatMembers: isAdmin || (isAccountManager && isSubscribed),
+    manageChatMembers: isAdmin || (usesChat && isSubscribed),
   };
 }

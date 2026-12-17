@@ -13,7 +13,7 @@ export default function InternalMessagesLayout({ children }: { children: React.R
   if (!canUseInternalChat) {
     return (
       <p className="text-sm text-gray-500 py-8 text-center">
-        Internal chat is available to admins, account managers and accountants only.
+        Internal chat is not available for your role yet.
       </p>
     );
   }

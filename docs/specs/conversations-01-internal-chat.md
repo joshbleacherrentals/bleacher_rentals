@@ -26,7 +26,10 @@ The goal is one set of generic tables that any parent (an event now, a backlog t
 
 ## 1. Decisions already taken (user, 2026-12-16)
 
-- **D1 — Access stays role-based, as it is today.** Admin, account manager, viewer and accountant can
+- **D1 — Access stays role-based, as it is today.** _Changed on 2026-12-17 (the user): every account, drivers
+  included, may read and post in every conversation (migration
+  `20261217140000_conversations_open_to_everyone.sql`); the chat's screens open for every role that
+  syncs events, and developers and drivers get them with the backlog chat._ As shipped in 1.47.0: Admin, account manager, viewer and accountant can
   read every conversation. Admin, account manager and accountant can post. A subscription only means
   that you follow the conversation (inbox, unread badge, notifications). It is **not** an access list.
   There is no members table.

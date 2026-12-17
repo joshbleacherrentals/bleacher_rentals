@@ -175,21 +175,30 @@ describe("viewer (the D1 case)", () => {
     expect(caps.recordPayment).toBe(false);
   });
 
-  it("S5: cannot change the QuickBooks flag and has no internal chat, but can open the dashboard", () => {
+  // docs/specs/conversations-01-internal-chat.md D1: the viewer has the internal chat now.
+  it("S5: cannot change the QuickBooks flag, but can open the dashboard and use the internal chat", () => {
     const caps = capsFor(["viewer"]);
     expect(caps.setQuickBooksFlag).toBe(false);
-    expect(caps.useInternalChat).toBe(false);
+    expect(caps.useInternalChat).toBe(true);
     expect(caps.openInDashboard).toBe(true);
   });
 
-  it("is all 'no' except Open in Dashboard", () => {
-    expect(capsFor(["viewer"])).toEqual({ ...NOTHING, openInDashboard: true });
+  it("is all 'no' except Open in Dashboard and the internal chat", () => {
+    expect(capsFor(["viewer"])).toEqual({
+      ...NOTHING,
+      openInDashboard: true,
+      useInternalChat: true,
+    });
   });
 });
 
 describe("the other roles", () => {
-  it("maintainer: nothing on the quote, but the dashboard is theirs", () => {
-    expect(capsFor(["maintainer"])).toEqual({ ...NOTHING, openInDashboard: true });
+  it("maintainer: nothing on the quote, but the dashboard and the internal chat are theirs", () => {
+    expect(capsFor(["maintainer"])).toEqual({
+      ...NOTHING,
+      openInDashboard: true,
+      useInternalChat: true,
+    });
   });
 
   it.each(["developer", "driver"] as const)("%s: every capability is 'no'", (role) => {
@@ -371,8 +380,8 @@ describe("recordPayment: admin and accountant only", () => {
 // docs/specs/accountant-quotes-11-accountant-internal-chat.md §3: the Messages tab shows the chat to
 // the roles that may use it, and the message that stands in for it to everyone else. The rule lives in
 // getInternalChatCapabilities (its own test holds the whole table); this is the cell as the card sees it.
-describe("useInternalChat: admin, account manager and accountant", () => {
-  it.each(["admin", "account_manager", "accountant"] as const)(
+describe("useInternalChat: every role that syncs events (conversations-01 D1)", () => {
+  it.each(["admin", "account_manager", "accountant", "viewer", "maintainer"] as const)(
     "is true for the %s role",
     (role) => {
       expect(capsFor([role]).useInternalChat).toBe(true);
@@ -380,8 +389,8 @@ describe("useInternalChat: admin, account manager and accountant", () => {
     },
   );
 
-  it.each(["viewer", "maintainer", "developer", "driver"] as const)(
-    "is false for the %s role",
+  it.each(["developer", "driver"] as const)(
+    "is false for the %s role, until the backlog chat (spec 02)",
     (role) => {
       expect(capsFor([role]).useInternalChat).toBe(false);
     },

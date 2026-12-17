@@ -38,7 +38,7 @@ vi.mock("@/features/conversations/components/ConversationChat", () => ({
 
 import { ActivityTimeline } from "./ActivityTimeline";
 
-const CHAT_ONLY = "Internal chat is available to admins, account managers and accountants only.";
+const CHAT_ONLY = "Internal chat is not available for your role yet.";
 
 beforeEach(() => {
   search = "";

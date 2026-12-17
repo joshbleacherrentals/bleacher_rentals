@@ -1048,30 +1048,31 @@ describe("permission matrix", () => {
       Object.entries(row?.roles ?? {}).map(([role, access]) => [role, access.level]),
     );
 
-    it("is custom for an accountant, and leaves every other role's answer where it was", () => {
+    // docs/specs/conversations-01-internal-chat.md D1: every role that syncs events chats the way an
+    // account manager does; the developer and the driver have no chat page yet.
+    it("is custom for every role that uses the chat, full for an admin, none for developer and driver", () => {
       expect(levels).toEqual({
         admin: "full",
         account_manager: "custom",
         accountant: "custom",
-        viewer: "read",
+        viewer: "custom",
         developer: "none",
         driver: "none",
-        maintainer: "none",
+        maintainer: "custom",
       });
     });
 
-    it("tells an accountant what they can do in a chat", () => {
-      const note = row?.roles.accountant.note ?? "";
-      expect(note).toMatch(/read every event chat/i);
-      expect(note).toMatch(/join any of them and leave/i);
-      expect(note).toMatch(/post in the ones they have joined/i);
-      expect(note).toMatch(/edit only their own messages/i);
-      expect(note).toMatch(/mention other members and be mentioned/i);
+    it("tells the viewer, the maintainer and the accountant the same as an account manager", () => {
+      for (const role of ["viewer", "maintainer", "accountant"] as const) {
+        expect(row?.roles[role].note, role).toBe(row?.roles.account_manager.note);
+      }
     });
 
-    it("tells an accountant what they cannot: add anyone else to a chat or remove anyone from one (D1)", () => {
+    it("tells them they read, post, join, leave and manage members, and edit only their own messages", () => {
       const note = row?.roles.accountant.note ?? "";
-      expect(note).toMatch(/cannot add anyone else to a chat or remove anyone from one/i);
+      expect(note).toMatch(/read every conversation, post, join any of them and leave/i);
+      expect(note).toMatch(/add someone to a chat they are in and remove someone from it/i);
+      expect(note).toMatch(/edit or delete their own messages/i);
     });
 
     it("is no longer the 'hidden from you' note", () => {
