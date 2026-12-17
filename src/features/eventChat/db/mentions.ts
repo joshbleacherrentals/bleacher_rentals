@@ -11,7 +11,7 @@ export async function insertEventMessageMentions(
 
   const existing = await typedGetAll(
     db
-      .selectFrom("EventMessageMentions")
+      .selectFrom("ConversationMessageMentions")
       .select(["mentioned_user_uuid"])
       .where("message_id", "=", messageId)
       .where("mentioned_user_uuid", "in", unique)
@@ -26,7 +26,7 @@ export async function insertEventMessageMentions(
 
     await typedExecute(
       db
-        .insertInto("EventMessageMentions")
+        .insertInto("ConversationMessageMentions")
         .values({
           id: crypto.randomUUID(),
           message_id: messageId,
@@ -44,10 +44,7 @@ export async function replaceEventMessageMentions(
   mentionedUserUuids: string[],
 ): Promise<void> {
   await typedExecute(
-    db
-      .deleteFrom("EventMessageMentions")
-      .where("message_id", "=", messageId)
-      .compile(),
+    db.deleteFrom("ConversationMessageMentions").where("message_id", "=", messageId).compile(),
   );
   await insertEventMessageMentions(messageId, mentionedUserUuids);
 }

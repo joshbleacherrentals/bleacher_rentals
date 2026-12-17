@@ -725,6 +725,156 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"ConversationMessageMentions": {
+                  Row: {
+                    "created_at": string,"id": string,"mentioned_user_uuid": string,"message_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"mentioned_user_uuid": string,"message_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"mentioned_user_uuid"?: string,"message_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ConversationMessageMentions_mentioned_user_uuid_fkey"
+      columns: ["mentioned_user_uuid"]
+isOneToOne: false
+      referencedRelation: "Users"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ConversationMessageMentions_message_id_fkey"
+      columns: ["message_id"]
+isOneToOne: false
+      referencedRelation: "ConversationMessages"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"ConversationMessageReadReceipts": {
+                  Row: {
+                    "id": string,"message_id": string,"read_at": string,"user_uuid": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "id"?: string,"message_id": string,"read_at"?: string,"user_uuid": string
+                  }
+                  Update: {
+                    "id"?: string,"message_id"?: string,"read_at"?: string,"user_uuid"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ConversationMessageReadReceipts_message_id_fkey"
+      columns: ["message_id"]
+isOneToOne: false
+      referencedRelation: "ConversationMessages"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ConversationMessageReadReceipts_user_uuid_fkey"
+      columns: ["user_uuid"]
+isOneToOne: false
+      referencedRelation: "Users"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"ConversationMessages": {
+                  Row: {
+                    "body": string,"conversation_uuid": string,"created_at": string,"deleted_at": string | null,"edited_at": string | null,"id": string,"is_system": boolean,"reply_to_message_id": string | null,"user_uuid": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "body": string,"conversation_uuid": string,"created_at"?: string,"deleted_at"?: string | null,"edited_at"?: string | null,"id"?: string,"is_system"?: boolean,"reply_to_message_id"?: string | null,"user_uuid": string
+                  }
+                  Update: {
+                    "body"?: string,"conversation_uuid"?: string,"created_at"?: string,"deleted_at"?: string | null,"edited_at"?: string | null,"id"?: string,"is_system"?: boolean,"reply_to_message_id"?: string | null,"user_uuid"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ConversationMessages_conversation_uuid_fkey"
+      columns: ["conversation_uuid"]
+isOneToOne: false
+      referencedRelation: "Conversations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ConversationMessages_reply_to_message_id_fkey"
+      columns: ["reply_to_message_id"]
+isOneToOne: false
+      referencedRelation: "ConversationMessages"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ConversationMessages_user_uuid_fkey"
+      columns: ["user_uuid"]
+isOneToOne: false
+      referencedRelation: "Users"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"Conversations": {
+                  Row: {
+                    "created_at": string,"id": string,"kind": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id": string,"kind": string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"kind"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"ConversationSubscriptions": {
+                  Row: {
+                    "conversation_uuid": string,"created_at": string,"id": string,"unread": boolean,"user_uuid": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "conversation_uuid": string,"created_at"?: string,"id"?: string,"unread"?: boolean,"user_uuid": string
+                  }
+                  Update: {
+                    "conversation_uuid"?: string,"created_at"?: string,"id"?: string,"unread"?: boolean,"user_uuid"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ConversationSubscriptions_conversation_uuid_fkey"
+      columns: ["conversation_uuid"]
+isOneToOne: false
+      referencedRelation: "Conversations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ConversationSubscriptions_user_uuid_fkey"
+      columns: ["user_uuid"]
+isOneToOne: false
+      referencedRelation: "Users"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"ConversationTypingIndicators": {
+                  Row: {
+                    "conversation_uuid": string,"id": string,"is_typing": boolean,"updated_at": string,"user_uuid": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "conversation_uuid": string,"id"?: string,"is_typing"?: boolean,"updated_at"?: string,"user_uuid": string
+                  }
+                  Update: {
+                    "conversation_uuid"?: string,"id"?: string,"is_typing"?: boolean,"updated_at"?: string,"user_uuid"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ConversationTypingIndicators_conversation_uuid_fkey"
+      columns: ["conversation_uuid"]
+isOneToOne: false
+      referencedRelation: "Conversations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ConversationTypingIndicators_user_uuid_fkey"
+      columns: ["user_uuid"]
+isOneToOne: false
+      referencedRelation: "Users"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"DamageCategories": {
                   Row: {
                     "created_at": string,"id": string,"is_active": boolean,"name": string
@@ -1555,14 +1705,14 @@ isOneToOne: false
                   ]
                 },"Events": {
                   Row: {
-                    "address_uuid": string | null,"booked_at": string | null,"contact_uuid": string | null,"content_hash": string | null,"contract_hash": string | null,"contract_revenue_cents": number | null,"created_at": string,"created_by_user_uuid": string | null,"deleted": boolean,"dropoff_instructions": string | null,"event_end": string,"event_name": string,"event_start": string,"event_status": Database["public"]['Enums']["event_status"] | null,"event_type_uuid": string | null,"external_notes": string | null,"fifteen_row": number | null,"finance_contact_uuid": string | null,"goodshuffle_url": string | null,"hide_lead_alert": boolean,"hsl_hue": number | null,"id": string,"internal_notes": string | null,"invoice_number": number | null,"is_qbo": boolean,"is_tax_overridden": boolean,"lead_submission": Json | null,"lenient": boolean,"lost_reason": Database["public"]['Enums']["event_lost_reason"] | null,"lost_reason_note": string | null,"must_be_clean": boolean,"notes": string | null,"pickup_instructions": string | null,"po_number": string | null,"qbo_invoice_check_failed_at": string | null,"qbo_invoice_checked_at": string | null,"qbo_invoice_id": string | null,"qbo_invoice_mismatch": boolean,"qbo_invoice_mismatch_reasons": string | null,"quote_sent_at": string | null,"quote_valid_till": string | null,"sales_office_uuid": string | null,"setup_start": string | null,"seven_row": number | null,"signing_likelihood": number | null,"tax_amount_cents": number | null,"tax_percent": number | null,"teardown_end": string | null,"ten_row": number | null,"terms_and_conditions_uuid": string | null,"total_seats": number | null,"venue_uuid": string | null
+                    "address_uuid": string | null,"booked_at": string | null,"contact_uuid": string | null,"content_hash": string | null,"contract_hash": string | null,"contract_revenue_cents": number | null,"conversation_uuid": string | null,"created_at": string,"created_by_user_uuid": string | null,"deleted": boolean,"dropoff_instructions": string | null,"event_end": string,"event_name": string,"event_start": string,"event_status": Database["public"]['Enums']["event_status"] | null,"event_type_uuid": string | null,"external_notes": string | null,"fifteen_row": number | null,"finance_contact_uuid": string | null,"goodshuffle_url": string | null,"hide_lead_alert": boolean,"hsl_hue": number | null,"id": string,"internal_notes": string | null,"invoice_number": number | null,"is_qbo": boolean,"is_tax_overridden": boolean,"lead_submission": Json | null,"lenient": boolean,"lost_reason": Database["public"]['Enums']["event_lost_reason"] | null,"lost_reason_note": string | null,"must_be_clean": boolean,"notes": string | null,"pickup_instructions": string | null,"po_number": string | null,"qbo_invoice_check_failed_at": string | null,"qbo_invoice_checked_at": string | null,"qbo_invoice_id": string | null,"qbo_invoice_mismatch": boolean,"qbo_invoice_mismatch_reasons": string | null,"quote_sent_at": string | null,"quote_valid_till": string | null,"sales_office_uuid": string | null,"setup_start": string | null,"seven_row": number | null,"signing_likelihood": number | null,"tax_amount_cents": number | null,"tax_percent": number | null,"teardown_end": string | null,"ten_row": number | null,"terms_and_conditions_uuid": string | null,"total_seats": number | null,"venue_uuid": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "address_uuid"?: string | null,"booked_at"?: string | null,"contact_uuid"?: string | null,"content_hash"?: string | null,"contract_hash"?: string | null,"contract_revenue_cents"?: number | null,"created_at"?: string,"created_by_user_uuid"?: string | null,"deleted"?: boolean,"dropoff_instructions"?: string | null,"event_end": string,"event_name": string,"event_start": string,"event_status"?: Database["public"]['Enums']["event_status"] | null,"event_type_uuid"?: string | null,"external_notes"?: string | null,"fifteen_row"?: number | null,"finance_contact_uuid"?: string | null,"goodshuffle_url"?: string | null,"hide_lead_alert"?: boolean,"hsl_hue"?: number | null,"id"?: string,"internal_notes"?: string | null,"invoice_number"?: number | null,"is_qbo"?: boolean,"is_tax_overridden"?: boolean,"lead_submission"?: Json | null,"lenient": boolean,"lost_reason"?: Database["public"]['Enums']["event_lost_reason"] | null,"lost_reason_note"?: string | null,"must_be_clean"?: boolean,"notes"?: string | null,"pickup_instructions"?: string | null,"po_number"?: string | null,"qbo_invoice_check_failed_at"?: string | null,"qbo_invoice_checked_at"?: string | null,"qbo_invoice_id"?: string | null,"qbo_invoice_mismatch"?: boolean,"qbo_invoice_mismatch_reasons"?: string | null,"quote_sent_at"?: string | null,"quote_valid_till"?: string | null,"sales_office_uuid"?: string | null,"setup_start"?: string | null,"seven_row"?: number | null,"signing_likelihood"?: number | null,"tax_amount_cents"?: number | null,"tax_percent"?: number | null,"teardown_end"?: string | null,"ten_row"?: number | null,"terms_and_conditions_uuid"?: string | null,"total_seats"?: number | null,"venue_uuid"?: string | null
+                    "address_uuid"?: string | null,"booked_at"?: string | null,"contact_uuid"?: string | null,"content_hash"?: string | null,"contract_hash"?: string | null,"contract_revenue_cents"?: number | null,"conversation_uuid"?: string | null,"created_at"?: string,"created_by_user_uuid"?: string | null,"deleted"?: boolean,"dropoff_instructions"?: string | null,"event_end": string,"event_name": string,"event_start": string,"event_status"?: Database["public"]['Enums']["event_status"] | null,"event_type_uuid"?: string | null,"external_notes"?: string | null,"fifteen_row"?: number | null,"finance_contact_uuid"?: string | null,"goodshuffle_url"?: string | null,"hide_lead_alert"?: boolean,"hsl_hue"?: number | null,"id"?: string,"internal_notes"?: string | null,"invoice_number"?: number | null,"is_qbo"?: boolean,"is_tax_overridden"?: boolean,"lead_submission"?: Json | null,"lenient": boolean,"lost_reason"?: Database["public"]['Enums']["event_lost_reason"] | null,"lost_reason_note"?: string | null,"must_be_clean"?: boolean,"notes"?: string | null,"pickup_instructions"?: string | null,"po_number"?: string | null,"qbo_invoice_check_failed_at"?: string | null,"qbo_invoice_checked_at"?: string | null,"qbo_invoice_id"?: string | null,"qbo_invoice_mismatch"?: boolean,"qbo_invoice_mismatch_reasons"?: string | null,"quote_sent_at"?: string | null,"quote_valid_till"?: string | null,"sales_office_uuid"?: string | null,"setup_start"?: string | null,"seven_row"?: number | null,"signing_likelihood"?: number | null,"tax_amount_cents"?: number | null,"tax_percent"?: number | null,"teardown_end"?: string | null,"ten_row"?: number | null,"terms_and_conditions_uuid"?: string | null,"total_seats"?: number | null,"venue_uuid"?: string | null
                   }
                   Update: {
-                    "address_uuid"?: string | null,"booked_at"?: string | null,"contact_uuid"?: string | null,"content_hash"?: string | null,"contract_hash"?: string | null,"contract_revenue_cents"?: number | null,"created_at"?: string,"created_by_user_uuid"?: string | null,"deleted"?: boolean,"dropoff_instructions"?: string | null,"event_end"?: string,"event_name"?: string,"event_start"?: string,"event_status"?: Database["public"]['Enums']["event_status"] | null,"event_type_uuid"?: string | null,"external_notes"?: string | null,"fifteen_row"?: number | null,"finance_contact_uuid"?: string | null,"goodshuffle_url"?: string | null,"hide_lead_alert"?: boolean,"hsl_hue"?: number | null,"id"?: string,"internal_notes"?: string | null,"invoice_number"?: number | null,"is_qbo"?: boolean,"is_tax_overridden"?: boolean,"lead_submission"?: Json | null,"lenient"?: boolean,"lost_reason"?: Database["public"]['Enums']["event_lost_reason"] | null,"lost_reason_note"?: string | null,"must_be_clean"?: boolean,"notes"?: string | null,"pickup_instructions"?: string | null,"po_number"?: string | null,"qbo_invoice_check_failed_at"?: string | null,"qbo_invoice_checked_at"?: string | null,"qbo_invoice_id"?: string | null,"qbo_invoice_mismatch"?: boolean,"qbo_invoice_mismatch_reasons"?: string | null,"quote_sent_at"?: string | null,"quote_valid_till"?: string | null,"sales_office_uuid"?: string | null,"setup_start"?: string | null,"seven_row"?: number | null,"signing_likelihood"?: number | null,"tax_amount_cents"?: number | null,"tax_percent"?: number | null,"teardown_end"?: string | null,"ten_row"?: number | null,"terms_and_conditions_uuid"?: string | null,"total_seats"?: number | null,"venue_uuid"?: string | null
+                    "address_uuid"?: string | null,"booked_at"?: string | null,"contact_uuid"?: string | null,"content_hash"?: string | null,"contract_hash"?: string | null,"contract_revenue_cents"?: number | null,"conversation_uuid"?: string | null,"created_at"?: string,"created_by_user_uuid"?: string | null,"deleted"?: boolean,"dropoff_instructions"?: string | null,"event_end"?: string,"event_name"?: string,"event_start"?: string,"event_status"?: Database["public"]['Enums']["event_status"] | null,"event_type_uuid"?: string | null,"external_notes"?: string | null,"fifteen_row"?: number | null,"finance_contact_uuid"?: string | null,"goodshuffle_url"?: string | null,"hide_lead_alert"?: boolean,"hsl_hue"?: number | null,"id"?: string,"internal_notes"?: string | null,"invoice_number"?: number | null,"is_qbo"?: boolean,"is_tax_overridden"?: boolean,"lead_submission"?: Json | null,"lenient"?: boolean,"lost_reason"?: Database["public"]['Enums']["event_lost_reason"] | null,"lost_reason_note"?: string | null,"must_be_clean"?: boolean,"notes"?: string | null,"pickup_instructions"?: string | null,"po_number"?: string | null,"qbo_invoice_check_failed_at"?: string | null,"qbo_invoice_checked_at"?: string | null,"qbo_invoice_id"?: string | null,"qbo_invoice_mismatch"?: boolean,"qbo_invoice_mismatch_reasons"?: string | null,"quote_sent_at"?: string | null,"quote_valid_till"?: string | null,"sales_office_uuid"?: string | null,"setup_start"?: string | null,"seven_row"?: number | null,"signing_likelihood"?: number | null,"tax_amount_cents"?: number | null,"tax_percent"?: number | null,"teardown_end"?: string | null,"ten_row"?: number | null,"terms_and_conditions_uuid"?: string | null,"total_seats"?: number | null,"venue_uuid"?: string | null
                   }
                   Relationships: [
                     {
@@ -1576,6 +1726,12 @@ isOneToOne: false
       columns: ["contact_uuid"]
 isOneToOne: false
       referencedRelation: "Contacts"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "Events_conversation_uuid_fkey"
+      columns: ["conversation_uuid"]
+isOneToOne: true
+      referencedRelation: "Conversations"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "Events_created_by_user_uuid_fkey"
@@ -3097,6 +3253,9 @@ isOneToOne: false
               "email": string,"id": string
             }[]
                            },
+"conversations_backfill_from_event_chat":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
 "count_contacts_needing_email_pull":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
@@ -3162,6 +3321,9 @@ isOneToOne: false
                            },
 "is_repair_work_tracker_type":
 { Args: { "p_type": string }; Returns: boolean
+                           },
+"is_subscribed_to_conversation":
+{ Args: { "p_conversation_uuid": string }; Returns: boolean
                            },
 "is_subscribed_to_event":
 { Args: { "p_event_uuid": string }; Returns: boolean

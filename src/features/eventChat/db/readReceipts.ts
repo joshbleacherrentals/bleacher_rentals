@@ -1,24 +1,27 @@
 import { db } from "@/components/providers/SystemProvider";
 import { expect, typedGetAll, typedWriteTransaction } from "@/lib/powersync/typedQuery";
+import { eventConversationId } from "@/features/conversations/ids";
 import { clearEventChatUnread } from "./subscriptions";
 
 /** Prevents overlapping mark-read runs (e.g. scroll retry scheduling twice). */
 const markReadInFlight = new Set<string>();
 
 /**
- * The messages of the event that have no receipt of `userUuid` yet, the author's own and system
- * messages included.
+ * The messages of the event's conversation that have no receipt of `userUuid` yet, the author's
+ * own and system messages included. Soft-deleted messages are left out: they are not shown, so
+ * they are never "unread".
  */
 function messagesWithoutReceipt(eventUuid: string, userUuid: string) {
   return db
-    .selectFrom("EventMessages as m")
+    .selectFrom("ConversationMessages as m")
     .select("m.id")
-    .where("m.event_uuid", "=", eventUuid)
+    .where("m.conversation_uuid", "=", eventConversationId(eventUuid))
+    .where("m.deleted_at", "is", null)
     .where((eb) =>
       eb.not(
         eb.exists(
           eb
-            .selectFrom("EventMessageReadReceipts as rr")
+            .selectFrom("ConversationMessageReadReceipts as rr")
             .select("rr.id")
             .whereRef("rr.message_id", "=", "m.id")
             .where("rr.user_uuid", "=", userUuid),
@@ -60,7 +63,7 @@ export async function markEventMessagesRead(eventUuid: string, userUuid: string)
         const now = new Date().toISOString();
         for (const message of missing) {
           const insert = db
-            .insertInto("EventMessageReadReceipts")
+            .insertInto("ConversationMessageReadReceipts")
             .values({
               id: crypto.randomUUID(),
               message_id: message.id,

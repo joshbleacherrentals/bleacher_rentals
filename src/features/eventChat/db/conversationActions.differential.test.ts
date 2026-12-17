@@ -96,24 +96,25 @@ function seededDatabase(seed: number): DatabaseSync {
   const rand = mulberry32(seed);
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec(`
-    create table "EventSubscriptions" (id text primary key, event_uuid text, user_uuid text,
+    create table "Conversations" (id text primary key, kind text, created_at text);
+    create table "ConversationSubscriptions" (id text primary key, conversation_uuid text, user_uuid text,
       created_at text, unread integer);
-    create unique index subscriptions_unique on "EventSubscriptions"(event_uuid, user_uuid);
-    create table "EventMessages" (id text primary key, event_uuid text, user_uuid text,
-      body text, is_system integer, reply_to_message_id text, created_at text, edited_at text);
+    create unique index subscriptions_unique on "ConversationSubscriptions"(conversation_uuid, user_uuid);
+    create table "ConversationMessages" (id text primary key, conversation_uuid text, user_uuid text,
+      body text, is_system integer, reply_to_message_id text, created_at text, edited_at text, deleted_at text);
   `);
   const insert = (sql: string, values: SQLInputValue[]) => sqlite.prepare(sql).run(...values);
   for (const eventUuid of EVENTS) {
     for (const userUuid of USERS) {
       if (rand() < 0.5) continue;
       insert(
-        `insert into "EventSubscriptions" (id, event_uuid, user_uuid, created_at, unread) values (?, ?, ?, ?, ?)`,
+        `insert into "ConversationSubscriptions" (id, conversation_uuid, user_uuid, created_at, unread) values (?, ?, ?, ?, ?)`,
         [`s-${eventUuid}-${userUuid}`, eventUuid, userUuid, "2026-01-01", rand() < 0.5 ? 1 : 0],
       );
     }
   }
   insert(
-    `insert into "EventMessages" (id, event_uuid, user_uuid, body, is_system) values (?, ?, ?, ?, ?)`,
+    `insert into "ConversationMessages" (id, conversation_uuid, user_uuid, body, is_system) values (?, ?, ?, ?, ?)`,
     ["m0", "ev0", "u1", "earlier", 0],
   );
   return sqlite;
@@ -124,10 +125,12 @@ function seededDatabase(seed: number): DatabaseSync {
 const snapshot = (sqlite: DatabaseSync) => ({
   subscriptions: (
     sqlite
-      .prepare(`select id, event_uuid, user_uuid, created_at, unread from "EventSubscriptions"`)
+      .prepare(
+        `select id, conversation_uuid, user_uuid, created_at, unread from "ConversationSubscriptions"`,
+      )
       .all() as {
       id: string | null;
-      event_uuid: string;
+      conversation_uuid: string;
       user_uuid: string;
       created_at: string | null;
       unread: number | null;
@@ -135,7 +138,7 @@ const snapshot = (sqlite: DatabaseSync) => ({
   )
     .map((r) =>
       [
-        r.event_uuid,
+        r.conversation_uuid,
         r.user_uuid,
         r.unread,
         r.id ? "id" : "noid",
@@ -146,11 +149,11 @@ const snapshot = (sqlite: DatabaseSync) => ({
   messages: (
     sqlite
       .prepare(
-        `select id, event_uuid, user_uuid, body, is_system, reply_to_message_id, created_at from "EventMessages"`,
+        `select id, conversation_uuid, user_uuid, body, is_system, reply_to_message_id, created_at from "ConversationMessages"`,
       )
       .all() as {
       id: string | null;
-      event_uuid: string;
+      conversation_uuid: string;
       user_uuid: string;
       body: string;
       is_system: number;
@@ -160,7 +163,7 @@ const snapshot = (sqlite: DatabaseSync) => ({
   )
     .map((r) =>
       [
-        r.event_uuid,
+        r.conversation_uuid,
         r.user_uuid,
         r.body,
         r.is_system,

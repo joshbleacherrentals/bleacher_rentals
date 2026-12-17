@@ -23,13 +23,13 @@ import {
 
 // The old conversations query, verbatim from the hook before this step (compiled by Kysely).
 // Parameters: the user's id, 0 (not deleted).
-const OLD_CONVERSATIONS_SQL = `select "es"."event_uuid" as "eventUuid", "e"."event_name" as "eventName", max(m.created_at) as "latestMessageAt" from "EventSubscriptions" as "es" inner join "Events" as "e" on "e"."id" = "es"."event_uuid" inner join "EventMessages" as "m" on "m"."event_uuid" = "es"."event_uuid" where "es"."user_uuid" = ? and "e"."deleted" = ? group by "es"."event_uuid", "e"."event_name"`;
+const OLD_CONVERSATIONS_SQL = `select "es"."conversation_uuid" as "eventUuid", "e"."event_name" as "eventName", max(m.created_at) as "latestMessageAt" from "ConversationSubscriptions" as "es" inner join "Events" as "e" on "e"."id" = "es"."conversation_uuid" inner join "ConversationMessages" as "m" on "m"."conversation_uuid" = "es"."conversation_uuid" where "es"."user_uuid" = ? and "e"."deleted" = ? group by "es"."conversation_uuid", "e"."event_name"`;
 
 // The old unread query. Parameters: the user's id, 0, the user's id, 1.
-const OLD_UNREAD_SQL = `select "es"."event_uuid" as "eventUuid" from "EventSubscriptions" as "es" inner join "EventMessages" as "m" on "m"."event_uuid" = "es"."event_uuid" inner join "Events" as "e" on "e"."id" = "es"."event_uuid" left join "EventMessageReadReceipts" as "rr" on "rr"."message_id" = "m"."id" and "rr"."user_uuid" = "es"."user_uuid" where "es"."user_uuid" = ? and "e"."deleted" = ? and (("m"."user_uuid" != ? and "rr"."id" is null) or "es"."unread" = ?) group by "es"."event_uuid"`;
+const OLD_UNREAD_SQL = `select "es"."conversation_uuid" as "eventUuid" from "ConversationSubscriptions" as "es" inner join "ConversationMessages" as "m" on "m"."conversation_uuid" = "es"."conversation_uuid" inner join "Events" as "e" on "e"."id" = "es"."conversation_uuid" left join "ConversationMessageReadReceipts" as "rr" on "rr"."message_id" = "m"."id" and "rr"."user_uuid" = "es"."user_uuid" where "es"."user_uuid" = ? and "e"."deleted" = ? and (("m"."user_uuid" != ? and "rr"."id" is null) or "es"."unread" = ?) group by "es"."conversation_uuid"`;
 
 // The old mentions query. Parameters: the user's id, 0, the user's id.
-const OLD_MENTION_SQL = `select "m"."event_uuid" as "eventUuid" from "EventMessageMentions" as "men" inner join "EventMessages" as "m" on "m"."id" = "men"."message_id" inner join "Events" as "e" on "e"."id" = "m"."event_uuid" inner join "EventSubscriptions" as "es" on "es"."event_uuid" = "m"."event_uuid" and "es"."user_uuid" = "men"."mentioned_user_uuid" left join "EventMessageReadReceipts" as "rr" on "rr"."message_id" = "m"."id" and "rr"."user_uuid" = "men"."mentioned_user_uuid" where "men"."mentioned_user_uuid" = ? and "e"."deleted" = ? and "m"."user_uuid" != ? and "rr"."id" is null group by "m"."event_uuid"`;
+const OLD_MENTION_SQL = `select "m"."conversation_uuid" as "eventUuid" from "ConversationMessageMentions" as "men" inner join "ConversationMessages" as "m" on "m"."id" = "men"."message_id" inner join "Events" as "e" on "e"."id" = "m"."conversation_uuid" inner join "ConversationSubscriptions" as "es" on "es"."conversation_uuid" = "m"."conversation_uuid" and "es"."user_uuid" = "men"."mentioned_user_uuid" left join "ConversationMessageReadReceipts" as "rr" on "rr"."message_id" = "m"."id" and "rr"."user_uuid" = "men"."mentioned_user_uuid" where "men"."mentioned_user_uuid" = ? and "e"."deleted" = ? and "m"."user_uuid" != ? and "rr"."id" is null group by "m"."conversation_uuid"`;
 
 const compileOnlyDb = new Kysely<PowerSyncDB>({
   dialect: {
@@ -58,14 +58,14 @@ function seed(db: DatabaseSync, rand: () => number): void {
   const orNull = <T>(value: T, p = 0.15): T | null => (rand() < p ? null : value);
 
   db.exec(`
-    create table "EventSubscriptions" (id text primary key, event_uuid text, user_uuid text,
+    create table "ConversationSubscriptions" (id text primary key, conversation_uuid text, user_uuid text,
       unread integer);
     create table "Events" (id text primary key, event_name text, deleted integer);
-    create table "EventMessages" (id text primary key, event_uuid text, user_uuid text,
-      created_at text);
-    create table "EventMessageReadReceipts" (id text primary key, message_id text,
+    create table "ConversationMessages" (id text primary key, conversation_uuid text, user_uuid text,
+      created_at text, deleted_at text);
+    create table "ConversationMessageReadReceipts" (id text primary key, message_id text,
       user_uuid text);
-    create table "EventMessageMentions" (id text primary key, message_id text,
+    create table "ConversationMessageMentions" (id text primary key, message_id text,
       mentioned_user_uuid text);
   `);
   const insert = (sql: string, values: SQLInputValue[]) => db.prepare(sql).run(...values);
@@ -81,16 +81,14 @@ function seed(db: DatabaseSync, rand: () => number): void {
 
   const messageIds = Array.from({ length: 22 }, (_, i) => `m${i}`);
   messageIds.forEach((id) => {
-    insert(`insert into "EventMessages" values (?, ?, ?, ?)`, [
-      id,
-      orNull(pick([...eventIds, "ev-missing"]), 0.1),
-      orNull(pick(USERS), 0.15),
-      pick(STAMPS),
-    ]);
+    insert(
+      `insert into "ConversationMessages" (id, conversation_uuid, user_uuid, created_at) values (?, ?, ?, ?)`,
+      [id, orNull(pick([...eventIds, "ev-missing"]), 0.1), orNull(pick(USERS), 0.15), pick(STAMPS)],
+    );
   });
 
   for (let i = 0; i < 16; i++) {
-    insert(`insert into "EventSubscriptions" values (?, ?, ?, ?)`, [
+    insert(`insert into "ConversationSubscriptions" values (?, ?, ?, ?)`, [
       `s${i}`,
       orNull(pick([...eventIds, "ev-missing"]), 0.08),
       pick(USERS),
@@ -98,14 +96,14 @@ function seed(db: DatabaseSync, rand: () => number): void {
     ]);
   }
   for (let i = 0; i < 14; i++) {
-    insert(`insert into "EventMessageReadReceipts" values (?, ?, ?)`, [
+    insert(`insert into "ConversationMessageReadReceipts" values (?, ?, ?)`, [
       `r${i}`,
       pick([...messageIds, "m-missing"]),
       pick(USERS),
     ]);
   }
   for (let i = 0; i < 9; i++) {
-    insert(`insert into "EventMessageMentions" values (?, ?, ?)`, [
+    insert(`insert into "ConversationMessageMentions" values (?, ?, ?)`, [
       `n${i}`,
       pick([...messageIds, "m-missing"]),
       pick(USERS),

@@ -61,17 +61,20 @@ export type UnreadChat = {
  * is no JOIN: events and messages are selected with `where ... in (subquery)`.
  */
 export function buildChatNotificationsQueries(db: Kysely<PowerSyncDB>, userUuid: string) {
-  /** The events the user is subscribed to. */
+  /**
+   * The conversations the user is subscribed to. An event's conversation has the event's id
+   * (docs/specs/conversations-01-internal-chat.md, O2), so these are also the events' ids.
+   */
   const subscribedEvents = () =>
     db
-      .selectFrom("EventSubscriptions as es")
-      .select("es.event_uuid")
+      .selectFrom("ConversationSubscriptions as es")
+      .select("es.conversation_uuid")
       .where("es.user_uuid", "=", userUuid);
 
   return {
     subscriptions: db
-      .selectFrom("EventSubscriptions as es")
-      .select(["es.event_uuid", "es.unread"])
+      .selectFrom("ConversationSubscriptions as es")
+      .select(["es.conversation_uuid as event_uuid", "es.unread"])
       .where("es.user_uuid", "=", userUuid)
       .compile(),
 
@@ -82,19 +85,21 @@ export function buildChatNotificationsQueries(db: Kysely<PowerSyncDB>, userUuid:
       .compile(),
 
     messages: db
-      .selectFrom("EventMessages as m")
-      .select(["m.id", "m.event_uuid", "m.user_uuid", "m.created_at"])
-      .where("m.event_uuid", "in", subscribedEvents())
+      .selectFrom("ConversationMessages as m")
+      .select(["m.id", "m.conversation_uuid as event_uuid", "m.user_uuid", "m.created_at"])
+      .where("m.conversation_uuid", "in", subscribedEvents())
+      // Soft-deleted messages are never shown, so they count for nothing here either.
+      .where("m.deleted_at", "is", null)
       .compile(),
 
     receipts: db
-      .selectFrom("EventMessageReadReceipts as rr")
+      .selectFrom("ConversationMessageReadReceipts as rr")
       .select("rr.message_id")
       .where("rr.user_uuid", "=", userUuid)
       .compile(),
 
     mentions: db
-      .selectFrom("EventMessageMentions as men")
+      .selectFrom("ConversationMessageMentions as men")
       .select("men.message_id")
       .where("men.mentioned_user_uuid", "=", userUuid)
       .compile(),

@@ -4,9 +4,9 @@ import type { EventReadReceiptMap } from "../hooks/useReadReceipts";
 /**
  * How read state works:
  *
- * - Each row in EventMessages has a unique `id` (uuid).
- * - When someone reads a message, we insert EventMessageReadReceipts:
- *     { message_id: <EventMessages.id>, user_uuid: <reader> }
+ * - Each row in ConversationMessages has a unique `id` (uuid).
+ * - When someone reads a message, we insert ConversationMessageReadReceipts:
+ *     { message_id: <ConversationMessages.id>, user_uuid: <reader> }
  * - receiptsByMessage is a Map built from those rows:
  *     message_id → [user_uuid, user_uuid, ...]
  *
