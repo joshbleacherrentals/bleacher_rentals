@@ -2061,6 +2061,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"MarketingConsents": {
+                  Row: {
+                    "consent_text": string,"consented_at": string,"contact_uuid": string,"contract_signature_uuid": string,"email": string,"event_uuid": string,"id": string,"language": string,"sender_line": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "consent_text": string,"consented_at"?: string,"contact_uuid": string,"contract_signature_uuid": string,"email": string,"event_uuid": string,"id"?: string,"language": string,"sender_line": string
+                  }
+                  Update: {
+                    "consent_text"?: string,"consented_at"?: string,"contact_uuid"?: string,"contract_signature_uuid"?: string,"email"?: string,"event_uuid"?: string,"id"?: string,"language"?: string,"sender_line"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "MarketingConsents_contact_uuid_fkey"
+      columns: ["contact_uuid"]
+isOneToOne: false
+      referencedRelation: "Contacts"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "MarketingConsents_contract_signature_uuid_fkey"
+      columns: ["contract_signature_uuid"]
+isOneToOne: true
+      referencedRelation: "ContractSignatures"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "MarketingConsents_event_uuid_fkey"
+      columns: ["event_uuid"]
+isOneToOne: false
+      referencedRelation: "Events"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"McpQueryLog": {
                   Row: {
                     "clerk_user_id": string,"created_at": string,"duration_ms": number | null,"error": string | null,"id": string,"row_count": number | null,"sql": string | null,"tool": string,"truncated": boolean,"user_id": string | null

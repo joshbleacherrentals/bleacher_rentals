@@ -122,3 +122,16 @@ export function formatQuoteMoney(
   const symbol = currency === "CAD" ? "C$" : "$";
   return `${sign}${symbol}${amount.toLocaleString("en-US", digits)}`;
 }
+
+/**
+ * The office address as the page header prints it: the street text, then ", zip". Shared with the
+ * marketing-consent sender line so the two can never drift.
+ * See docs/specs/marketing-consent-02-checkbox-and-sender-line.md.
+ */
+export function companyFullAddress(c: { street: string; zip: string }): string {
+  const parts = [c.street];
+  if (c.zip) {
+    parts.push(`, ${c.zip}`.trim());
+  }
+  return parts.filter(Boolean).join("");
+}

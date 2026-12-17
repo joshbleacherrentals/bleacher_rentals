@@ -3,20 +3,17 @@
 import Image from "next/image";
 import { QuoteDocumentData } from "./quoteDocumentData";
 import type { TrackEvent } from "./useQuoteActivityTracker";
-import { formatQuoteDate, formatQuoteDateRange, formatQuoteMoney } from "./quoteFormat";
+import {
+  companyFullAddress,
+  formatQuoteDate,
+  formatQuoteDateRange,
+  formatQuoteMoney,
+} from "./quoteFormat";
 import { quoteText } from "./quoteStrings";
 import { LineItemDescription } from "../components/LineItemDescription";
 import { ChecksPayableBox } from "./ChecksPayableBox";
 import { isInvoiceStatus } from "../utils/isInvoiceStatus";
 import { PaidInFullNote, QuoteCtaButton, type QuoteNextStepProps } from "./QuoteNextStep";
-
-function companyFullAddress(c: QuoteDocumentData["company"]): string {
-  const parts = [c.street];
-  if (c.zip) {
-    parts.push(`, ${c.zip}`.trim());
-  }
-  return parts.filter(Boolean).join("");
-}
 
 /**
  * Server component — renders the quote as HTML for the public page.

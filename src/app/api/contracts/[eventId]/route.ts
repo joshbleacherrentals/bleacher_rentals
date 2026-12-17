@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
+import { marketingConsentOffered } from "@/features/marketingConsent/server/marketingConsentOffered";
 
 function getSupabaseAdmin() {
   return createClient(
@@ -8,10 +9,7 @@ function getSupabaseAdmin() {
   );
 }
 
-export async function GET(
-  _req: NextRequest,
-  { params }: { params: Promise<{ eventId: string }> },
-) {
+export async function GET(_req: NextRequest, { params }: { params: Promise<{ eventId: string }> }) {
   const { eventId } = await params;
   const supabase = getSupabaseAdmin();
 
@@ -23,7 +21,7 @@ export async function GET(
     .single();
 
   if (!event?.terms_and_conditions_uuid) {
-    return NextResponse.json({ termsHtml: null, signature: null });
+    return NextResponse.json({ termsHtml: null, signature: null, marketingConsentOffered: false });
   }
 
   // Fetch T&C content
@@ -41,7 +39,12 @@ export async function GET(
     .eq("status", "active")
     .maybeSingle();
 
+  // Only a boolean leaves the server: whether the Approve & Sign tab shows the marketing-consent
+  // box. docs/specs/marketing-consent-02-checkbox-and-sender-line.md §2.
+  const offered = await marketingConsentOffered(supabase, eventId);
+
   return NextResponse.json({
+    marketingConsentOffered: offered,
     termsAndConditionsUuid: event.terms_and_conditions_uuid,
     termsHtml: terms?.html_content ?? null,
     signature: sig

@@ -742,6 +742,15 @@ MaintenancePhotos.created_at
 MaintenancePhotos.id
 MaintenancePhotos.maintenance_event_uuid
 MaintenancePhotos.photo_path
+MarketingConsents.consent_text
+MarketingConsents.consented_at
+MarketingConsents.contact_uuid
+MarketingConsents.contract_signature_uuid
+MarketingConsents.email
+MarketingConsents.event_uuid
+MarketingConsents.id
+MarketingConsents.language
+MarketingConsents.sender_line
 McpQueryLog.clerk_user_id
 McpQueryLog.created_at
 McpQueryLog.duration_ms
