@@ -63,6 +63,51 @@ describe("QuotePdfDocument header", () => {
   });
 });
 
+describe("QuotePdfDocument Valid until line", () => {
+  const sample = dataWithPhone("");
+  const withStatus = (status: string, validUntil = "2026-02-05", language: "en" | "fr" = "en") =>
+    render({ ...sample, status, validUntil, language });
+
+  it("is printed on a quote that has an expiry date", () => {
+    for (const status of ["quoted", "draft"]) {
+      const html = withStatus(status);
+      expect(html, status).toContain("Valid until: Feb 5, 2026");
+    }
+  });
+
+  it("is printed in French on a French quote", () => {
+    // Markup escapes the apostrophe, so match the words either side of it.
+    const html = withStatus("quoted", "2026-02-05", "fr");
+    expect(html).toContain("Valide jusqu");
+    expect(html).toContain("au 5 févr. 2026");
+  });
+
+  it("is left out of a quote with no expiry date", () => {
+    expect(withStatus("quoted", "")).not.toContain("Valid until");
+  });
+
+  it("is left out of an invoice, whatever the event's expiry date", () => {
+    const html = withStatus("booked");
+    expect(html).not.toContain("Valid until");
+    expect(html).not.toContain("Feb 5, 2026");
+  });
+
+  it("is left out of a French invoice", () => {
+    expect(withStatus("booked", "2026-02-05", "fr")).not.toContain("Valide jusqu");
+  });
+
+  it("is left out when the status is written in another case", () => {
+    expect(withStatus("Booked")).not.toContain("Valid until");
+  });
+
+  it("leaves the rest of an invoice's header in place", () => {
+    const html = withStatus("booked");
+    expect(html).toContain("INVOICE");
+    expect(html).toContain(sample.quoteNumber);
+    expect(html).toContain("Date: Jan 5, 2026");
+  });
+});
+
 describe("QuotePdfDocument Pay now button", () => {
   const sample = dataWithPhone("");
   const customerPage = `https://app.example.com/quote/${sample.eventId}`;

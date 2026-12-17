@@ -231,7 +231,8 @@ export function QuotePdfDocument({ data }: { data: QuoteDocumentData }) {
   const formatDate = (d: string) => formatQuoteDate(d, language);
   // What is still owed and the payments behind it belong on an invoice, as on the customer's Pay
   // Invoice tab. A quote nobody has paid carries neither; one that somehow has payments still lists them.
-  const showPayments = isInvoiceStatus(data.status) || data.payments.length > 0;
+  const isInvoice = isInvoiceStatus(data.status);
+  const showPayments = isInvoice || data.payments.length > 0;
 
   return (
     <Document>
@@ -255,12 +256,11 @@ export function QuotePdfDocument({ data }: { data: QuoteDocumentData }) {
             ) : null}
           </View>
           <View>
-            <Text style={styles.quoteTitle}>
-              {isInvoiceStatus(data.status) ? s.pdfInvoiceTitle : s.pdfQuoteTitle}
-            </Text>
+            <Text style={styles.quoteTitle}>{isInvoice ? s.pdfInvoiceTitle : s.pdfQuoteTitle}</Text>
             <Text style={styles.quoteNumber}>{data.quoteNumber}</Text>
             <Text style={styles.quoteNumber}>{s.pdfDate(formatDate(data.quoteDate))}</Text>
-            {data.validUntil ? (
+            {/* An invoice is for money owed now: only a quote has an offer that expires. */}
+            {!isInvoice && data.validUntil ? (
               <Text style={styles.quoteNumber}>{s.pdfValidUntil(formatDate(data.validUntil))}</Text>
             ) : null}
           </View>
