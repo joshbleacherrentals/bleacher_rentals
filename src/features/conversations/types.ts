@@ -1,9 +1,18 @@
 // Spec: docs/specs/conversations-01-internal-chat.md §5.
 
-export { eventConversationId } from "./ids";
-
 /** What a conversation belongs to. Spec 02 adds "backlog". */
 export type ConversationKind = "event";
+
+/**
+ * Enough to find a conversation and to create it locally when it is not there yet: its id and
+ * what it belongs to. Every write that may be the first one in a conversation takes this, so the
+ * chat never has to know where the id came from. Build one with the kind's helper, e.g.
+ * `eventConversation(eventUuid)` in `kinds/event.ts`.
+ */
+export interface ConversationRef {
+  id: string;
+  kind: ConversationKind;
+}
 
 export interface Conversation {
   id: string;

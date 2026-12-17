@@ -94,7 +94,7 @@ test.describe("Quotes & Bookings (accountant)", () => {
 
   // This used to assert the text for roles without the chat (docs/specs/accountant-quotes-04, D6). Since
   // docs/specs/accountant-quotes-11 the accountant uses the chat: the Join button, or the menu once joined.
-  // What they can do in it is in src/features/eventChat/e2e/accountantChat.accountant.spec.ts.
+  // What they can do in it is in src/features/conversations/e2e/accountantChat.accountant.spec.ts.
   test("S4: Messages — the chat, not the text for roles without it", async ({ page }) => {
     await page.goto(`${CARD}?tab=messages&activity=internal`);
     await expect(

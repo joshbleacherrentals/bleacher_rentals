@@ -13,7 +13,8 @@ import { useCalls, useTexts } from "@/features/allo/hooks/useCommunications";
 import type { TextView } from "@/features/allo/logic/communicationView";
 import { useContactEmailMessages } from "@/features/companiesContacts/hooks/useContactEmailMessages";
 import type { ActivityEmail } from "@/features/companiesContacts/logic/emailActivity";
-import { useEventMessages } from "@/features/eventChat/hooks/useEventMessages";
+import { useConversationMessages } from "@/features/conversations/hooks/useConversationMessages";
+import { eventConversationId } from "@/features/conversations/kinds/event";
 import { mergeTimeline, toMillis, type InternalNote, type TimelineFilter } from "../logic/timeline";
 
 const NOTHING = "";
@@ -40,7 +41,9 @@ export function AllActivityFeed({
   const here = useHere();
   const calls = useCalls(phoneE164);
   const texts = useTexts(phoneE164);
-  const chat = useEventMessages(internalEventUuid ?? NOTHING);
+  const chat = useConversationMessages(
+    internalEventUuid ? eventConversationId(internalEventUuid) : NOTHING,
+  );
   const { userMap } = useRoadmapUsers();
 
   const internal = useMemo<InternalNote[]>(
