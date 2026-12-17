@@ -32,10 +32,10 @@ const NO_EVENT_IDS: ReadonlySet<string> = new Set();
  * Unread internal chat notifications for the current user.
  *
  * Rules:
- * - Only subscribed events (EventSubscriptions) can notify.
+ * - Only subscribed events (ConversationSubscriptions) can notify.
  * - One notification per chat, regardless of how many unread messages.
  * - Unread = message from someone else with no read receipt for this user.
- * - hasUnreadMention = an unread message that @mentions the user (EventMessageMentions).
+ * - hasUnreadMention = an unread message that @mentions the user (ConversationMessageMentions).
  * - Clears reactively when the user opens the chat (markEventMessagesRead).
  *
  * Five small queries, one per table, and the rules in `chatNotificationsData.ts`, instead of two

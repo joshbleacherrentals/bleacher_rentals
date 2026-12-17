@@ -46,7 +46,11 @@ async function oldMarkEventMessagesRead(eventUuid: string, userUuid: string) {
   oldInFlight.add(lockKey);
   try {
     const messages = await typedGetAll(
-      db.selectFrom("EventMessages").select(["id"]).where("event_uuid", "=", eventUuid).compile(),
+      db
+        .selectFrom("ConversationMessages")
+        .select(["id"])
+        .where("conversation_uuid", "=", eventUuid)
+        .compile(),
       expectType<{ id: string }>(),
     );
     if (messages.length === 0) {
@@ -56,7 +60,7 @@ async function oldMarkEventMessagesRead(eventUuid: string, userUuid: string) {
     const messageIds = messages.map((m) => m.id);
     const existing = await typedGetAll(
       db
-        .selectFrom("EventMessageReadReceipts")
+        .selectFrom("ConversationMessageReadReceipts")
         .select(["message_id"])
         .where("user_uuid", "=", userUuid)
         .where("message_id", "in", messageIds)
@@ -69,7 +73,7 @@ async function oldMarkEventMessagesRead(eventUuid: string, userUuid: string) {
       if (existingSet.has(msg.id)) continue;
       const justCreated = await typedGetAll(
         db
-          .selectFrom("EventMessageReadReceipts")
+          .selectFrom("ConversationMessageReadReceipts")
           .select(["id"])
           .where("message_id", "=", msg.id)
           .where("user_uuid", "=", userUuid)
@@ -83,7 +87,7 @@ async function oldMarkEventMessagesRead(eventUuid: string, userUuid: string) {
       }
       await typedExecute(
         db
-          .insertInto("EventMessageReadReceipts")
+          .insertInto("ConversationMessageReadReceipts")
           .values({
             id: crypto.randomUUID(),
             message_id: msg.id,
@@ -118,12 +122,13 @@ function seededDatabase(seed: number): DatabaseSync {
   const pick = <T>(items: T[]): T => items[Math.floor(rand() * items.length)];
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec(`
-    create table "EventMessages" (id text primary key, event_uuid text, user_uuid text,
-      body text, is_system integer, reply_to_message_id text, created_at text, edited_at text);
-    create table "EventMessageReadReceipts" (id text primary key, message_id text,
+    create table "ConversationMessages" (id text primary key, conversation_uuid text, user_uuid text,
+      body text, is_system integer, reply_to_message_id text, created_at text, edited_at text, deleted_at text);
+    create table "ConversationMessageReadReceipts" (id text primary key, message_id text,
       user_uuid text, read_at text);
-    create unique index receipts_unique on "EventMessageReadReceipts"(message_id, user_uuid);
-    create table "EventSubscriptions" (id text primary key, event_uuid text, user_uuid text,
+    create unique index receipts_unique on "ConversationMessageReadReceipts"(message_id, user_uuid);
+    create table "Conversations" (id text primary key, kind text, created_at text);
+    create table "ConversationSubscriptions" (id text primary key, conversation_uuid text, user_uuid text,
       created_at text, unread integer);
   `);
   const insert = (sql: string, values: SQLInputValue[]) => sqlite.prepare(sql).run(...values);
@@ -133,7 +138,7 @@ function seededDatabase(seed: number): DatabaseSync {
     const id = `m${i}`;
     messageIds.push(id);
     insert(
-      `insert into "EventMessages" (id, event_uuid, user_uuid, body, is_system) values (?, ?, ?, ?, ?)`,
+      `insert into "ConversationMessages" (id, conversation_uuid, user_uuid, body, is_system) values (?, ?, ?, ?, ?)`,
       [id, pick(EVENTS), pick([...USERS, null]), "hi", pick([0, 0, 1])],
     );
   }
@@ -144,7 +149,7 @@ function seededDatabase(seed: number): DatabaseSync {
   for (const pair of pairs) {
     const [messageId, userId] = pair.split("|");
     insert(
-      `insert into "EventMessageReadReceipts" (id, message_id, user_uuid, read_at) values (?, ?, ?, ?)`,
+      `insert into "ConversationMessageReadReceipts" (id, message_id, user_uuid, read_at) values (?, ?, ?, ?)`,
       [`r${n++}`, messageId, userId, "2026-01-01T00:00:00.000Z"],
     );
   }
@@ -152,7 +157,7 @@ function seededDatabase(seed: number): DatabaseSync {
     for (const userUuid of USERS) {
       if (rand() < 0.15) continue; // no subscription row at all
       insert(
-        `insert into "EventSubscriptions" (id, event_uuid, user_uuid, unread) values (?, ?, ?, ?)`,
+        `insert into "ConversationSubscriptions" (id, conversation_uuid, user_uuid, unread) values (?, ?, ?, ?)`,
         [`s-${eventUuid}-${userUuid}`, eventUuid, userUuid, pick([0, 1, null])],
       );
     }
@@ -164,17 +169,21 @@ const snapshot = (sqlite: DatabaseSync) => ({
   // Ids are random and `read_at` is a timestamp, so receipts are compared by what they say.
   receipts: (
     sqlite
-      .prepare(`select message_id, user_uuid, read_at from "EventMessageReadReceipts"`)
+      .prepare(`select message_id, user_uuid, read_at from "ConversationMessageReadReceipts"`)
       .all() as { message_id: string; user_uuid: string; read_at: string | null }[]
   )
     .map((r) => [r.message_id, r.user_uuid, r.read_at === null ? "null" : "set"].join("|"))
     .sort(),
   subscriptions: sqlite
-    .prepare(`select event_uuid, user_uuid, unread from "EventSubscriptions" order by 1, 2`)
+    .prepare(
+      `select conversation_uuid, user_uuid, unread from "ConversationSubscriptions" order by 1, 2`,
+    )
     .all()
     .map((r) => JSON.stringify({ ...(r as object) })),
   messages: sqlite
-    .prepare(`select id, event_uuid, user_uuid, body, is_system from "EventMessages" order by id`)
+    .prepare(
+      `select id, conversation_uuid, user_uuid, body, is_system from "ConversationMessages" order by id`,
+    )
     .all()
     .map((r) => JSON.stringify({ ...(r as object) })),
 });
