@@ -3,6 +3,8 @@ import { EventInfo } from "../../util/Events";
 import { EventBody } from "./EventBody";
 import { Baker } from "../../util/Baker";
 import { PinnableSection } from "./PinnableSection";
+import { attachDepositCoin } from "./attachDepositCoin";
+import { unionHitArea } from "../../util/unionHitArea";
 import { HoverableBakedSprite } from "../../util/HoverableBakedSprite";
 import { CELL_WIDTH } from "../../values/constants";
 
@@ -64,6 +66,26 @@ export class FirstCellNotPinned extends HoverableBakedSprite {
     // hit area to its start cell so it cannot capture a work tracker rendered in
     // a later cell. Those later cells have their own EventBody click targets.
     this.hitArea = new Rectangle(0, 0, dimensions.width, dimensions.height);
+
+    // The deposit coin is live and sits after the event name, often over a later day. Pixi drops a
+    // container's children when the pointer is outside its hit area, so the coin's box joins it.
+    if (eventInfo.span) {
+      const spanWidth = (eventInfo.span.end - eventInfo.span.start + 1) * CELL_WIDTH - 8;
+      const coinBox = attachDepositCoin({
+        owner: this,
+        span: eventInfo.span,
+        baker,
+        availableWidth: spanWidth,
+        isAccessible,
+        origin: { x: 4, y: topOffset + 4 },
+      });
+      if (coinBox) {
+        this.hitArea = unionHitArea([
+          { x: 0, y: 0, width: dimensions.width, height: dimensions.height },
+          coinBox,
+        ]);
+      }
+    }
   }
 
   /**
