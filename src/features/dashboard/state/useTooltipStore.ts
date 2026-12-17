@@ -9,10 +9,13 @@ import { create } from "zustand";
  * - distance: the origin/dest address strings; the actual "mi (km)" value is fetched
  *             lazily by the render component (react-query), so the imperative Pixi
  *             layer that drives this store stays synchronous.
+ * - text:     a fixed line set by one icon while the pointer is over it (the deposit coin).
+ *             The address/distance logic leaves it alone until the icon hides it.
  */
 export type TooltipContent =
   | { kind: "address"; text: string }
-  | { kind: "distance"; origin: string; dest: string };
+  | { kind: "distance"; origin: string; dest: string }
+  | { kind: "text"; text: string };
 
 type TooltipState = {
   content: TooltipContent | null;

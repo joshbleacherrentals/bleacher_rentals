@@ -3,6 +3,7 @@ import { EventSpanType } from "../../util/Events";
 import { LabelText } from "./LabelText";
 import { GoodShuffleIcon } from "./GoodShuffleIcon";
 import { AlertBadge } from "./AlertBadge";
+import { ICON_STEP } from "../../util/depositCoinPlacement";
 import { Baker } from "../../util/Baker";
 import { loadEventForModal } from "@/features/eventConfiguration/functions/loadEventForModal";
 
@@ -42,7 +43,7 @@ export class PinnableSection extends Container {
       const gsLogo = new GoodShuffleIcon(baker, eventInfo.ev.goodshuffleUrl);
       gsLogo.position.set(nextX, 0);
       this.addChild(gsLogo);
-      nextX += 20;
+      nextX += ICON_STEP;
     }
 
     // Damage is shown by the red cell overlay (damageOverlayRanges), not by this badge: a damaged
@@ -54,6 +55,9 @@ export class PinnableSection extends Container {
       badge.position.set(nextX, 0);
       this.addChild(badge);
     }
+
+    // The deposit coin is not drawn here: it is live, outside the baked picture (attachDepositCoin),
+    // and starts where these icons end (iconsEndX).
 
     this.addChild(this.labelText);
 

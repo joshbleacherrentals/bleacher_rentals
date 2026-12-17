@@ -4,6 +4,7 @@ import { EventInfo } from "../../util/Events";
 import { HoverableBakedSprite } from "../../util/HoverableBakedSprite";
 import { EventBody } from "./EventBody";
 import { PinnableSection } from "./PinnableSection";
+import { attachDepositCoin } from "./attachDepositCoin";
 import { CELL_WIDTH } from "../../values/constants";
 
 export class PinnedSection extends HoverableBakedSprite {
@@ -37,5 +38,18 @@ export class PinnedSection extends HoverableBakedSprite {
       },
       // dimensions
     );
+
+    // Live, outside the baked picture, so it answers to the pointer whenever it is visible.
+    if (eventInfo.span) {
+      const spanWidth = (eventInfo.span.end - eventInfo.span.start + 1) * CELL_WIDTH - 8;
+      attachDepositCoin({
+        owner: this,
+        span: eventInfo.span,
+        baker,
+        availableWidth: spanWidth,
+        isAccessible,
+        origin: { x: 4, y: 4 },
+      });
+    }
   }
 }
