@@ -2,6 +2,7 @@
 
 import { db } from "@/components/providers/SystemProvider";
 import { expect, useTypedQuery } from "@/lib/powersync/typedQuery";
+import { eventConversationId } from "@/features/conversations/ids";
 import { useMemo } from "react";
 
 type SubscriptionRow = {
@@ -16,9 +17,9 @@ export function useEventSubscriptions(eventUuid: string) {
   const compiled = useMemo(
     () =>
       db
-        .selectFrom("EventSubscriptions")
-        .select(["id", "event_uuid", "user_uuid", "created_at"])
-        .where("event_uuid", "=", eventUuid)
+        .selectFrom("ConversationSubscriptions")
+        .select(["id", "conversation_uuid as event_uuid", "user_uuid", "created_at"])
+        .where("conversation_uuid", "=", eventConversationId(eventUuid))
         .compile(),
     [eventUuid],
   );

@@ -2,8 +2,8 @@
 
 import { db } from "@/components/providers/SystemProvider";
 import { expect, useTypedQuery } from "@/lib/powersync/typedQuery";
+import { eventConversationId } from "@/features/conversations/ids";
 import { useMemo } from "react";
-import type { Tables } from "../../../../database.types";
 
 /** Raw row shape from PowerSync (booleans stored as 0/1 integers). */
 type Row = {
@@ -17,17 +17,20 @@ type Row = {
   is_system: number | null;
 };
 
-export type EventMessage = Pick<
-  Tables<"EventMessages">,
-  | "id"
-  | "event_uuid"
-  | "user_uuid"
-  | "body"
-  | "created_at"
-  | "edited_at"
-  | "reply_to_message_id"
-  | "is_system"
->;
+/**
+ * One message of an event's conversation, in the shape the chat components use. `event_uuid` is
+ * the conversation's id, which is the event's id (docs/specs/conversations-01-internal-chat.md, O2).
+ */
+export type EventMessage = {
+  id: string;
+  event_uuid: string;
+  user_uuid: string;
+  body: string;
+  created_at: string;
+  edited_at: string | null;
+  reply_to_message_id: string | null;
+  is_system: boolean;
+};
 
 /** Normalizes PowerSync integers/nulls into app-friendly types. */
 function toMessage(row: Row): EventMessage {
@@ -44,17 +47,17 @@ function toMessage(row: Row): EventMessage {
 }
 
 /**
- * Reactive hook: all messages for one event, oldest first.
- * Re-runs when EventMessages changes locally or via sync.
+ * Reactive hook: all messages of one event's conversation, oldest first, soft-deleted ones left
+ * out. Re-runs when ConversationMessages changes locally or via sync.
  */
 export function useEventMessages(eventUuid: string) {
   const compiled = useMemo(
     () =>
       db
-        .selectFrom("EventMessages")
+        .selectFrom("ConversationMessages")
         .select([
           "id",
-          "event_uuid",
+          "conversation_uuid as event_uuid",
           "user_uuid",
           "body",
           "created_at",
@@ -62,7 +65,8 @@ export function useEventMessages(eventUuid: string) {
           "reply_to_message_id",
           "is_system",
         ])
-        .where("event_uuid", "=", eventUuid)
+        .where("conversation_uuid", "=", eventConversationId(eventUuid))
+        .where("deleted_at", "is", null)
         .orderBy("created_at", "asc")
         .compile(),
     [eventUuid],

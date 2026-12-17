@@ -2,6 +2,7 @@
 
 import { db } from "@/components/providers/SystemProvider";
 import { expect, useTypedQuery } from "@/lib/powersync/typedQuery";
+import { eventConversationId } from "@/features/conversations/ids";
 import { useCallback, useMemo, useRef } from "react";
 import { setEventTyping } from "../db/typingIndicators";
 
@@ -24,9 +25,9 @@ export function useEventTypingIndicators(eventUuid: string, currentUserUuid: str
   const compiled = useMemo(
     () =>
       db
-        .selectFrom("EventTypingIndicators")
-        .select(["id", "event_uuid", "user_uuid", "is_typing", "updated_at"])
-        .where("event_uuid", "=", eventUuid)
+        .selectFrom("ConversationTypingIndicators")
+        .select(["id", "conversation_uuid as event_uuid", "user_uuid", "is_typing", "updated_at"])
+        .where("conversation_uuid", "=", eventConversationId(eventUuid))
         .compile(),
     [eventUuid],
   );
