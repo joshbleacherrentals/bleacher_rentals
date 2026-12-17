@@ -21,6 +21,7 @@ const values: ServiceFormValues = {
   partsText: "348.60",
   taxText: "34.55",
   freightText: "0.00",
+  creditCardFeeText: "0.00",
 };
 
 const render = (over: Partial<ServiceFormFieldsProps> = {}) =>
@@ -65,6 +66,7 @@ describe("ServiceFormFields labels and values (the canvas ServiceModalEdit)", ()
       "Parts",
       "Tax",
       "Freight",
+      "Credit Card Fee",
       "Total",
     ]) {
       expect(words, label).toContain(label);

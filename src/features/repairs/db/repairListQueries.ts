@@ -75,6 +75,7 @@ export type RawServiceRow = {
   partsCents: number | null;
   taxCents: number | null;
   freightCents: number | null;
+  creditCardFeeCents: number | null;
   deleted: number | null;
   createdAt: string | null;
 };
@@ -104,6 +105,7 @@ export function buildServicesQuery({ showDeleted }: ViewParams) {
       "li.parts_cents as partsCents",
       "li.tax_cents as taxCents",
       "li.freight_cents as freightCents",
+      "li.credit_card_fee_cents as creditCardFeeCents",
       "li.deleted as deleted",
       "li.created_at as createdAt",
     ])

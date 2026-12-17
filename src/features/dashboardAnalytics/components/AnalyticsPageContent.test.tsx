@@ -586,7 +586,7 @@ describe("the vendor table (D23)", () => {
 
 describe("the completed repairs cost block (spec 08, D49 to D55)", () => {
   const RATE_READY: Rates = { status: "ready", rateFor: () => 0.7 };
-  const COST_COLUMNS = ["Labor", "Parts", "Tax", "Freight"];
+  const COST_COLUMNS = ["Labor", "Parts", "Tax", "Freight", "Credit Card Fee"];
 
   it("is the last block of the page, after the vendors (D52)", () => {
     const markup = render();
@@ -596,26 +596,26 @@ describe("the completed repairs cost block (spec 08, D49 to D55)", () => {
     expect(after.match(/data-testid="[a-z-]+-block"/)).toBeNull();
   });
 
-  it("has the name, the grey line and the four column headers (D49, D51)", () => {
+  it("has the name, the grey line and the five column headers (D49, D51)", () => {
     const costs = block(render(), "completed-costs-block");
     const content = text(costs);
     expect(content).toContain("Completed Repairs Cost Breakdown");
     expect(content).toContain("Line items of completed repairs");
     expect(rowsOf(costs)[0]).toEqual(COST_COLUMNS);
-    expect(costs.match(/role="columnheader"/g)).toHaveLength(4);
+    expect(costs.match(/role="columnheader"/g)).toHaveLength(5);
   });
 
   it("is a table named after what it holds", () => {
     expect(block(render(), "completed-costs-block")).toContain(
-      'aria-label="Labor, parts, tax and freight of completed repairs"',
+      'aria-label="Labor, parts, tax, freight and credit card fee of completed repairs"',
     );
   });
 
-  it("shows one row of four amounts, with cents, and no total row (D51, D53)", () => {
+  it("shows one row of five amounts, with cents, and no total row (D51, D53)", () => {
     // 2026 of the base fleet: only r3 is completed (labor 120000, parts 10000). The open repair r1
     // has tax 5000 and freight 2500, and they are not counted.
     const rows = rowsOf(block(render(), "completed-costs-block"));
-    expect(rows).toEqual([COST_COLUMNS, ["$1,200.00", "$100.00", "$0.00", "$0.00"]]);
+    expect(rows).toEqual([COST_COLUMNS, ["$1,200.00", "$100.00", "$0.00", "$0.00", "$0.00"]]);
   });
 
   it("adds a USD and a CAD completed repair, the CAD one converted whole (D37)", () => {
@@ -625,6 +625,7 @@ describe("the completed repairs cost block (spec 08, D49 to D55)", () => {
       "$185.18",
       "$25.58",
       "$15.65",
+      "$6.50",
     ]);
   });
 
@@ -632,9 +633,9 @@ describe("the completed repairs cost block (spec 08, D49 to D55)", () => {
     const inputs = fleetInputsWithCostBlock();
     const rowOfPeriod = (choice: Period) =>
       rowsOf(block(render({ inputs, rates: RATE_READY, choice }), "completed-costs-block"))[1];
-    expect(rowOfPeriod(YEAR_2026)).toEqual(["$1,610.07", "$185.18", "$25.58", "$15.65"]);
-    expect(rowOfPeriod(YEAR_2025)).toEqual(["$400.00", "$0.00", "$0.00", "$0.00"]);
-    expect(rowOfPeriod(ALL)).toEqual(["$2,010.07", "$285.18", "$25.58", "$15.65"]);
+    expect(rowOfPeriod(YEAR_2026)).toEqual(["$1,610.07", "$185.18", "$25.58", "$15.65", "$6.50"]);
+    expect(rowOfPeriod(YEAR_2025)).toEqual(["$400.00", "$0.00", "$0.00", "$0.00", "$0.00"]);
+    expect(rowOfPeriod(ALL)).toEqual(["$2,010.07", "$285.18", "$25.58", "$15.65", "$6.50"]);
   });
 
   it("leaves a completed CAD repair out while no rate is known", () => {
@@ -644,13 +645,14 @@ describe("the completed repairs cost block (spec 08, D49 to D55)", () => {
       "$150.00",
       "$18.00",
       "$7.00",
+      "$5.80",
     ]);
   });
 
-  it("draws the row of four $0.00, and no message, when the year has no completed repair (D55)", () => {
+  it("draws the row of five $0.00, and no message, when the year has no completed repair (D55)", () => {
     const inputs = fleetInputs({ repairs: [], services: [], repairBleachers: [] });
     const costs = block(render({ inputs }), "completed-costs-block");
-    expect(rowsOf(costs)).toEqual([COST_COLUMNS, ["$0.00", "$0.00", "$0.00", "$0.00"]]);
+    expect(rowsOf(costs)).toEqual([COST_COLUMNS, ["$0.00", "$0.00", "$0.00", "$0.00", "$0.00"]]);
     expect(costs).toContain('role="table"');
     expect(text(costs)).not.toContain("No completed repairs");
     expect(costs).not.toContain("completed-costs-empty");

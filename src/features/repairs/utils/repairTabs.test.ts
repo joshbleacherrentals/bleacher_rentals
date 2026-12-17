@@ -27,6 +27,7 @@ function row(o: Partial<RepairListRow> & { id: string }): RepairListRow {
     partsCents: null,
     taxCents: null,
     freightCents: null,
+    creditCardFeeCents: null,
     totalCents: null,
     reported: [],
     ...o,

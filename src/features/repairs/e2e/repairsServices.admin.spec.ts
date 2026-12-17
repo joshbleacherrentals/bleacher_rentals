@@ -30,7 +30,7 @@ import {
  * docs/specs/repairs-07-repair-window.md §6 (every row has an open button; Open repair exists).
  */
 const sum = (amounts: typeof SERVICE_TIRES) =>
-  amounts.labor + amounts.parts + amounts.tax + amounts.freight;
+  amounts.labor + amounts.parts + amounts.tax + amounts.freight + amounts.creditCardFee;
 
 test.describe.configure({ mode: "serial" });
 
@@ -79,6 +79,9 @@ test.describe("Repairs expanded row and windows (admin)", () => {
     await expect(cellOf(rows.nth(0), "service-labor")).toHaveText(usd(SERVICE_TIRES.labor));
     await expect(cellOf(rows.nth(0), "service-total")).toHaveText(usd(sum(SERVICE_TIRES)));
     await expect(cellOf(rows.nth(1), "service-freight")).toHaveText(usd(SERVICE_WELDING.freight));
+    await expect(cellOf(rows.nth(1), "service-credit-card-fee")).toHaveText(
+      usd(SERVICE_WELDING.creditCardFee),
+    );
     await expect(cellOf(rows.nth(1), "service-total")).toHaveText(usd(sum(SERVICE_WELDING)));
     await expect(cellOf(rows.nth(0), "service-reported")).toContainText(REPORT_DAYS.first);
 

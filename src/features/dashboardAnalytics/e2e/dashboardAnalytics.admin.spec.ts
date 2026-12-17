@@ -416,6 +416,10 @@ test.describe("Dashboard & Analytics (administrator)", () => {
         tax: SERVICE_USD.tax + SERVICE_USD_2.tax + convertCents(SERVICE_CAD.tax, CAD_RATE),
         freight:
           SERVICE_USD.freight + SERVICE_USD_2.freight + convertCents(SERVICE_CAD.freight, CAD_RATE),
+        creditCardFee:
+          SERVICE_USD.creditCardFee +
+          SERVICE_USD_2.creditCardFee +
+          convertCents(SERVICE_CAD.creditCardFee, CAD_RATE),
       };
       // The oracle reads the same seeds, by its own query.
       expect(await expectedCompletedCostCents(fx.supabase, { year }, CAD_RATE)).toEqual(expected);
@@ -427,7 +431,13 @@ test.describe("Dashboard & Analytics (administrator)", () => {
 
       const cells = page.getByRole("table", { name: TABLE_NAMES[4] }).getByRole("cell");
       await expect(cells).toHaveText(
-        [expected.labor, expected.parts, expected.tax, expected.freight].map(formatUsd),
+        [
+          expected.labor,
+          expected.parts,
+          expected.tax,
+          expected.freight,
+          expected.creditCardFee,
+        ].map(formatUsd),
         POLL,
       );
       // The open repair is in the card but not in the block.
@@ -446,7 +456,9 @@ test.describe("Dashboard & Analytics (administrator)", () => {
           const shown = await cells.allTextContents();
           return (
             JSON.stringify(shown) ===
-            JSON.stringify([all.labor, all.parts, all.tax, all.freight].map(formatUsd))
+            JSON.stringify(
+              [all.labor, all.parts, all.tax, all.freight, all.creditCardFee].map(formatUsd),
+            )
           );
         }, POLL)
         .toBe(true);

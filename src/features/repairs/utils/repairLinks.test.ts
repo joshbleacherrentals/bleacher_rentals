@@ -36,6 +36,7 @@ const serviceValues = (over: Partial<ServiceFormValues> = {}): ServiceFormValues
   partsText: "",
   taxText: "",
   freightText: "",
+  creditCardFeeText: "",
   ...over,
 });
 

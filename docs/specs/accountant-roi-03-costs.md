@@ -8,6 +8,9 @@ Scope: pure functions and one hook that turn completed work trackers, repairs an
 into **costs per bleacher, each with a day and a currency**, plus the list of live bleachers.
 The local table `DriverPayRanges` is added to `AppSchema.ts`. Nothing is shown to a user.
 
+Amended by [maintenance-credit-card-fee.md](maintenance-credit-card-fee.md): the cost of a service has a
+fifth amount, the credit card fee.
+
 ## 0. The feature in brief (the plan's context, shortened)
 
 **The request (user, 2026-12-01, translated).** A new last tab on the Accountant page, ROI: a list

@@ -61,6 +61,7 @@ const values = (over: Partial<ServiceFormValues> = {}): ServiceFormValues => ({
   partsText: "348.60",
   taxText: "34.55",
   freightText: "0.00",
+  creditCardFeeText: "0.00",
   ...over,
 });
 
@@ -95,6 +96,7 @@ describe("buildCreateServiceStatement (what Add service writes)", () => {
       "parts_cents",
       "tax_cents",
       "freight_cents",
+      "credit_card_fee_cents",
       "created_at",
       "deleted",
     ];
@@ -103,6 +105,14 @@ describe("buildCreateServiceStatement (what Add service writes)", () => {
       expect(statement.parameters).toContain(param);
     }
     expect(statement.parameters).toEqual(expect.arrayContaining([126000, 34860, 3455, 0]));
+  });
+
+  it("writes the credit card fee in cents", () => {
+    const statement = buildCreateServiceStatement(
+      createInput({ values: values({ creditCardFeeText: "5.80" }) }),
+    );
+    expect(statement.sql).toContain('"credit_card_fee_cents"');
+    expect(statement.parameters).toContain(580);
   });
 
   it("does not write the repair's total, its zone or its junction (D159)", () => {
@@ -137,6 +147,7 @@ describe("buildCreateServiceStatement (what Add service writes)", () => {
       0,
       0,
       0,
+      0,
       NOW,
       0,
     ]);
@@ -163,6 +174,7 @@ describe("buildCreateServiceStatement (what Add service writes)", () => {
       126000,
       34860,
       3455,
+      0,
       0,
       NOW,
       0,
@@ -222,6 +234,22 @@ describe("buildUpdateServiceStatement (what Save of an Edit writes)", () => {
       values: values({ welding: false }),
     });
     expect(off?.parameters).toEqual([0, SERVICE]);
+  });
+
+  it("writes the credit card fee, and only when that field changed", () => {
+    const statement = buildUpdateServiceStatement({
+      serviceId: SERVICE,
+      initial: values(),
+      values: values({ creditCardFeeText: "5.80" }),
+    });
+    expect(statement?.sql).toContain('"credit_card_fee_cents"');
+    expect(statement?.parameters).toEqual([580, SERVICE]);
+    const other = buildUpdateServiceStatement({
+      serviceId: SERVICE,
+      initial: values(),
+      values: values({ freightText: "5" }),
+    });
+    expect(other?.sql).not.toContain("credit_card_fee_cents");
   });
 
   it("never writes the repair, the creation moment or deleted", () => {
@@ -317,7 +345,7 @@ describe("the builders (run on SQLite)", () => {
       create table "MaintenanceLineItems" (
         id text primary key, created_at text, maintenance_event_uuid text, bleacher_uuid text,
         damage_category_uuid text, severity text, description text, labor_cents integer,
-        parts_cents integer, tax_cents integer, freight_cents integer, deleted integer,
+        parts_cents integer, tax_cents integer, freight_cents integer, credit_card_fee_cents integer, deleted integer,
         welding integer not null default 0
       );
       insert into "MaintenanceEvents" values ('${REPAIR}', 12300);

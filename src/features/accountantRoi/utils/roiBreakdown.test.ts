@@ -491,6 +491,7 @@ const service = (over: Partial<RoiRepairLineRow> = {}): RoiRepairLineRow => ({
   parts_cents: 8_000,
   tax_cents: 1_300,
   freight_cents: 700,
+  credit_card_fee_cents: 0,
   ...over,
 });
 
@@ -635,6 +636,16 @@ describe("costBreakdown: B6, a repair is one row (D44)", () => {
       shownCents: 15_000,
     });
     expect(totalCents).toBe(15_000);
+  });
+
+  it("the credit card fee is in the row and in the total of a repair (spec E1)", () => {
+    const { lines, totalCents } = costsOf({
+      repairs: [repair({ id: "R1" })],
+      services: [service({ credit_card_fee_cents: 580 }), service({ credit_card_fee_cents: 0 })],
+    });
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ amountCents: 20_580 + 20_000, shownCents: 20_580 + 20_000 });
+    expect(totalCents).toBe(40_580);
   });
 
   it("a repair with one service here and one on another bleacher is a row of the first service only", () => {

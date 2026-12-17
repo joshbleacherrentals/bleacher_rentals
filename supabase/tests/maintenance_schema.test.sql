@@ -72,6 +72,7 @@ DECLARE
   v_vendor1  UUID;
   v_vendor2  UUID;
   v_ev       UUID;
+  v_ev4      UUID;
   v_ev2      UUID;
   v_ev3      UUID;
   v_rep      UUID;
@@ -198,6 +199,38 @@ BEGIN
   SELECT cost_cents INTO v_cost FROM public."MaintenanceEvents" WHERE id = v_ev3;
   ASSERT v_cost = 777, format('T4f an invoice that never had lines is untouched: got %s', v_cost);
   RAISE NOTICE 'TEST 4 (cost_cents follows the lines) ✓';
+
+  -- T4g: the credit card fee is the fifth amount (docs/specs/maintenance-credit-card-fee.md, E2)
+  INSERT INTO public."MaintenanceEvents" (event_start, event_end, cost_cents)
+  VALUES (current_date, current_date, 0) RETURNING id INTO v_ev4;
+  INSERT INTO public."MaintenanceLineItems"
+    (maintenance_event_uuid, bleacher_uuid, severity,
+     labor_cents, parts_cents, tax_cents, freight_cents, credit_card_fee_cents)
+  VALUES (v_ev4, v_bleacher, 'major', 1000, 2000, 300, 100, 250);
+  INSERT INTO public."MaintenanceLineItems" (maintenance_event_uuid, bleacher_uuid, severity, labor_cents)
+  VALUES (v_ev4, v_bleacher, 'minor', 50);
+  SELECT cost_cents INTO v_cost FROM public."MaintenanceEvents" WHERE id = v_ev4;
+  ASSERT v_cost = 3700, format('T4g two lines with a fee: expected 3700, got %s', v_cost);
+  UPDATE public."MaintenanceLineItems" SET deleted = true
+   WHERE maintenance_event_uuid = v_ev4 AND severity = 'minor';
+  SELECT cost_cents INTO v_cost FROM public."MaintenanceEvents" WHERE id = v_ev4;
+  ASSERT v_cost = 3650, format('T4g a soft-deleted line leaves the sum: expected 3650, got %s', v_cost);
+  UPDATE public."MaintenanceLineItems" SET credit_card_fee_cents = 0
+   WHERE maintenance_event_uuid = v_ev4 AND severity = 'major';
+  SELECT cost_cents INTO v_cost FROM public."MaintenanceEvents" WHERE id = v_ev4;
+  ASSERT v_cost = 3400, format('T4g a fee changed to 0: expected 3400, got %s', v_cost);
+  ASSERT (SELECT column_default FROM information_schema.columns
+           WHERE table_name = 'MaintenanceLineItems' AND column_name = 'credit_card_fee_cents') = '0',
+         'T4g the fee defaults to 0';
+  BEGIN
+    INSERT INTO public."MaintenanceLineItems"
+      (maintenance_event_uuid, bleacher_uuid, severity, credit_card_fee_cents)
+    VALUES (v_ev4, v_bleacher, 'minor', -1);
+    ASSERT false, 'T4g a negative fee should have been refused';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+  RAISE NOTICE 'TEST 4g (the credit card fee is part of cost_cents) ✓';
 
   -- T5: invoice number is unique within a vendor
   BEGIN

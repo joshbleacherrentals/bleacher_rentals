@@ -8,6 +8,7 @@ import type {
   RawServiceRow,
 } from "../db/repairListQueries";
 import { dayInZone } from "./dayInZone";
+import { serviceCostCents } from "./serviceCost";
 
 /**
  * The rules that turn the results of the five Repairs queries into list rows: chips, money, zone,
@@ -39,7 +40,8 @@ export type RepairService = {
   partsCents: number;
   taxCents: number;
   freightCents: number;
-  totalCents: number; // the sum of the four, not stored
+  creditCardFeeCents: number;
+  totalCents: number; // the sum of the five, not stored
   deleted: boolean;
   createdAt: string | null;
   reported: ReportedReport[]; // earliest first; empty = dash
@@ -68,6 +70,7 @@ export type RepairListRow = {
   partsCents: number | null;
   taxCents: number | null;
   freightCents: number | null;
+  creditCardFeeCents: number | null;
   totalCents: number | null; // MaintenanceEvents.cost_cents
   reported: ReportedReport[]; // earliest first; empty = dash
 };
@@ -245,6 +248,7 @@ export function buildRepairRows(raw: RawRepairData, timezone: string): RepairLis
       const parts = s.partsCents ?? 0;
       const tax = s.taxCents ?? 0;
       const freight = s.freightCents ?? 0;
+      const creditCardFee = s.creditCardFeeCents ?? 0;
       return {
         id: s.id,
         bleacherUuid,
@@ -259,7 +263,14 @@ export function buildRepairRows(raw: RawRepairData, timezone: string): RepairLis
         partsCents: parts,
         taxCents: tax,
         freightCents: freight,
-        totalCents: labor + parts + tax + freight,
+        creditCardFeeCents: creditCardFee,
+        totalCents: serviceCostCents({
+          laborCents: labor,
+          partsCents: parts,
+          taxCents: tax,
+          freightCents: freight,
+          creditCardFeeCents: creditCardFee,
+        }),
         deleted: !!s.deleted,
         createdAt: s.createdAt,
         reported: [...found.values()].sort(byCreatedAt).map(toReported),
@@ -307,6 +318,7 @@ export function buildRepairRows(raw: RawRepairData, timezone: string): RepairLis
       partsCents: sum((s) => s.partsCents),
       taxCents: sum((s) => s.taxCents),
       freightCents: sum((s) => s.freightCents),
+      creditCardFeeCents: sum((s) => s.creditCardFeeCents),
       totalCents: repair.costCents,
       reported: [...foundForRepair.values()].sort(byCreatedAt).map(toReported),
     };

@@ -68,7 +68,7 @@ beforeEach(() => {
     create table "MaintenanceLineItems" (
       id text primary key, maintenance_event_uuid text, bleacher_uuid text,
       damage_category_uuid text, severity text, description text, labor_cents integer,
-      parts_cents integer, tax_cents integer, freight_cents integer, deleted integer,
+      parts_cents integer, tax_cents integer, freight_cents integer, credit_card_fee_cents integer, deleted integer,
       created_at text, welding integer
     );
     create table "BleacherMaintEvents" (
@@ -133,6 +133,7 @@ function addService(
     parts_cents: 0,
     tax_cents: 0,
     freight_cents: 0,
+    credit_card_fee_cents: 0,
     welding: 0,
     ...extra,
   };
@@ -140,8 +141,8 @@ function addService(
     .prepare(
       `insert into "MaintenanceLineItems"
          (id, maintenance_event_uuid, bleacher_uuid, damage_category_uuid, labor_cents, parts_cents,
-          tax_cents, freight_cents, welding, deleted)
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          tax_cents, freight_cents, credit_card_fee_cents, welding, deleted)
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       id,
@@ -152,6 +153,7 @@ function addService(
       s.parts_cents,
       s.tax_cents,
       s.freight_cents,
+      s.credit_card_fee_cents,
       s.welding,
       deleted,
     );
@@ -209,6 +211,7 @@ describe("buildAnalyticsServicesQuery", () => {
       parts_cents: 200,
       tax_cents: 30,
       freight_cents: 40,
+      credit_card_fee_cents: 50,
       welding: 1,
     });
     addService("s2", "live", 1); // the service itself is deleted
@@ -224,6 +227,7 @@ describe("buildAnalyticsServicesQuery", () => {
         partsCents: 200,
         taxCents: 30,
         freightCents: 40,
+        creditCardFeeCents: 50,
         welding: 1,
       },
     ]);

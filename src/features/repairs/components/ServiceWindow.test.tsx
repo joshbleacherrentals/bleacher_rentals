@@ -36,7 +36,8 @@ const service = repairService({
   partsCents: 34860,
   taxCents: 3455,
   freightCents: 0,
-  totalCents: 164315,
+  creditCardFeeCents: 580,
+  totalCents: 164895,
   reported: [{ id: "a", day: "2026-09-17", createdAt: "2026-09-17T16:00:00Z" }],
 });
 
@@ -200,12 +201,13 @@ describe("ServiceWindowContent fields and amounts", () => {
     expect(text(field(bare, "description"))).toBe("—");
   });
 
-  it("writes the four amounts and the total in the currency of the repair", () => {
+  it("writes the five amounts and the total in the currency of the repair", () => {
     expect(amount(markup, "labor")).toBe("Labor $1,260.00");
     expect(amount(markup, "parts")).toBe("Parts $348.60");
     expect(amount(markup, "tax")).toBe("Tax $34.55");
     expect(amount(markup, "freight")).toBe("Freight $0.00");
-    expect(amount(markup, "total")).toBe("Total $1,643.15");
+    expect(amount(markup, "credit-card-fee")).toBe("Credit Card Fee $5.80");
+    expect(amount(markup, "total")).toBe("Total $1,648.95");
     expect(element(markup, "div", "data-amount", "total")).toContain("font-semibold");
     const cad = render({ repair: repairRow({ id: "c", currency: "CAD" }) });
     expect(amount(cad, "labor")).toBe("Labor C$1,260.00");
