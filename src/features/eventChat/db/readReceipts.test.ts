@@ -40,7 +40,7 @@ let fake: FakePowerSyncDb;
 
 const message = (id: string, over: Record<string, unknown> = {}) => {
   const row = {
-    event_uuid: "ev1",
+    conversation_uuid: "ev1",
     user_uuid: OTHER,
     body: "hi",
     is_system: 0,
@@ -49,44 +49,49 @@ const message = (id: string, over: Record<string, unknown> = {}) => {
   };
   sqlite
     .prepare(
-      `insert into "EventMessages" (id, event_uuid, user_uuid, body, is_system, created_at)
+      `insert into "ConversationMessages" (id, conversation_uuid, user_uuid, body, is_system, created_at)
        values (?, ?, ?, ?, ?, ?)`,
     )
-    .run(id, row.event_uuid, row.user_uuid, row.body, row.is_system, row.created_at);
+    .run(id, row.conversation_uuid, row.user_uuid, row.body, row.is_system, row.created_at);
 };
 const receipt = (id: string, messageId: string, userUuid: string) =>
   sqlite
-    .prepare(`insert into "EventMessageReadReceipts" (id, message_id, user_uuid) values (?, ?, ?)`)
+    .prepare(
+      `insert into "ConversationMessageReadReceipts" (id, message_id, user_uuid) values (?, ?, ?)`,
+    )
     .run(id, messageId, userUuid);
 const subscription = (eventUuid: string, userUuid: string, unread: number | null) =>
   sqlite
     .prepare(
-      `insert into "EventSubscriptions" (id, event_uuid, user_uuid, unread) values (?, ?, ?, ?)`,
+      `insert into "ConversationSubscriptions" (id, conversation_uuid, user_uuid, unread) values (?, ?, ?, ?)`,
     )
     .run(`s-${eventUuid}-${userUuid}`, eventUuid, userUuid, unread);
 
 const receipts = () =>
   sqlite
     .prepare(
-      `select message_id, user_uuid, read_at from "EventMessageReadReceipts" order by message_id, user_uuid`,
+      `select message_id, user_uuid, read_at from "ConversationMessageReadReceipts" order by message_id, user_uuid`,
     )
     .all() as { message_id: string; user_uuid: string; read_at: string | null }[];
 const unreadOf = (eventUuid: string, userUuid: string) =>
   (
     sqlite
-      .prepare(`select unread from "EventSubscriptions" where event_uuid = ? and user_uuid = ?`)
+      .prepare(
+        `select unread from "ConversationSubscriptions" where conversation_uuid = ? and user_uuid = ?`,
+      )
       .get(eventUuid, userUuid) as { unread: number | null }
   ).unread;
 
 beforeEach(() => {
   sqlite = new DatabaseSync(":memory:");
   sqlite.exec(`
-    create table "EventMessages" (id text primary key, event_uuid text, user_uuid text,
-      body text, is_system integer, reply_to_message_id text, created_at text, edited_at text);
-    create table "EventMessageReadReceipts" (id text primary key, message_id text,
+    create table "ConversationMessages" (id text primary key, conversation_uuid text, user_uuid text,
+      body text, is_system integer, reply_to_message_id text, created_at text, edited_at text, deleted_at text);
+    create table "ConversationMessageReadReceipts" (id text primary key, message_id text,
       user_uuid text, read_at text);
-    create unique index receipts_unique on "EventMessageReadReceipts"(message_id, user_uuid);
-    create table "EventSubscriptions" (id text primary key, event_uuid text, user_uuid text,
+    create unique index receipts_unique on "ConversationMessageReadReceipts"(message_id, user_uuid);
+    create table "Conversations" (id text primary key, kind text, created_at text);
+    create table "ConversationSubscriptions" (id text primary key, conversation_uuid text, user_uuid text,
       created_at text, unread integer);
   `);
   fake = createFakePowerSyncDb(sqlite);
@@ -121,7 +126,7 @@ describe("markEventMessagesRead", () => {
     expect(new Set(rows.map((r) => r.read_at)).size).toBe(1);
     expect(rows[0].read_at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     const ids = sqlite
-      .prepare(`select id from "EventMessageReadReceipts"`)
+      .prepare(`select id from "ConversationMessageReadReceipts"`)
       .all()
       .map((r) => (r as { id: string }).id);
     expect(new Set(ids).size).toBe(2);
@@ -144,8 +149,8 @@ describe("markEventMessagesRead", () => {
   });
 
   it("leaves the messages of other events alone", async () => {
-    message("m1", { event_uuid: "ev1" });
-    message("m2", { event_uuid: "ev2" });
+    message("m1", { conversation_uuid: "ev1" });
+    message("m2", { conversation_uuid: "ev2" });
     subscription("ev1", ME, 1);
     subscription("ev2", ME, 1);
 
@@ -198,8 +203,8 @@ describe("markEventMessagesRead", () => {
       subscription("ev1", ME, 1);
       // The second receipt insert of the run fails.
       sqlite.exec(`
-        create trigger fail_second before insert on "EventMessageReadReceipts"
-        when (select count(*) from "EventMessageReadReceipts") >= 1
+        create trigger fail_second before insert on "ConversationMessageReadReceipts"
+        when (select count(*) from "ConversationMessageReadReceipts") >= 1
         begin select raise(abort, 'boom'); end;
       `);
 
@@ -214,8 +219,8 @@ describe("markEventMessagesRead", () => {
       message("m2");
       subscription("ev1", ME, 1);
       sqlite.exec(`
-        create trigger fail_second before insert on "EventMessageReadReceipts"
-        when (select count(*) from "EventMessageReadReceipts") >= 1
+        create trigger fail_second before insert on "ConversationMessageReadReceipts"
+        when (select count(*) from "ConversationMessageReadReceipts") >= 1
         begin select raise(abort, 'boom'); end;
       `);
       await expect(markEventMessagesRead("ev1", ME)).rejects.toThrow("boom");

@@ -1,7 +1,8 @@
 # Conversations 01: move the internal (event) chat onto Conversations
 
-Status: **DRAFT, waiting for "Approved"** (3 open decisions in §2). Written 2026-12-16, revised
-2026-12-16 (D4 and D5).
+Status: **APPROVED 2026-12-16** (O2, O3 and O4 accepted as recommended; release order corrected by
+the user). Written 2026-12-16, revised 2026-12-16 (D4 and D5) and 2026-12-17 (D5: a conversation cannot be deleted at all, by
+the user).
 Series: **01 of 2.** 02 moves the backlog chat (`RoadmapTaskMessages` and friends, including the
 driver app) onto the same tables and gets its own spec.
 Scope: one migration, `AppSchema.ts`, the chat data layer, `../br_powersync/config/sync_rules.yaml`,
@@ -38,14 +39,16 @@ The goal is one set of generic tables that any parent (an event now, a backlog t
   adds `RoadmapTasks.conversation_uuid` the same way. Checked: `recompute_quote_hashes` hashes named
   fields only, so a new `Events` column does not change any quote hash (see §3, backfill). Every
   device re-downloading every event once after the backfill is accepted.
-- **D5 — Soft delete only, for conversations and messages.** A conversation or a message is never
-  removed from the database. Both get `deleted_at`, and there is no `DELETE` policy on either table.
-  "Deleting" a message sets `deleted_at`. The chat then shows a placeholder or hides the message
+- **D5 — Conversations are never deleted; messages are soft-deleted.** A conversation or a message
+  is never removed from the database: there is no `DELETE` policy on either table. A conversation
+  cannot be soft-deleted either, so `Conversations` has no `deleted_at` (nothing in the app deletes
+  one, and an event restored after a delete should find its chat as it was). "Deleting" a message
+  sets `deleted_at`. The chat then shows a placeholder or hides the message
   (the UI detail is decided when it is built).
   - Today no app code deletes an `EventMessages` row, even though the RLS allows it and the
     permissions page says admins can "delete" any message. So D5 changes the rule, not a screen.
 
-## 2. Open decisions (answer before "Approved")
+## 2. Decisions taken at approval (O2–O4 accepted as recommended, 2026-12-16)
 
 - **O2 — Conversation id = event id.** An event's conversation gets `id = Events.id`, so
   `Events.conversation_uuid = Events.id` for every event. Two offline devices that both open the chat
@@ -74,8 +77,7 @@ The goal is one set of generic tables that any parent (an event now, a backlog t
 create table public."Conversations" (
   id          uuid        primary key,                 -- = Events.id for kind 'event' (O2)
   kind        text        not null check (kind in ('event')),  -- 02 adds 'backlog'
-  created_at  timestamptz not null default now(),
-  deleted_at  timestamptz                              -- D5: soft delete only
+  created_at  timestamptz not null default now()      -- D5: never deleted, no deleted_at
 );
 
 -- D4: the parent points at its conversation. RESTRICT: a conversation in use can never be removed.
@@ -124,7 +126,7 @@ create table public."ConversationTypingIndicators" (
 `20260702…`, `20260710…`, `20261004180000_accountant_internal_chat.sql`), with `event_uuid` replaced
 by `conversation_uuid`. `is_subscribed_to_event()` gets a twin, `is_subscribed_to_conversation()`.
 `Conversations` itself: select for the four roles, insert for admin, account manager and accountant
-(so that a client can create one, O2), and no update or delete from clients.
+and update (so that a client can create one, O2; a PowerSync PUT is an upsert), and no delete.
 **D5:** `Conversations` and `ConversationMessages` get **no `DELETE` policy**. Setting a message's
 `deleted_at` goes through the existing update policy, so the same people who may edit a message may
 delete it: an admin any message, an account manager or accountant only their own. Setting
@@ -164,10 +166,10 @@ Mentions, read receipts, subscriptions and typing indicators keep their hard del
 - `../br_powersync/config/sync_rules.yaml`: add the new tables to the admin, account manager, viewer
   and accountant web buckets, with the same `JOIN` as the `Event*` lines (and mentions per O4).
 - **Release order:**
-  1. Migration.
-  2. Sync rules with **both** the old and the new tables.
-  3. The app release.
-  4. A later release removes the old tables from the sync rules and from `AppSchema.ts`.
+  1. Sync rules (`br_powersync`) with **both** the old and the new tables. Releasing sync rules that
+     name tables the database does not have yet is fine; the user always releases PowerSync first.
+  2. This repository: the migration and the app ship together.
+  3. A later release removes the old tables from the sync rules and from `AppSchema.ts`.
 
 ## 5. TypeScript
 
@@ -181,8 +183,7 @@ export type ConversationKind = "event";
 export interface Conversation {
   id: string;
   kind: ConversationKind;
-  createdAt: string;
-  deletedAt: string | null;
+  createdAt: string; // never deleted, so no deletedAt (D5)
 }
 
 export interface ConversationMessage {
@@ -202,7 +203,9 @@ export function eventConversationId(eventUuid: string): string;
 
 // db/ (writes through typedExecute / typedWriteTransaction)
 export function ensureEventConversation(tx: Transaction, eventUuid: string): Promise<string>;
-// Upserts the Conversations row and sets Events.conversation_uuid. Idempotent. It runs inside the
+// Inserts the Conversations row if it is missing locally. It never writes Events:
+// Events.conversation_uuid is set by the server, in a BEFORE INSERT trigger (no client may change
+// it, and the accountant fence on Events would refuse it). Idempotent. It runs inside the
 // transaction of every write that needs the conversation (first message, join, add member).
 
 export function softDeleteConversationMessage(messageId: string): Promise<void>; // sets deleted_at
@@ -227,8 +230,8 @@ returns only `AppSchema.ts`, `dataDictionary.ts` and its snapshot.
 ## 6. Data dictionary and permissions
 
 - `dataDictionary.ts`: an entry for each new table (`Conversations.kind`, `Events.conversation_uuid`,
-  the rule that it equals `Events.id`, and a business rule that soft-deleted conversations and
-  messages, `deleted_at is not null`, are excluded). The 5 `Event*` chat entries get _"DEPRECATED
+  the rule that it equals `Events.id`, and a business rule that soft-deleted messages,
+  `deleted_at is not null`, are excluded). The 5 `Event*` chat entries get _"DEPRECATED
   2026-12: replaced by Conversation_; do not query."\*, and the column snapshot gets updated.
 - `permissionPageData.ts`: who can do what does not change (D1). The "Event Chat" row's admin note
   says "delete … any message". Re-word it if the delete button ships with this spec, so the page
@@ -243,8 +246,9 @@ returns only `AppSchema.ts`, `dataDictionary.ts` and its snapshot.
 - After the backfill, the counts match and a message keeps its id.
 - A new event gets a conversation and its owner's subscription.
 - (O3) A write to an old table shows up in the new tables.
-- No role can `DELETE` a conversation or a message. Hard-deleting an event that has a conversation
-  is refused (`on delete restrict`).
+- No role can `DELETE` a conversation or a message. Hard-deleting an event keeps its conversation
+  and messages as they are, and `Conversations` has no `deleted_at`. (Refusing the delete would break the e2e and
+  pgTAP cleanups that hard-delete their test events.)
 - Setting `deleted_at` on a message follows the edit rules: an admin any message, others only their own.
 - After the backfill, no event's `content_hash` or `contract_hash` has changed, and no signature was
   invalidated.
@@ -272,7 +276,7 @@ returns only `AppSchema.ts`, `dataDictionary.ts` and its snapshot.
 | Two offline devices create the same conversation                | Same id, so the upserts merge. No error.                                  |
 | An old browser tab or offline queue writes `EventMessages`      | The O3 trigger forwards it, so it is not lost.                            |
 | An event is soft-deleted (`deleted = true`)                     | The chat stays readable, as today.                                        |
-| An event is hard-deleted                                        | Refused while it has a conversation (D5). Events are soft-deleted anyway. |
+| An event is hard-deleted                                        | Its conversation and messages are kept as they are (D5).                  |
 | A message is deleted                                            | `deleted_at` is set; the row and its replies stay.                        |
 | The Clerk token expires while the upload queue still has writes | PowerSync retries after the token refresh. Nothing is specific to this.   |
 | An RLS refusal on upload (42501)                                | Dropped by PowerSync. Hence the rule in §3: never stricter than today.    |

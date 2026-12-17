@@ -2,6 +2,7 @@
 
 import { db } from "@/components/providers/SystemProvider";
 import { expect, useTypedQuery } from "@/lib/powersync/typedQuery";
+import { eventConversationId } from "@/features/conversations/ids";
 import { useMemo } from "react";
 
 type Row = {
@@ -24,21 +25,21 @@ export type EventReadReceiptDetailsMap = Map<string, EventReadReceipt[]>;
 
 /**
  * Reactive read receipts for all messages in one event chat.
- * Joins receipts to messages so we only get data for this event.
+ * Joins receipts to messages so we only get data for this event's conversation.
  */
 export function useEventReadReceipts(eventUuid: string) {
   const compiled = useMemo(
     () =>
       db
-        .selectFrom("EventMessageReadReceipts as rr")
-        .innerJoin("EventMessages as m", "m.id", "rr.message_id")
+        .selectFrom("ConversationMessageReadReceipts as rr")
+        .innerJoin("ConversationMessages as m", "m.id", "rr.message_id")
         .select([
           "rr.id as id",
           "rr.message_id as message_id",
           "rr.user_uuid as user_uuid",
           "rr.read_at as read_at",
         ])
-        .where("m.event_uuid", "=", eventUuid)
+        .where("m.conversation_uuid", "=", eventConversationId(eventUuid))
         .compile(),
     [eventUuid],
   );

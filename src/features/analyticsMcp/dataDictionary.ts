@@ -43,7 +43,7 @@ export const BUSINESS_RULES: BusinessRule[] = [
   },
   {
     topic: "Soft deletes",
-    rule: "Most business tables keep deleted rows. Exclude them unless asked: deleted = false on Events, EventLineItems, Bleachers, BleacherTypes, Companies, Contacts, Venues, SalesOffices, EventTypes, Prices, PriceDurations, TermsAndConditions, StorageLocations, DamageReports, MaintenanceEvents, MaintenanceLineItems, PartsInventory; deleted_at IS NULL on PaymentHistory, ArEventTasks, StripeConnections, EmailTemplates, Roadmap*; is_deleted = false on WorkTrackerTypes.",
+    rule: "Most business tables keep deleted rows. Exclude them unless asked: deleted = false on Events, EventLineItems, Bleachers, BleacherTypes, Companies, Contacts, Venues, SalesOffices, EventTypes, Prices, PriceDurations, TermsAndConditions, StorageLocations, DamageReports, MaintenanceEvents, MaintenanceLineItems, PartsInventory; deleted_at IS NULL on PaymentHistory, ArEventTasks, StripeConnections, EmailTemplates, Roadmap*, ConversationMessages; is_deleted = false on WorkTrackerTypes.",
     source: "src/features/scorecard/hooks/ScorecardStatsContext.tsx",
   },
   {
@@ -252,6 +252,8 @@ export const DATA_DICTIONARY: DataDictionary = {
       deleted: "Soft delete — filter deleted = false.",
       address_uuid: "Event site; its state_province decides the zone.",
       goodshuffle_url: "Legacy link to the old booking system.",
+      conversation_uuid:
+        "The event's internal chat (Conversations.id). Always equals Events.id; set when the event is created and never changed.",
     },
   },
   EventLineItems: {
@@ -721,11 +723,33 @@ export const DATA_DICTIONARY: DataDictionary = {
   },
   UserAlerts: { purpose: "Who sees which alert, and whether they dismissed it." },
   Notifications: { purpose: "Log of push notifications sent to users." },
-  EventMessages: { purpose: "Internal staff chat on an event (is_system = automatic message)." },
-  EventMessageMentions: { purpose: "@mentions in event chat." },
+  Conversations: {
+    purpose:
+      "One chat thread. kind = 'event': the internal staff chat of the event whose Events.conversation_uuid points here (its id equals the event's id). Never deleted: there is no deleted_at, and a hard-deleted event's conversation is kept as it is.",
+  },
+  ConversationMessages: {
+    purpose:
+      "Messages of a conversation (is_system = automatic message, e.g. 'X joined'). Soft-deleted only: exclude deleted_at IS NOT NULL. Join to the event with Events.conversation_uuid = conversation_uuid.",
+  },
+  ConversationMessageMentions: { purpose: "@mentions in a conversation's messages." },
+  ConversationMessageReadReceipts: { purpose: INTERNAL },
+  ConversationTypingIndicators: { purpose: INTERNAL },
+  ConversationSubscriptions: {
+    purpose:
+      "Which staff follow a conversation (inbox, unread badge, notifications). Not an access list: every admin, account manager, viewer and accountant can read every conversation.",
+  },
+  EventMessages: {
+    purpose:
+      "DEPRECATED 2026-12: replaced by ConversationMessages; do not query. Kept read-only until the backlog chat moves too.",
+  },
+  EventMessageMentions: {
+    purpose: "DEPRECATED 2026-12: replaced by ConversationMessageMentions; do not query.",
+  },
   EventMessageReadReceipts: { purpose: INTERNAL },
   EventTypingIndicators: { purpose: INTERNAL },
-  EventSubscriptions: { purpose: "Which staff follow an event's notifications." },
+  EventSubscriptions: {
+    purpose: "DEPRECATED 2026-12: replaced by ConversationSubscriptions; do not query.",
+  },
   EventAttachments: { purpose: "Files attached to a quote email (files, not data)." },
   EventFiles: { purpose: "Files uploaded to a quote or booking (files, not data)." },
   EventEmailLog: {
