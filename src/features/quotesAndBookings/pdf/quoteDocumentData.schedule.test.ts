@@ -99,3 +99,86 @@ it("does not turn a failed schedule read into an empty public document", async (
     "Could not load quote payment data",
   );
 });
+
+// Ticket: the invoice PDF shows what is still owed and the payments behind it, as the customer's
+// Pay Invoice tab does. The figures come from the same allocation and computeAmountDue.
+it("reports what was paid, what is left and the payment rows the Pay Invoice tab lists", async () => {
+  tables.PaymentHistory = [
+    {
+      id: "paid",
+      installment_id: "a",
+      amount_cents: 50000,
+      currency: "USD",
+      status: "succeeded",
+      payment_method_type: "card",
+      stripe_receipt_url: "https://pay.stripe.com/receipts/1",
+      paid_at: "2026-01-02T10:00:00Z",
+      created_at: "2026-01-01T00:00:00Z",
+      deleted_at: null,
+    },
+    {
+      id: "failed",
+      installment_id: "b",
+      amount_cents: 20000,
+      currency: "USD",
+      status: "failed",
+      payment_method_type: null,
+      stripe_receipt_url: null,
+      paid_at: null,
+      created_at: "2026-01-03T00:00:00Z",
+      deleted_at: null,
+    },
+  ];
+
+  const data = await buildQuoteDocumentData("event", "https://example.com");
+
+  // A failed payment is listed, but no money arrived.
+  expect(data?.paidCents).toBe(50000);
+  expect(data?.remainingCents).toBe(50000);
+  expect(data?.payments).toEqual([
+    {
+      id: "failed",
+      date: "2026-01-03T00:00:00Z",
+      amountCents: 20000,
+      currency: "USD",
+      method: "card",
+      status: "failed",
+      receiptUrl: null,
+    },
+    {
+      id: "paid",
+      date: "2026-01-02T10:00:00Z",
+      amountCents: 50000,
+      currency: "USD",
+      method: "card",
+      status: "succeeded",
+      receiptUrl: "https://pay.stripe.com/receipts/1",
+    },
+  ]);
+});
+
+it("asks for the method and the receipt link of each payment", async () => {
+  await buildQuoteDocumentData("event", "https://example.com");
+
+  const columns = calls.find((c) => c.table === "PaymentHistory" && c.method === "select")
+    ?.args[0] as string;
+  expect(columns).toContain("payment_method_type");
+  expect(columns).toContain("stripe_receipt_url");
+});
+
+it("owes the whole total, with an empty history, before any payment", async () => {
+  tables.PaymentHistory = [];
+
+  const data = await buildQuoteDocumentData("event", "https://example.com");
+
+  expect(data).toMatchObject({ paidCents: 0, remainingCents: 100000, payments: [] });
+});
+
+it("never reports a negative balance for an overpaid invoice", async () => {
+  (tables.PaymentHistory as Record<string, unknown>[])[0].amount_cents = 130000;
+
+  const data = await buildQuoteDocumentData("event", "https://example.com");
+
+  expect(data?.paidCents).toBe(130000);
+  expect(data?.remainingCents).toBe(0);
+});
