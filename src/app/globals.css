@@ -266,3 +266,44 @@
     animation: payment-box-pulse 1.2s ease-in-out infinite;
   }
 }
+
+/* Christmas header (src/features/christmasHeader), kept outside @layer so Tailwind never prunes it. Duration and delay are set per element inline. */
+@keyframes christmas-fall {
+  from {
+    top: -8px;
+    opacity: 0;
+  }
+  8%,
+  85% {
+    opacity: 0.9;
+  }
+  to {
+    top: 68px;
+    opacity: 0;
+  }
+}
+
+@keyframes christmas-sway {
+  from {
+    transform: translateX(-7px);
+  }
+  to {
+    transform: translateX(7px);
+  }
+}
+
+.animate-christmas-fall {
+  animation: christmas-fall 9s linear infinite;
+}
+
+.animate-christmas-sway {
+  animation: christmas-sway 3s ease-in-out infinite alternate;
+}
+
+/* With reduced motion the flakes rest at their inline `top`. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-christmas-fall,
+  .animate-christmas-sway {
+    animation: none;
+  }
+}
