@@ -11,11 +11,14 @@ import { useInternalChatCapabilities } from "@/features/eventChat/hooks/useInter
 import { ChristmasHeaderDecor } from "@/features/christmasHeader/components/ChristmasHeaderDecor";
 import { SantaHat } from "@/features/christmasHeader/components/SantaHat";
 import { useIsChristmasSeason } from "@/features/christmasHeader/hooks/useIsChristmasSeason";
+import { BirthdayHeaderDecor } from "@/features/birthdayHeader/components/BirthdayHeaderDecor";
+import { useIsBirthdayGreetingDay } from "@/features/birthdayHeader/hooks/useIsBirthdayGreetingDay";
 
 const Header = () => {
   const environment = process.env.NEXT_PUBLIC_ENVIRONMENT;
   const { useInternalChat: showChatNotifications } = useInternalChatCapabilities();
   const festive = useIsChristmasSeason();
+  const birthday = useIsBirthdayGreetingDay();
 
   const getEnvironmentConfig = () => {
     if (environment === "development") {
@@ -46,9 +49,10 @@ const Header = () => {
         </div>
       )}
       <header
-        className={`bg-darkBlue text-white py-2 px-2 shadow-md ${festive ? "relative z-10" : ""}`}
+        className={`bg-darkBlue text-white py-2 px-2 shadow-md ${festive || birthday ? "relative z-10" : ""}`}
       >
         {festive && <ChristmasHeaderDecor />}
+        {birthday && <BirthdayHeaderDecor />}
         <div className="flex justify-between items-center">
           {/* <p className="text-2xl font-bold ml-6">Bleacher Rentals</p> */}
           <Image
