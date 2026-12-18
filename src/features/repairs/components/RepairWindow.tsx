@@ -772,13 +772,13 @@ function DeleteRepairDialog({
 }
 
 /**
- * The width of the repair window and of the New repair window. The table of services needs 1056 px
+ * The width of the repair window and of the New repair window. The table of services needs 1188 px
  * (`WINDOW_MIN_WIDTH`), and the window gives it 2 px of border, 48 px of padding and 2 px of the table's
  * own border less than its width: at 1080 px the table had 1030 px and scrolled sideways, so the
- * window is 1152 px. The window itself never scrolls sideways.
+ * window is 1280 px (it was 1152 px before the Credit Card Fee column). The window itself never scrolls sideways.
  */
-export const REPAIR_WINDOW_WIDTH = 1152;
-export const REPAIR_WINDOW_CLASS = `${REPAIR_LAYER_CLASS} max-h-[90vh] gap-0 overflow-x-hidden overflow-y-auto rounded-xl p-0 sm:max-w-[1152px]`;
+export const REPAIR_WINDOW_WIDTH = 1280;
+export const REPAIR_WINDOW_CLASS = `${REPAIR_LAYER_CLASS} max-h-[90vh] gap-0 overflow-x-hidden overflow-y-auto rounded-xl p-0 sm:max-w-[1280px]`;
 
 /** The Edit mode of an existing repair: the content with the inputs, and Cancel and Save. */
 function RepairEditBody({

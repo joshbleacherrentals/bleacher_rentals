@@ -307,6 +307,7 @@ export function createRoiFixtures() {
       parts_cents: 0,
       tax_cents: 0,
       freight_cents: 0,
+      credit_card_fee_cents: 0,
       deleted: false,
     });
     if (service.error) throw new Error(`roi fixture: service failed: ${service.error.message}`);

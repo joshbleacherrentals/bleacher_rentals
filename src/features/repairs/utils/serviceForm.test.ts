@@ -41,6 +41,7 @@ const values = (over: Partial<ServiceFormValues> = {}): ServiceFormValues => ({
   partsText: "348.60",
   taxText: "34.55",
   freightText: "0.00",
+  creditCardFeeText: "0.00",
   ...over,
 });
 
@@ -67,6 +68,7 @@ describe("emptyServiceForm and serviceFormFromRow", () => {
       partsText: "",
       taxText: "",
       freightText: "",
+      creditCardFeeText: "",
     });
   });
 
@@ -82,6 +84,7 @@ describe("emptyServiceForm and serviceFormFromRow", () => {
       partsCents: 34860,
       taxCents: 3455,
       freightCents: 0,
+      creditCardFeeCents: 580,
     });
     expect(serviceFormFromRow(service)).toEqual({
       bleacherUuid: "b1",
@@ -93,6 +96,7 @@ describe("emptyServiceForm and serviceFormFromRow", () => {
       partsText: "348.60",
       taxText: "34.55",
       freightText: "0.00",
+      creditCardFeeText: "5.80",
     });
   });
 
@@ -122,14 +126,29 @@ describe("amounts", () => {
     expect(centsToAmountText(100000000)).toBe("1,000,000.00");
   });
 
-  it("serviceFormCents gives the four amounts and their sum, an empty text as 0", () => {
-    expect(serviceFormCents(values({ freightText: "" }))).toEqual({
+  it("serviceFormCents gives the five amounts and their sum, an empty text as 0", () => {
+    expect(serviceFormCents(values({ freightText: "", creditCardFeeText: "" }))).toEqual({
       laborCents: 126000,
       partsCents: 34860,
       taxCents: 3455,
       freightCents: 0,
+      creditCardFeeCents: 0,
       totalCents: 164315,
     });
+  });
+
+  it("the credit card fee is part of the total (spec E1)", () => {
+    const cents = serviceFormCents(
+      values({
+        laborText: "100.00",
+        partsText: "80.00",
+        taxText: "13.00",
+        freightText: "7.00",
+        creditCardFeeText: "5.80",
+      }),
+    );
+    expect(cents.creditCardFeeCents).toBe(580);
+    expect(cents.totalCents).toBe(20580);
   });
 });
 
@@ -159,6 +178,7 @@ describe("changedServiceFields and isServiceFormDirty (D155)", () => {
       [{ partsText: "1.00" }, "partsText"],
       [{ taxText: "0.01" }, "taxText"],
       [{ freightText: "5" }, "freightText"],
+      [{ creditCardFeeText: "5.80" }, "creditCardFeeText"],
     ];
     for (const [over, field] of cases) {
       expect(changedServiceFields(values(), values(over))).toEqual([field]);
@@ -404,6 +424,7 @@ describe("what the window shows of a draft (D163)", () => {
       partsCents: 34860,
       taxCents: 3455,
       freightCents: 0,
+      creditCardFeeCents: 0,
       totalCents: 164315,
       deleted: false,
       reported: [],
@@ -451,7 +472,19 @@ describe("what the window shows of a draft (D163)", () => {
     expect(shown.partsCents).toBe(34860);
     expect(shown.taxCents).toBe(3455);
     expect(shown.freightCents).toBe(0);
+    expect(shown.creditCardFeeCents).toBe(0);
     expect(shown.totalCents).toBe(1000 + 164315);
+  });
+
+  it("repairWithServicesDraft: the credit card fee is summed and added to the total", () => {
+    const draft = addDraftService(
+      servicesDraftFromRepair(stored),
+      "n1",
+      values({ creditCardFeeText: "5.80" }),
+    );
+    const shown = repairWithServicesDraft(stored, draft, lookups);
+    expect(shown.creditCardFeeCents).toBe(580);
+    expect(shown.totalCents).toBe(1000 + 164315 + 580);
   });
 
   it("repairWithServicesDraft: nothing left shows dashes for the sums and $0.00 for the total", () => {

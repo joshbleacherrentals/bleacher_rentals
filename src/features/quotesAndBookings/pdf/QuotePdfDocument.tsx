@@ -3,7 +3,7 @@ import { QuoteDocumentData } from "./quoteDocumentData";
 import { ContractPdfPages } from "./ContractPdfPages";
 import { isInvoiceStatus } from "../utils/isInvoiceStatus";
 import { formatQuoteDate, formatQuoteMoney } from "./quoteFormat";
-import { quoteText, statusLabel } from "./quoteStrings";
+import { quoteText, statusLabel, paymentMethodLabel } from "./quoteStrings";
 
 const DARK_BLUE = "#10365a";
 const LIGHT_GRAY = "#f3f4f6";
@@ -191,6 +191,14 @@ const styles = StyleSheet.create({
     textDecoration: "none",
   },
 
+  // Payment history
+  receiptLink: {
+    width: 40,
+    textAlign: "right",
+    color: "#2563eb",
+    textDecoration: "none",
+  },
+
   // Notes
   notesText: {
     fontSize: 8,
@@ -221,6 +229,10 @@ export function QuotePdfDocument({ data }: { data: QuoteDocumentData }) {
   const s = quoteText(language);
   const formatMoney = (cents: number) => formatQuoteMoney(cents, currency, language);
   const formatDate = (d: string) => formatQuoteDate(d, language);
+  // What is still owed and the payments behind it belong on an invoice, as on the customer's Pay
+  // Invoice tab. A quote nobody has paid carries neither; one that somehow has payments still lists them.
+  const isInvoice = isInvoiceStatus(data.status);
+  const showPayments = isInvoice || data.payments.length > 0;
 
   return (
     <Document>
@@ -244,12 +256,11 @@ export function QuotePdfDocument({ data }: { data: QuoteDocumentData }) {
             ) : null}
           </View>
           <View>
-            <Text style={styles.quoteTitle}>
-              {isInvoiceStatus(data.status) ? s.pdfInvoiceTitle : s.pdfQuoteTitle}
-            </Text>
+            <Text style={styles.quoteTitle}>{isInvoice ? s.pdfInvoiceTitle : s.pdfQuoteTitle}</Text>
             <Text style={styles.quoteNumber}>{data.quoteNumber}</Text>
             <Text style={styles.quoteNumber}>{s.pdfDate(formatDate(data.quoteDate))}</Text>
-            {data.validUntil ? (
+            {/* An invoice is for money owed now: only a quote has an offer that expires. */}
+            {!isInvoice && data.validUntil ? (
               <Text style={styles.quoteNumber}>{s.pdfValidUntil(formatDate(data.validUntil))}</Text>
             ) : null}
           </View>
@@ -364,6 +375,19 @@ export function QuotePdfDocument({ data }: { data: QuoteDocumentData }) {
             <Text style={styles.grandTotalLabel}>{s.grandTotal}</Text>
             <Text style={styles.grandTotalValue}>{formatMoney(data.totalCents)}</Text>
           </View>
+          {showPayments && (
+            <>
+              <View style={styles.totalsRow}>
+                <Text style={styles.totalsLabel}>{s.totalPaid}</Text>
+                <Text style={styles.totalsValue}>{formatMoney(data.paidCents)}</Text>
+              </View>
+              <View style={styles.totalsDivider} />
+              <View style={styles.totalsRow}>
+                <Text style={styles.grandTotalLabel}>{s.remainingBalance}</Text>
+                <Text style={styles.grandTotalValue}>{formatMoney(data.remainingCents)}</Text>
+              </View>
+            </>
+          )}
         </View>
 
         {/* Payment Schedule */}
@@ -394,6 +418,67 @@ export function QuotePdfDocument({ data }: { data: QuoteDocumentData }) {
                 </Text>
               </View>
             ))}
+          </>
+        )}
+
+        {/* Payment History: the same rows the customer's Pay Invoice tab lists. */}
+        {showPayments && (
+          <>
+            <Text style={styles.sectionTitle}>{s.paymentHistory}</Text>
+            {data.payments.length === 0 ? (
+              <Text style={styles.notesText}>{s.noPaymentsYet}</Text>
+            ) : (
+              <View style={styles.table}>
+                <View style={styles.tableHeader} wrap={false}>
+                  <Text style={[styles.tableHeaderText, { flex: 1 }]}>{s.colDate}</Text>
+                  <Text style={[styles.tableHeaderText, { width: 80, textAlign: "right" }]}>
+                    {s.colAmount}
+                  </Text>
+                  <Text style={[styles.tableHeaderText, { width: 70, textAlign: "right" }]}>
+                    {s.colMethod}
+                  </Text>
+                  <Text style={[styles.tableHeaderText, { width: 80, textAlign: "right" }]}>
+                    {s.colStatus}
+                  </Text>
+                  <Text style={[styles.tableHeaderText, { width: 50, textAlign: "right" }]}>
+                    {s.colReceipt}
+                  </Text>
+                </View>
+                {data.payments.map((p) => (
+                  <View key={p.id} style={styles.tableRow} wrap={false}>
+                    <Text style={{ flex: 1 }}>{formatDate(p.date)}</Text>
+                    <Text style={{ width: 80, textAlign: "right", fontWeight: "bold" }}>
+                      {formatQuoteMoney(p.amountCents, p.currency as "USD" | "CAD", language)}
+                    </Text>
+                    <Text style={{ width: 70, textAlign: "right" }}>
+                      {paymentMethodLabel(language, p.method)}
+                    </Text>
+                    <Text
+                      style={{
+                        width: 80,
+                        textAlign: "right",
+                        color:
+                          p.status === "succeeded"
+                            ? "#16a34a"
+                            : p.status === "pending"
+                              ? "#b45309"
+                              : "#dc2626",
+                      }}
+                    >
+                      {statusLabel(language, p.status)}
+                    </Text>
+                    <View style={{ width: 50, alignItems: "flex-end" }}>
+                      {/* A relative address is a dead link in a PDF; no link beats one that does nothing. */}
+                      {p.receiptUrl && /^https?:\/\//.test(p.receiptUrl) ? (
+                        <Link src={p.receiptUrl} style={styles.receiptLink}>
+                          {s.viewReceipt}
+                        </Link>
+                      ) : null}
+                    </View>
+                  </View>
+                ))}
+              </View>
+            )}
           </>
         )}
 

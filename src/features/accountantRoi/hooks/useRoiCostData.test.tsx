@@ -82,7 +82,7 @@ beforeEach(() => {
     );
     create table "MaintenanceLineItems" (
       id text primary key, maintenance_event_uuid text, bleacher_uuid text, labor_cents integer,
-      parts_cents integer, tax_cents integer, freight_cents integer, deleted integer
+      parts_cents integer, tax_cents integer, freight_cents integer, credit_card_fee_cents integer, deleted integer
     );
     create table "Bleachers" (
       id text primary key, bleacher_number integer, linxup_device_id text, created_at text,
@@ -261,13 +261,13 @@ describe("the repairs query (D11)", () => {
 });
 
 describe("the repair services query (D11)", () => {
-  it("returns one row per service that is not deleted, with six columns", () => {
+  it("returns one row per service that is not deleted, with seven columns", () => {
     sqlite.exec(`
       insert into "MaintenanceLineItems" values
-        ('L1', 'R1', 'B1', 10000, 8000, 1300, 700, 0),
-        ('L2', 'R1', 'B2', 100, 0, 0, 0, 0),
-        ('L3', 'R1', 'B3', 99999, 0, 0, 0, 1),
-        ('L4', 'R2', null, null, null, null, null, 0);
+        ('L1', 'R1', 'B1', 10000, 8000, 1300, 700, 580, 0),
+        ('L2', 'R1', 'B2', 100, 0, 0, 0, 0, 0),
+        ('L3', 'R1', 'B3', 99999, 0, 0, 0, 0, 1),
+        ('L4', 'R2', null, null, null, null, null, null, 0);
     `);
     const rows = run(queries.buildRoiRepairLinesQuery().compile());
     expect(rows).toHaveLength(3);
@@ -278,11 +278,13 @@ describe("the repair services query (D11)", () => {
       parts_cents: 8000,
       tax_cents: 1300,
       freight_cents: 700,
+      credit_card_fee_cents: 580,
     });
     expect(rows.some((r) => r.labor_cents === 99999)).toBe(false);
     expect(Object.keys(rows[0]).sort()).toEqual(
       [
         "bleacher_uuid",
+        "credit_card_fee_cents",
         "freight_cents",
         "labor_cents",
         "maintenance_event_uuid",
@@ -377,7 +379,7 @@ describe("the queries together", () => {
         ('T1', 'completed', '2026-11-10', null, 'B1', null, 'D1', 160000, 120),
         ('T2', 'completed', '2026-11-11', 30000, 'B1', 'B2', 'D1', null, null);
       insert into "MaintenanceEvents" values ('M1', '2026-11-03', 'USD', 0, 'completed', 'Brake repair', null);
-      insert into "MaintenanceLineItems" values ('L1', 'M1', 'B1', 10000, 8000, 1300, 700, 0);
+      insert into "MaintenanceLineItems" values ('L1', 'M1', 'B1', 10000, 8000, 1300, 700, 0, 0);
     `);
     const trackers = trackerCosts(
       run(queries.buildRoiTrackersQuery().compile()),
@@ -473,6 +475,7 @@ describe("the hook", () => {
           parts_cents: 8_000,
           tax_cents: 1_300,
           freight_cents: 700,
+          credit_card_fee_cents: 0,
         },
       ]),
       Bleachers: ready([

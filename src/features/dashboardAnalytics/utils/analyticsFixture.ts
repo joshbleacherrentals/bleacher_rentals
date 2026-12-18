@@ -41,6 +41,7 @@ export function service(
     partsCents: 0,
     taxCents: 0,
     freightCents: 0,
+    creditCardFeeCents: 0,
     welding: false,
     ...over,
   };

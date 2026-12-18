@@ -266,3 +266,99 @@
     animation: payment-box-pulse 1.2s ease-in-out infinite;
   }
 }
+
+/* Christmas header (src/features/christmasHeader), kept outside @layer so Tailwind never prunes it. Duration and delay are set per element inline. */
+@keyframes christmas-fall {
+  from {
+    top: -8px;
+    opacity: 0;
+  }
+  8%,
+  85% {
+    opacity: 0.9;
+  }
+  to {
+    top: 68px;
+    opacity: 0;
+  }
+}
+
+@keyframes christmas-sway {
+  from {
+    transform: translateX(-7px);
+  }
+  to {
+    transform: translateX(7px);
+  }
+}
+
+.animate-christmas-fall {
+  animation: christmas-fall 9s linear infinite;
+}
+
+.animate-christmas-sway {
+  animation: christmas-sway 3s ease-in-out infinite alternate;
+}
+
+/* With reduced motion the flakes rest at their inline `top`. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-christmas-fall,
+  .animate-christmas-sway {
+    animation: none;
+  }
+}
+
+/* Birthday greeting in the header (src/features/birthdayHeader). Duration and delay are inline. */
+@keyframes birthday-fall {
+  from {
+    top: -8px;
+    opacity: 0;
+  }
+  8%,
+  85% {
+    opacity: 1;
+  }
+  to {
+    top: 68px;
+    opacity: 0;
+  }
+}
+
+@keyframes birthday-spin {
+  from {
+    transform: rotate(0deg) rotateY(0deg);
+  }
+  to {
+    transform: rotate(360deg) rotateY(360deg);
+  }
+}
+
+@keyframes birthday-float {
+  from {
+    transform: translateY(-2px);
+  }
+  to {
+    transform: translateY(2px);
+  }
+}
+
+.animate-birthday-fall {
+  animation: birthday-fall 8s linear infinite;
+}
+
+.animate-birthday-spin {
+  animation: birthday-spin 2s linear infinite;
+}
+
+.animate-birthday-float {
+  animation: birthday-float 2.2s ease-in-out infinite alternate;
+}
+
+/* With reduced motion the confetti rests at its inline `top` and the balloons stand still. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-birthday-fall,
+  .animate-birthday-spin,
+  .animate-birthday-float {
+    animation: none;
+  }
+}

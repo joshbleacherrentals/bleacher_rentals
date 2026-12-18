@@ -271,6 +271,14 @@ export function ServiceFormFields({
             disabled={disabled}
             onChange={(text) => onChange("freightText", text)}
           />
+          <MoneyField
+            id="service-credit-card-fee"
+            label="Credit Card Fee"
+            sign={sign}
+            text={values.creditCardFeeText}
+            disabled={disabled}
+            onChange={(text) => onChange("creditCardFeeText", text)}
+          />
         </div>
         <div
           data-testid="service-form-total"

@@ -8,10 +8,17 @@ import { EventChatNotificationsDropDown } from "@/features/eventChat/components/
 import { InboundLeadsWait } from "@/features/quotesAndBookings/components/InboundLeadsWait";
 import { SyncProgressBar } from "@/components/SyncProgressBar";
 import { useInternalChatCapabilities } from "@/features/eventChat/hooks/useInternalChatCapabilities";
+import { ChristmasHeaderDecor } from "@/features/christmasHeader/components/ChristmasHeaderDecor";
+import { SantaHat } from "@/features/christmasHeader/components/SantaHat";
+import { useIsChristmasSeason } from "@/features/christmasHeader/hooks/useIsChristmasSeason";
+import { BirthdayHeaderDecor } from "@/features/birthdayHeader/components/BirthdayHeaderDecor";
+import { useIsBirthdayGreetingDay } from "@/features/birthdayHeader/hooks/useIsBirthdayGreetingDay";
 
 const Header = () => {
   const environment = process.env.NEXT_PUBLIC_ENVIRONMENT;
   const { useInternalChat: showChatNotifications } = useInternalChatCapabilities();
+  const festive = useIsChristmasSeason();
+  const birthday = useIsBirthdayGreetingDay();
 
   const getEnvironmentConfig = () => {
     if (environment === "development") {
@@ -41,7 +48,11 @@ const Header = () => {
           {envConfig.message}
         </div>
       )}
-      <header className="bg-darkBlue text-white py-2 px-2 shadow-md">
+      <header
+        className={`bg-darkBlue text-white py-2 px-2 shadow-md ${festive || birthday ? "relative z-10" : ""}`}
+      >
+        {festive && <ChristmasHeaderDecor />}
+        {birthday && <BirthdayHeaderDecor />}
         <div className="flex justify-between items-center">
           {/* <p className="text-2xl font-bold ml-6">Bleacher Rentals</p> */}
           <Image
@@ -68,7 +79,10 @@ const Header = () => {
             <div className="mr-3">
               <AlertsDropDown />
             </div>
-            <UserButton />
+            <div className="relative flex">
+              <UserButton />
+              {festive && <SantaHat width={18} className="-top-[11px] left-[9px] rotate-[8deg]" />}
+            </div>
           </div>
         </div>
       </header>
