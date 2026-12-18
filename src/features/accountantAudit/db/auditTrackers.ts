@@ -1,16 +1,17 @@
 import { sql } from "kysely";
 import { db } from "@/components/providers/SystemProvider";
 import type { AuditRange } from "../utils/auditRange";
+import { auditDriverWeekIdsQuery } from "./auditWeeks";
 
 /**
  * The local queries behind the Audit tab: one driver's work trackers, a page at a time, with
  * Paid / Not paid read through the tracker's own group link.
- * docs/specs/accountant-audit-03-tracker-data.md §3, widened by the date range and the rule that
- * a tracker with no date is never listed in accountant-audit-05-drivers-table.md §2.1 (D8, D15).
+ * docs/specs/accountant-audit-03-tracker-data.md §3. Which trackers are listed is changed by
+ * accountant-audit-06-weeks-under-driver.md D11: those of the driver's whole weeks that the range
+ * lists (D3), taken by the tracker's group, so the pager total equals the Trips of the drivers
+ * table. (Spec 05's rule "a tracker with no date is never listed" no longer applies: a tracker is
+ * listed by its group, not by its own date.)
  */
-
-/** Sentinel that matches no driver (inert query for "no driver"). */
-const NO_DRIVER = "__none__";
 
 /**
  * A driver's trackers, newest date first (D5), every status (D1), before any paging. The group is
@@ -51,11 +52,8 @@ function auditTrackersQuery(driverUuid: string | null, range: AuditRange) {
         "g.id as group_id",
         "g.is_paid as group_is_paid",
       ])
-      .where("wt.driver_uuid", "=", driverUuid ?? NO_DRIVER)
-      // D15: undated trackers are never listed; D8: the range bounds both ends, ends included.
-      .where("wt.date", "is not", null)
-      .$if(range.from !== null, (qb) => qb.where("wt.date", ">=", range.from!))
-      .$if(range.to !== null, (qb) => qb.where("wt.date", "<=", range.to!))
+      // Spec 06 D11: the trackers of the driver's weeks that the range lists (D3), whole weeks.
+      .where("wt.worktracker_group_uuid", "in", auditDriverWeekIdsQuery(driverUuid, range))
       .orderBy("wt.date", "desc")
       // Same-day trackers go by pickup time ("HH:MM:SS" text); Any Time (null) last in the day.
       .orderBy(sql<string>`wt.pickup_time_start is null`, "asc")
@@ -77,22 +75,19 @@ export function buildAuditTrackersQuery(
     .compile();
 }
 
-/** Every one of a driver's trackers in the range, for the Export to CSV button: no paging. */
+/** Every tracker of the driver's listed weeks, for the Export to CSV button: no paging. */
 export function buildAuditTrackersExportQuery(driverUuid: string | null, range: AuditRange) {
   return auditTrackersQuery(driverUuid, range).compile();
 }
 
-/** How many trackers the driver has in the range: the total behind the pager. */
+/** How many trackers the driver's listed weeks hold: the total behind the pager (D11). */
 export function buildAuditTrackerCountQuery(driverUuid: string | null, range: AuditRange) {
   return (
     db
       .selectFrom("WorkTrackers")
       // The callback form: `db` is the app's bound lazy proxy, which strips the methods off `db.fn`.
       .select(({ fn }) => fn.countAll<number>().as("total"))
-      .where("driver_uuid", "=", driverUuid ?? NO_DRIVER)
-      .where("date", "is not", null)
-      .$if(range.from !== null, (qb) => qb.where("date", ">=", range.from!))
-      .$if(range.to !== null, (qb) => qb.where("date", "<=", range.to!))
+      .where("worktracker_group_uuid", "in", auditDriverWeekIdsQuery(driverUuid, range))
       .compile()
   );
 }

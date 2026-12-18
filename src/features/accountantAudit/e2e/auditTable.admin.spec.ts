@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { DateTime } from "luxon";
 
 /**
@@ -20,6 +20,17 @@ const pager = (page: Page) => page.getByRole("navigation", { name: "Pagination" 
 const MAX_DRIVERS = 25;
 
 /**
+ * Opens the driver page of a row of the drivers table by its URL, keeping every other parameter.
+ * The name is no longer a link (spec 06, amended 2026-12-18), so the id is read from the row.
+ */
+async function openDriver(page: Page, row: Locator) {
+  const id = await row.getAttribute("data-driver-uuid");
+  const url = new URL(page.url());
+  url.searchParams.set("driver", id ?? "");
+  await page.goto(url.pathname + url.search);
+}
+
+/**
  * Opens the Audit tab on All time (`from=&to=`, so no tracker is cut by a range) and opens the
  * driver at `index` of the drivers table (accountant-audit-05-drivers-table.md); its name, or
  * false past the table's end.
@@ -31,7 +42,7 @@ async function chooseDriver(page: Page, index: number): Promise<string | false> 
   const driverRows = page.getByTestId("audit-driver-row");
   if (index >= (await driverRows.count())) return false;
   const name = (await driverRows.nth(index).locator("td").first().innerText()).trim();
-  await driverRows.nth(index).getByRole("link").click();
+  await openDriver(page, driverRows.nth(index));
   await expect(table(page)).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText("Loading work trackers...")).toHaveCount(0, { timeout: 60_000 });
   return name;
@@ -193,12 +204,10 @@ test.describe("Audit table (admin)", () => {
 
     await page.getByTestId("audit-back").click();
     await expect(page.getByTestId("audit-drivers-list")).toBeVisible({ timeout: 60_000 });
-    await page
-      .getByTestId("audit-driver-row")
-      .filter({ hasNotText: name! })
-      .first()
-      .getByRole("link")
-      .click();
+    await openDriver(
+      page,
+      page.getByTestId("audit-driver-row").filter({ hasNotText: name! }).first(),
+    );
     await expect.poll(() => params(page).get("driver")).not.toBe(driver);
     expect(params(page).has("apage")).toBe(false);
   });

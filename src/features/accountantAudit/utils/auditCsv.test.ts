@@ -20,27 +20,38 @@ function driver(overrides: Partial<AuditDriverRow> = {}): AuditDriverRow {
     lastName: "Lovelace",
     distanceMeters: 1609,
     driveMinutes: 125,
-    payCents: 123400,
     payCurrency: "USD",
     tripCount: 7,
+    subtotalCents: 123400,
+    paidCents: 50000,
+    weeks: [],
     ...overrides,
   };
 }
 
 describe("buildAuditDriversCsv", () => {
   it("uses the drivers table's columns", () => {
-    expect(AUDIT_DRIVERS_CSV_HEADERS).toEqual(["Driver", "Distance", "Drive Time", "Trips", "Pay"]);
+    expect(AUDIT_DRIVERS_CSV_HEADERS).toEqual([
+      "Driver",
+      "Distance",
+      "Drive Time",
+      "Trips",
+      "Trips Subtotal",
+      "Paid",
+    ]);
     expect(lines(buildAuditDriversCsv([]))).toEqual([AUDIT_DRIVERS_CSV_HEADERS.join(",")]);
   });
 
   it("writes each cell as the table shows it", () => {
     const [, line] = lines(buildAuditDriversCsv([driver()]));
-    expect(line).toBe('Ada Lovelace,1.6 km/1.0 mi,2h 5m,7,"$1,234.00 USD"');
+    expect(line).toBe('Ada Lovelace,1.6 km/1.0 mi,2h 5m,7,"$1,234.00 USD",$500.00 USD');
   });
 
-  it("keeps the driver's own currency", () => {
-    const [, line] = lines(buildAuditDriversCsv([driver({ payCurrency: "CAD", payCents: 56700 })]));
-    expect(line.endsWith(",$567.00 CAD")).toBe(true);
+  it("keeps the driver's own currency on both amounts", () => {
+    const [, line] = lines(
+      buildAuditDriversCsv([driver({ payCurrency: "CAD", subtotalCents: 56700, paidCents: 100 })]),
+    );
+    expect(line.endsWith(",$567.00 CAD,$1.00 CAD")).toBe(true);
   });
 
   it("leaves Drive Time empty when there is none", () => {

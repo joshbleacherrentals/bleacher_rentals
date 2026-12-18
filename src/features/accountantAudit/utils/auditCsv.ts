@@ -22,7 +22,8 @@ export const AUDIT_DRIVERS_CSV_HEADERS = [
   "Distance",
   "Drive Time",
   "Trips",
-  "Pay",
+  "Trips Subtotal",
+  "Paid",
 ] as const;
 
 export const AUDIT_TRACKERS_CSV_HEADERS = [
@@ -45,7 +46,8 @@ export function buildAuditDriversCsv(rows: readonly AuditDriverRow[]): string {
       escapeCsvField(formatDriverDistance(row.distanceMeters)),
       escapeCsvField(row.driveMinutes > 0 ? formatDriverDriveTime(row.driveMinutes) : ""),
       String(row.tripCount),
-      escapeCsvField(formatPayAmount(row.payCents, row.payCurrency)),
+      escapeCsvField(formatPayAmount(row.subtotalCents, row.payCurrency)),
+      escapeCsvField(formatPayAmount(row.paidCents, row.payCurrency)),
     ]),
   );
 }
