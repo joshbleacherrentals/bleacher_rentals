@@ -56,12 +56,11 @@ const Header = () => {
         <div className="flex justify-between items-center">
           {/* <p className="text-2xl font-bold ml-6">Bleacher Rentals</p> */}
           <Image
-            className="ml-2 h-10 w-auto"
-            style={{ height: "auto", width: "auto" }}
-            src="/logo.png"
-            alt="Bleacher Rentals Logo"
-            width={120}
-            height={40}
+            className="ml-2 h-8 w-auto"
+            src="/dash-logo-white.png"
+            alt="Dash"
+            width={1900}
+            height={418}
             priority
           />
           <div className="flex items-center mr-2 relative">
