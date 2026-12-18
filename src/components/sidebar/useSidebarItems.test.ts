@@ -543,10 +543,19 @@ describe("useSidebarItems", () => {
     expect(messagesChildren(["account_manager", "accountant"])).toEqual(["Internal", "External"]);
   });
 
-  it("viewer, maintainer, developer and driver have no Messages", () => {
-    for (const role of ["viewer", "maintainer", "developer", "driver"] as const) {
-      expect(messagesChildren([role]), role).toBeUndefined();
+  // docs/specs/conversations-01-internal-chat.md D1
+  it("viewer and maintainer get Messages with Internal only", () => {
+    for (const role of ["viewer", "maintainer"] as const) {
+      expect(messagesChildren([role]), role).toEqual(["Internal"]);
     }
+  });
+
+  it("developer has Messages → Internal only, for the backlog chat (conversations-01 §10)", () => {
+    expect(messagesChildren(["developer"])).toEqual(["Internal"]);
+  });
+
+  it("driver has no Messages yet", () => {
+    expect(messagesChildren(["driver"])).toBeUndefined();
   });
 
   it("accountant sees no Quality Assurance dropdown — it would open onto nothing", () => {

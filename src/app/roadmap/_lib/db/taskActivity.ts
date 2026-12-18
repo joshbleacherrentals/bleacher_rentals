@@ -1,6 +1,7 @@
 import { db } from "@/components/providers/SystemProvider";
 import { expect, typedGetAll } from "@/lib/powersync/typedQuery";
-import { sendTaskMessage } from "./messages";
+import { sendMessage } from "@/features/conversations/db/messages";
+import { backlogConversation, backlogConversationId } from "@/features/conversations/kinds/backlog";
 import { autoSubscribeBacklogTask, subscribeToTask } from "./subscriptions";
 
 export type TaskActor = {
@@ -45,7 +46,13 @@ async function postSystemNotice(taskId: string, actor: TaskActor, body: string):
   const senderUserUuid = actor.uuid;
   if (!senderUserUuid) return;
 
-  await sendTaskMessage({ taskId, userUuid: senderUserUuid, body });
+  // A system line (small grey text, never unread in the chat), like "X added Y to the chat".
+  await sendMessage({
+    conversation: backlogConversation(taskId),
+    userUuid: senderUserUuid,
+    body,
+    isSystem: true,
+  });
 
   const recipients = await otherSubscriberUuids(taskId, senderUserUuid);
   if (recipients.length === 0) return;
@@ -71,9 +78,9 @@ async function postSystemNotice(taskId: string, actor: TaskActor, body: string):
 async function otherSubscriberUuids(taskId: string, excludeUuid: string): Promise<string[]> {
   const rows = await typedGetAll(
     db
-      .selectFrom("RoadmapTaskSubscriptions")
+      .selectFrom("ConversationSubscriptions")
       .select(["user_uuid"])
-      .where("task_id", "=", taskId)
+      .where("conversation_uuid", "=", backlogConversationId(taskId))
       .compile(),
     expect<{ user_uuid: string | null }>(),
   );

@@ -4,75 +4,41 @@ import { db } from "@/components/providers/SystemProvider";
 import { expect, useTypedQuery } from "@/lib/powersync/typedQuery";
 import { useMemo } from "react";
 
-type Row = {
-  id: string;
-  task_id: string | null;
-  user_uuid: string | null;
-  created_at: string | null;
-};
+// A ticket's chat is the conversation with the ticket's own id (RoadmapTasks.conversation_uuid = id,
+// docs/specs/conversations-01-internal-chat.md §10), so conversation ids here are task ids.
 
-export function useSubscriptionsForTask(taskId: string | null) {
-  const safeId = taskId ?? "__none__";
-
-  const compiled = useMemo(
-    () =>
-      db
-        .selectFrom("RoadmapTaskSubscriptions")
-        .select(["id", "task_id", "user_uuid", "created_at"])
-        .where("task_id", "=", safeId)
-        .compile(),
-    [safeId],
-  );
-
-  const { data, isLoading } = useTypedQuery(compiled, expect<Row>());
-
-  const subscriptions = useMemo(
-    () =>
-      (data ?? []).map((r) => ({
-        id: r.id,
-        task_id: r.task_id ?? "",
-        user_uuid: r.user_uuid ?? "",
-        created_at: r.created_at ?? "",
-      })),
-    [data],
-  );
-
-  return { subscriptions, isLoading };
-}
-
-export function useIsSubscribed(taskId: string | null, userUuid: string | null) {
-  const { subscriptions } = useSubscriptionsForTask(taskId);
-  return useMemo(
-    () => subscriptions.some((s) => s.user_uuid === userUuid),
-    [subscriptions, userUuid],
-  );
-}
-
+/** The ids of the tickets whose chat the user is in. */
 export function useMySubscribedTaskIds(userUuid: string | null) {
   const safeUuid = userUuid ?? "__none__";
 
   const compiled = useMemo(
     () =>
       db
-        .selectFrom("RoadmapTaskSubscriptions")
-        .select(["task_id"])
+        .selectFrom("ConversationSubscriptions")
+        .select(["conversation_uuid"])
         .where("user_uuid", "=", safeUuid)
         .compile(),
     [safeUuid],
   );
 
-  const { data } = useTypedQuery(compiled, expect<{ task_id: string | null }>());
+  const { data } = useTypedQuery(compiled, expect<{ conversation_uuid: string | null }>());
 
   return useMemo(
-    () => new Set((data ?? []).map((r) => r.task_id).filter(Boolean) as string[]),
+    () => new Set((data ?? []).map((r) => r.conversation_uuid).filter(Boolean) as string[]),
     [data],
   );
 }
 
-/** Returns a map of taskId → userUuid[] for ALL tasks in the local DB. */
+/** Returns a map of taskId → userUuid[] for every backlog conversation in the local DB. */
 export function useAllTaskSubscriptionsMap(): Map<string, string[]> {
   const compiled = useMemo(
-    () => db.selectFrom("RoadmapTaskSubscriptions").select(["task_id", "user_uuid"]).compile(),
+    () =>
+      db
+        .selectFrom("ConversationSubscriptions as s")
+        .innerJoin("Conversations as c", "c.id", "s.conversation_uuid")
+        .select(["s.conversation_uuid as task_id", "s.user_uuid as user_uuid"])
+        .where("c.kind", "=", "backlog")
+        .compile(),
     [],
   );
 

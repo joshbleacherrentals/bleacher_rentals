@@ -77,13 +77,11 @@ export async function restoreTask(taskId: string) {
 }
 
 /**
- * Hard-delete an abandoned draft, along with anything auto-created alongside it.
- * Nothing here was ever shown to another user, so leaving no trace is correct.
+ * Hard-delete an abandoned draft. Nothing here was ever shown to another user. Its conversation, if
+ * the database made one, stays (conversations are never deleted) and lists nowhere, since the
+ * Messages list shows a backlog chat only beside its ticket.
  */
 export async function discardTaskDraft(taskId: string): Promise<void> {
-  await typedExecute(
-    db.deleteFrom("RoadmapTaskSubscriptions").where("task_id", "=", taskId).compile(),
-  );
   await typedExecute(db.deleteFrom("RoadmapTasks").where("id", "=", taskId).compile());
 }
 

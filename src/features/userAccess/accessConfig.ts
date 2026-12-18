@@ -108,6 +108,8 @@ const ROLE_CONFIG: Record<WebRole, RoleConfig> = {
     // page under it. Sync Health keeps its own page gate on top of this.
     allowedPaths: [
       "/roadmap",
+      // Messages → Internal: the backlog chat (docs/specs/conversations-01-internal-chat.md §10).
+      "/messages",
       "/blocked-emails",
       "/changelog",
       "/driver-satisfaction",
@@ -137,6 +139,9 @@ const ROLE_CONFIG: Record<WebRole, RoleConfig> = {
       "/dev-tools",
       "/sales-offices",
       "/permissions",
+      // docs/specs/conversations-01-internal-chat.md D1: the internal chat, as for an account
+      // manager. The prefix also reaches /messages/external, which the sidebar does not offer them.
+      "/messages",
       "/companies",
       "/contacts",
       "/vendors",
@@ -176,6 +181,8 @@ const ROLE_CONFIG: Record<WebRole, RoleConfig> = {
       "/changelog",
       "/assets",
       "/roadmap/backlog",
+      // docs/specs/conversations-01-internal-chat.md D1: the internal chat, as for an account manager.
+      "/messages",
     ],
     showSidebar: true,
   },

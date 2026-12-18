@@ -31,9 +31,10 @@ vi.mock("@/components/providers/SystemProvider", async () => {
 });
 
 import { typedWriteTransaction } from "@/lib/powersync/typedQuery";
-import { eventConversationId, typingIndicatorId } from "./ids";
-import { setEventTyping } from "@/features/eventChat/db/typingIndicators";
-import { ensureEventConversation } from "./db/ensureEventConversation";
+import { typingIndicatorId } from "./ids";
+import { eventConversation, eventConversationId } from "./kinds/event";
+import { setTyping } from "./db/typingIndicators";
+import { ensureConversation } from "./db/ensureConversation";
 import { softDeleteConversationMessage } from "./db/softDeleteConversationMessage";
 
 let sqlite: DatabaseSync;
@@ -105,7 +106,7 @@ describe("typingIndicatorId", () => {
   });
 });
 
-describe("setEventTyping", () => {
+describe("setTyping", () => {
   const EVENT = "b2000000-0000-4000-8000-000000000001";
   const USER = "53faaa50-1c97-46e9-8d28-8b06f9918b19";
   const rows = () =>
@@ -116,8 +117,8 @@ describe("setEventTyping", () => {
       .all();
 
   it("writes one row with the stable id, so two devices' uploads merge instead of clashing", async () => {
-    await setEventTyping(EVENT, USER, true);
-    await setEventTyping(EVENT, USER, false);
+    await setTyping(EVENT, USER, true);
+    await setTyping(EVENT, USER, false);
     expect(rows()).toEqual([
       {
         id: await typingIndicatorId(EVENT, USER),
@@ -132,21 +133,23 @@ describe("setEventTyping", () => {
     sqlite.exec(
       `insert into "ConversationTypingIndicators" values ('old-id', '${EVENT}', '${USER}', 0, null)`,
     );
-    await setEventTyping(EVENT, USER, true);
+    await setTyping(EVENT, USER, true);
     expect(rows()).toEqual([
       { id: "old-id", conversation_uuid: EVENT, user_uuid: USER, is_typing: 1 },
     ]);
   });
 
   it("looks up and writes in one write transaction", async () => {
-    await setEventTyping(EVENT, USER, true);
+    await setTyping(EVENT, USER, true);
     expect(fake.stats.writeTransactions).toBe(1);
   });
 });
 
-describe("ensureEventConversation", () => {
+describe("ensureConversation", () => {
   it("creates the event's conversation when it is missing, with the event's id", async () => {
-    const id = await typedWriteTransaction((tx) => ensureEventConversation(tx as never, "ev1"));
+    const id = await typedWriteTransaction((tx) =>
+      ensureConversation(tx as never, eventConversation("ev1")),
+    );
 
     expect(id).toBe("ev1");
     expect(statements).toHaveLength(1); // the insert: capture works inside a transaction
@@ -158,15 +161,15 @@ describe("ensureEventConversation", () => {
 
   it("is idempotent when called twice in one transaction", async () => {
     await typedWriteTransaction(async (tx) => {
-      await ensureEventConversation(tx as never, "ev1");
-      await ensureEventConversation(tx as never, "ev1");
+      await ensureConversation(tx as never, eventConversation("ev1"));
+      await ensureConversation(tx as never, eventConversation("ev1"));
     });
     expect(conversations()).toHaveLength(1);
   });
 
   it("is idempotent across two transactions", async () => {
-    await typedWriteTransaction((tx) => ensureEventConversation(tx as never, "ev1"));
-    await typedWriteTransaction((tx) => ensureEventConversation(tx as never, "ev1"));
+    await typedWriteTransaction((tx) => ensureConversation(tx as never, eventConversation("ev1")));
+    await typedWriteTransaction((tx) => ensureConversation(tx as never, eventConversation("ev1")));
     expect(conversations()).toHaveLength(1);
   });
 
@@ -175,7 +178,7 @@ describe("ensureEventConversation", () => {
       .prepare(`insert into "Conversations" values (?, ?, ?)`)
       .run("ev1", "event", "2025-01-01T00:00:00.000Z");
 
-    await typedWriteTransaction((tx) => ensureEventConversation(tx as never, "ev1"));
+    await typedWriteTransaction((tx) => ensureConversation(tx as never, eventConversation("ev1")));
 
     expect(conversations()).toEqual([
       { id: "ev1", kind: "event", created_at: "2025-01-01T00:00:00.000Z" },
@@ -184,7 +187,7 @@ describe("ensureEventConversation", () => {
   });
 
   it("never writes Events", async () => {
-    await typedWriteTransaction((tx) => ensureEventConversation(tx as never, "ev1"));
+    await typedWriteTransaction((tx) => ensureConversation(tx as never, eventConversation("ev1")));
     expect(statements.some((sql) => /"Events"/.test(sql))).toBe(false);
   });
 });

@@ -13,7 +13,8 @@ import { Dropdown } from "@/components/DropDown";
 import { createErrorToastNoThrow } from "@/components/toasts/ErrorToast";
 import { RichTextEditor } from "./RichTextEditor";
 import { AttachmentList } from "./AttachmentList";
-import { TaskChat } from "./TaskChat";
+import { ConversationChat } from "@/features/conversations/components/ConversationChat";
+import { backlogConversation } from "@/features/conversations/kinds/backlog";
 import { useTask } from "../hooks/useTasks";
 import { useFeaturesForQuarter } from "../hooks/useFeatures";
 import { useQuarters } from "../hooks/useQuarters";
@@ -332,7 +333,7 @@ export function TaskModal({ open, onClose, quarterId, taskId, readOnly }: Props)
           {/* Right: chat panel */}
           {showChat && (
             <div className="flex min-h-0 w-[450px] flex-shrink-0 flex-col border-l border-rm-hairline pl-6">
-              <TaskChat taskId={taskId} compact />
+              <ConversationChat conversation={backlogConversation(taskId)} className="h-full" />
             </div>
           )}
         </div>

@@ -44,10 +44,11 @@ describe("access to /driver-satisfaction", () => {
 
   it("a developer's narrow access still includes this page", () => {
     // Developers see almost nothing else in the web app; the survey is one of
-    // the five pages they are given, because they are its audience. (The fourth
-    // is /dev-tools, which backs the Dev Tools sidebar section.)
+    // the six pages they are given, because they are its audience. (Another is
+    // /dev-tools, which backs the Dev Tools sidebar section, and another is
+    // /messages, for the backlog chat.)
     const access = mergeRoleConfigs(["developer"]);
     expect(access.allowedPaths).toContain(PATH);
-    expect(access.allowedPaths).toHaveLength(5);
+    expect(access.allowedPaths).toHaveLength(6);
   });
 });

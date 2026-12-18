@@ -751,22 +751,21 @@ export const DATA_DICTIONARY: DataDictionary = {
   Notifications: { purpose: "Log of push notifications sent to users." },
   Conversations: {
     purpose:
-      "One chat thread. kind = 'event': the internal staff chat of the event whose Events.conversation_uuid points here (its id equals the event's id). Never deleted: there is no deleted_at, and a hard-deleted event's conversation is kept as it is.",
+      "One chat thread. kind = 'event': the internal staff chat of the event whose Events.conversation_uuid points here (its id equals the event's id). kind = 'backlog' (since 2026-12): the chat of the backlog or roadmap ticket whose RoadmapTasks.conversation_uuid points here (its id equals the task's id). Never deleted: there is no deleted_at, and a hard-deleted event's or task's conversation is kept as it is.",
   },
   ConversationMessages: {
     purpose:
-      "Messages of a conversation (is_system = automatic message, e.g. 'X joined'). Soft-deleted only: exclude deleted_at IS NOT NULL. Join to the event with Events.conversation_uuid = conversation_uuid.",
+      "Messages of a conversation (is_system = automatic message, e.g. 'X joined', or a ticket's 'X created a ticket.' / 'X made changes to the ticket.'; leave is_system rows out when counting what people wrote). Soft-deleted only: exclude deleted_at IS NOT NULL. Join to the event with Events.conversation_uuid = conversation_uuid, or to the ticket with RoadmapTasks.conversation_uuid = conversation_uuid (Conversations.kind says which).",
   },
   ConversationMessageMentions: { purpose: "@mentions in a conversation's messages." },
   ConversationMessageReadReceipts: { purpose: INTERNAL },
   ConversationTypingIndicators: { purpose: INTERNAL },
   ConversationSubscriptions: {
     purpose:
-      "Which staff follow a conversation (inbox, unread badge, notifications). Not an access list: every admin, account manager, viewer and accountant can read every conversation.",
+      "Which staff follow a conversation (inbox, unread badge, notifications; in a ticket's chat, every message emails the others). Not an access list: every account can read every conversation. unread is always false for a ticket's chat copied from the old tables.",
   },
   EventMessages: {
-    purpose:
-      "DEPRECATED 2026-12: replaced by ConversationMessages; do not query. Kept read-only until the backlog chat moves too.",
+    purpose: "DEPRECATED 2026-12: replaced by ConversationMessages; do not query.",
   },
   EventMessageMentions: {
     purpose: "DEPRECATED 2026-12: replaced by ConversationMessageMentions; do not query.",
@@ -846,10 +845,21 @@ export const DATA_DICTIONARY: DataDictionary = {
   RoadmapSprints: { purpose: "Internal: software development roadmap." },
   RoadmapFeatures: { purpose: "Internal: software development roadmap." },
   RoadmapFeatureSprintLabels: { purpose: INTERNAL },
-  RoadmapTasks: { purpose: "Internal: software development roadmap." },
-  RoadmapTaskMessages: { purpose: INTERNAL },
+  RoadmapTasks: {
+    purpose: "Internal: software development roadmap.",
+    columns: {
+      conversation_uuid:
+        "The task's chat in Conversations (kind 'backlog'); always equal to the task's id. Set by the database when the task is inserted, never changed.",
+    },
+  },
+  RoadmapTaskMessages: {
+    purpose:
+      "DEPRECATED 2026-12: replaced by ConversationMessages (the ticket's conversation); do not query. Only the driver app still writes here (its ticket notices), and each row is copied into ConversationMessages.",
+  },
   RoadmapTaskMessageReadReceipts: { purpose: INTERNAL },
-  RoadmapTaskSubscriptions: { purpose: INTERNAL },
+  RoadmapTaskSubscriptions: {
+    purpose: "DEPRECATED 2026-12: replaced by ConversationSubscriptions; do not query.",
+  },
   RoadmapTaskTypingIndicators: { purpose: INTERNAL },
   RoadmapAttachments: { purpose: INTERNAL },
 };

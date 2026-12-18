@@ -17,7 +17,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Bleacher Rentals Admin",
+  title: "Dash - Bleacher Rentals",
   description:
     "This application is an internal tool for Bleacher Rentals to manage their customers and logistics.",
   icons: {

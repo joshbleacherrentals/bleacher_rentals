@@ -41,11 +41,9 @@ test.describe("Quote capabilities (admin)", () => {
     await page.goto(`${CARD}?tab=messages&activity=internal`);
 
     await expect(page.getByRole("tab", { name: "Internal", exact: true })).toBeVisible();
-    await expect(
-      page.getByText(
-        "Internal chat is available to admins, account managers and accountants only.",
-      ),
-    ).toHaveCount(0);
+    await expect(page.getByText("Internal chat is not available for your role yet.")).toHaveCount(
+      0,
+    );
   });
 
   test("S6: + Create Quote is on the list", async ({ page }) => {

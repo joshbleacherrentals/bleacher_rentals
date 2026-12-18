@@ -32,13 +32,13 @@ vi.mock("@/features/allo/components/CallsList", () => ({
 vi.mock("@/features/allo/components/TextsThread", () => ({
   TextsThread: () => <div data-testid="texts" />,
 }));
-vi.mock("@/features/eventChat/components/EventInternalChat", () => ({
-  EventInternalChat: () => <div data-testid="chat" />,
+vi.mock("@/features/conversations/components/ConversationChat", () => ({
+  ConversationChat: () => <div data-testid="chat" />,
 }));
 
 import { ActivityTimeline } from "./ActivityTimeline";
 
-const CHAT_ONLY = "Internal chat is available to admins, account managers and accountants only.";
+const CHAT_ONLY = "Internal chat is not available for your role yet.";
 
 beforeEach(() => {
   search = "";
