@@ -67,6 +67,17 @@ export function formatPayAmount(cents: number, currency: "USD" | "CAD"): string 
 }
 
 /**
+ * An amount of a week: `$1,860.00`, no currency (the currency is in the column head, spec 06 D8).
+ * Same digits as `formatPayAmount`.
+ */
+export function formatWeekAmount(cents: number): string {
+  return `$${(cents / 100).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+/**
  * A driver's total distance, kilometres first and then miles: `27726.0 km/17228.2 mi` (D16, R25).
  * The miles use the conversion /work-trackers already uses. The tracker rows of the driver page
  * keep their own `21.4 mi (34.4 km)` (spec 04).

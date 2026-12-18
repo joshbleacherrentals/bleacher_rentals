@@ -530,13 +530,13 @@ describe("permission matrix", () => {
 
       it("describes the tab: the drivers table, the range, the trackers, the paid status, and that it is read-only", () => {
         expect(row?.description).toBe(
-          "The Audit tab of the Accountant page. It lists every driver with their distance (in kilometres and miles), drive time, trips and pay (in the driver's own currency, USD or CAD) for a date range the user chooses (a preset such as This month, or any From and To dates). Any column can be sorted, and a search bar finds a driver by name. Clicking a driver opens that driver's work trackers inside the same range: status, date, bleacher, type, pickup and dropoff, drive time, distance, and whether the tracker's week has been paid. Read-only: nothing on the tab changes a work tracker or a payment.",
+          "The Audit tab of the Accountant page. It lists every driver with their distance (in kilometres and miles), drive time, trips, Trips Subtotal and Paid (in the driver's own currency, USD or CAD, before tax) for a date range the user chooses (a preset such as This month, or any From and To dates); a week that the dates cut in half counts in full. Any column can be sorted, and a search bar finds a driver by name. Clicking a driver's row opens their weeks (Monday to Sunday) under it, each with its Bill #, Subtotal, Total with the driver's tax, and whether it has been paid; a week opens on the Work Trackers page in a new tab. Read-only: nothing on the tab changes a work tracker or a payment.",
         );
       });
 
       // The Export to CSV button in the header of the Accountant page.
       const EXPORT_SENTENCE =
-        "Export to CSV in the page header downloads the drivers table for the range and search chosen, or, on a driver's page, all of that driver's work trackers in the range, not just the page on screen.";
+        "Export to CSV in the page header downloads the drivers table for the range and search chosen.";
 
       it("tells an admin and an accountant what they can read, deactivated drivers included", () => {
         expect(row?.roles.admin.note).toBe(
@@ -579,7 +579,7 @@ describe("permission matrix", () => {
 
       it("is named in the accountant's role description, before the line about what is hidden", () => {
         expect(ROLE_DESCRIPTIONS.accountant).toContain(
-          "Also has the Audit tab of the Accountant page, where they see each driver's totals for a date range and open a driver to read that driver's work trackers with their Paid or Not paid status.",
+          "Also has the Audit tab of the Accountant page, where they see each driver's totals for a date range and open a driver to see each week's Subtotal, Total and Paid or Not paid.",
         );
         expect(
           ROLE_DESCRIPTIONS.accountant.endsWith(
