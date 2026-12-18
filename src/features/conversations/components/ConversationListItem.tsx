@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { DateTime } from "luxon";
 import type { ChatConversation } from "../hooks/useConversationList";
+import { conversationKinds } from "../kinds";
 import { ConversationContextMenu } from "./ConversationContextMenu";
 
 type Props = {
@@ -24,6 +25,7 @@ export function ConversationListItem({
   onChatMembers,
   onMarkUnread,
 }: Props) {
+  const kindLabel = conversationKinds[conversation.kind].label;
   const timeLabel = DateTime.fromISO(conversation.latestMessageAt).toRelative() ?? "";
 
   return (
@@ -53,6 +55,11 @@ export function ConversationListItem({
               : "font-medium text-gray-800"
           }`}
         >
+          {kindLabel && (
+            <span className="mr-1.5 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-gray-600">
+              {kindLabel}
+            </span>
+          )}
           {conversation.title}
         </p>
         <p className="text-xs text-gray-500 mt-0.5 truncate">

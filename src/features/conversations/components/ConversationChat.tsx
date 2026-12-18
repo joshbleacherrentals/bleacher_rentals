@@ -293,6 +293,16 @@ export function ConversationChat({
         if (container) scrollContainerToBottom(container);
       });
 
+      // Fire and forget, for a kind that notifies on every message (the backlog). The route works out
+      // who else is in the chat.
+      if (kind.notifyNewMessage) {
+        kind.notifyNewMessage(conversationUuid, {
+          senderUserUuid: userUuid,
+          senderName: displayName(userMap.get(userUuid)),
+          messageBody: trimmedBody,
+        });
+      }
+
       // Fire-and-forget email notification for @mentioned users only.
       if (mentionedUserUuids.length > 0) {
         kind.notifyMentions(conversationUuid, {

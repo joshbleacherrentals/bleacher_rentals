@@ -19,6 +19,7 @@ type Row = {
   created_by_user_uuid: string | null;
   is_backlog: number | null;
   developer_uuid: string | null;
+  conversation_uuid: string | null;
 };
 
 function toTask(r: Row): TaskRowType {
@@ -36,6 +37,7 @@ function toTask(r: Row): TaskRowType {
     created_by_user_uuid: r.created_by_user_uuid,
     is_backlog: (r.is_backlog ?? 0) === 1,
     developer_uuid: r.developer_uuid,
+    conversation_uuid: r.conversation_uuid,
   };
 }
 
@@ -60,6 +62,7 @@ export function useTasksForSprint(sprintId: string | null, showDeleted = false) 
           "created_by_user_uuid",
           "is_backlog",
           "developer_uuid",
+          "conversation_uuid",
         ])
         .where("sprint_id", "=", safeId)
         .$if(!showDeleted, (qb) => qb.where("deleted_at", "is", null))
@@ -98,6 +101,7 @@ export function useTask(taskId: string | null) {
           "created_by_user_uuid",
           "is_backlog",
           "developer_uuid",
+          "conversation_uuid",
         ])
         .where("id", "=", safeId)
         .limit(1)

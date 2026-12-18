@@ -363,13 +363,11 @@ describe("mergeRoleConfigs — the accountant role (Work Trackers and the Accoun
 
   // docs/specs/conversations-01-internal-chat.md D1: the viewer and the maintainer get the chat;
   // the developer and the driver get it with the backlog chat (spec 02).
-  it("gives /messages to every role that syncs events, and not yet to a developer or a driver", () => {
-    for (const role of ["admin", "account_manager", "viewer", "maintainer"] as const) {
+  it("gives /messages to every web role, the developer included (the backlog chat), and not yet to a driver", () => {
+    for (const role of ["admin", "account_manager", "viewer", "maintainer", "developer"] as const) {
       expect(mergeRoleConfigs([role]).allowedPaths, role).toContain("/messages");
     }
-    for (const role of ["developer", "driver"] as const) {
-      expect(mergeRoleConfigs([role]).allowedPaths, role).not.toContain("/messages");
-    }
+    expect(mergeRoleConfigs(["driver"]).allowedPaths).not.toContain("/messages");
   });
 
   it("takes nothing away from an account manager who is also an accountant, and adds the Accountant page, Quote Types and the backlog path (already inside the account manager's /roadmap)", () => {

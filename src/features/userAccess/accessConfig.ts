@@ -108,6 +108,8 @@ const ROLE_CONFIG: Record<WebRole, RoleConfig> = {
     // page under it. Sync Health keeps its own page gate on top of this.
     allowedPaths: [
       "/roadmap",
+      // Messages → Internal: the backlog chat (docs/specs/conversations-01-internal-chat.md §10).
+      "/messages",
       "/blocked-emails",
       "/changelog",
       "/driver-satisfaction",

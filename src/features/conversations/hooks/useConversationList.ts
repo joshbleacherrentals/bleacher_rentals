@@ -18,6 +18,7 @@ import {
   type ReceiptPart,
   type SubscriptionPart,
 } from "../utils/chatConversationsData";
+import { sortConversationsByLatestMessage } from "../utils/sortConversations";
 
 export type ChatConversation = {
   conversationUuid: string;
@@ -101,15 +102,8 @@ export function useConversationList() {
         hasUnreadMention: mentionIds.has(row.conversationUuid),
       }));
 
-    return items.sort((a, b) => {
-      if (a.hasUnreadMention !== b.hasUnreadMention) {
-        return a.hasUnreadMention ? -1 : 1;
-      }
-      if (a.hasUnread !== b.hasUnread) {
-        return a.hasUnread ? -1 : 1;
-      }
-      return b.latestMessageAt.localeCompare(a.latestMessageAt);
-    });
+    // Newest message first; unread chats stay where they are, in bold (Messenger's order).
+    return sortConversationsByLatestMessage(items);
   }, [rows, unreadIds, mentionIds]);
 
   return { conversations };

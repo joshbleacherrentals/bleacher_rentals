@@ -14,6 +14,12 @@ export type SubjectPart = {
   hidden: number | null;
 };
 
+export type NewMessageNotification = {
+  senderUserUuid: string;
+  senderName: string;
+  messageBody: string;
+};
+
 export type MentionNotification = {
   senderUserUuid: string;
   senderName: string;
@@ -27,6 +33,8 @@ export type MentionNotification = {
  */
 export type ConversationKindAdapter<K extends ConversationKind = ConversationKind> = {
   kind: K;
+  /** The tag next to the title in the conversation list; none for the event chat. */
+  label?: string;
   /** Shown when the parent has no title. */
   untitled: string;
   /** The line under the chat's heading. */
@@ -40,4 +48,6 @@ export type ConversationKindAdapter<K extends ConversationKind = ConversationKin
   ) => SelectQueryBuilder<PowerSyncDB, never, SubjectPart>;
   /** Emails the users newly mentioned in a message. */
   notifyMentions: (conversationUuid: string, notification: MentionNotification) => void;
+  /** Called after every message the user sends, for a kind that notifies on each one. */
+  notifyNewMessage?: (conversationUuid: string, notification: NewMessageNotification) => void;
 };

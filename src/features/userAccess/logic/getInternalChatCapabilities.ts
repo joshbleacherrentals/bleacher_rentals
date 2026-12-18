@@ -23,9 +23,9 @@ export type InternalChatCapabilities = {
 };
 
 /**
- * The roles that open the chat's screens: every role that syncs events, since today's only kind of
- * conversation is an event's. The database lets every account in (conversations-01 D1); the developer
- * and the driver get the screens with the backlog chat (spec 02).
+ * The roles that open the chat's screens: every web role that syncs events or backlog tickets
+ * (docs/specs/conversations-01-internal-chat.md D1 and §10). The database lets every account in,
+ * drivers included; the driver has no web chat yet and keeps the driver app's ticket notices.
  */
 const CHAT_ROLES: readonly WebRole[] = [
   "admin",
@@ -33,6 +33,7 @@ const CHAT_ROLES: readonly WebRole[] = [
   "accountant",
   "viewer",
   "maintainer",
+  "developer",
 ];
 
 export function getInternalChatCapabilities(input: {

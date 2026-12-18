@@ -62,6 +62,7 @@ function seed(db: DatabaseSync, rand: () => number): void {
     create table "ConversationSubscriptions" (id text primary key, conversation_uuid text, user_uuid text,
       unread integer);
     create table "Events" (id text primary key, event_name text, deleted integer);
+    create table "RoadmapTasks" (id text primary key, title text, deleted_at text);
     create table "ConversationMessages" (id text primary key, conversation_uuid text, user_uuid text,
       created_at text, deleted_at text);
     create table "ConversationMessageReadReceipts" (id text primary key, message_id text,

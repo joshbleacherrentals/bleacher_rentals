@@ -550,10 +550,12 @@ describe("useSidebarItems", () => {
     }
   });
 
-  it("developer and driver have no Messages yet (the backlog chat, spec 02)", () => {
-    for (const role of ["developer", "driver"] as const) {
-      expect(messagesChildren([role]), role).toBeUndefined();
-    }
+  it("developer has Messages → Internal only, for the backlog chat (conversations-01 §10)", () => {
+    expect(messagesChildren(["developer"])).toEqual(["Internal"]);
+  });
+
+  it("driver has no Messages yet", () => {
+    expect(messagesChildren(["driver"])).toBeUndefined();
   });
 
   it("accountant sees no Quality Assurance dropdown — it would open onto nothing", () => {

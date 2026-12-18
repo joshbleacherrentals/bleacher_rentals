@@ -79,6 +79,7 @@ beforeEach(() => {
   sqlite = new DatabaseSync(":memory:");
   sqlite.exec(`
     create table "Events" (id text primary key, event_name text, deleted integer);
+    create table "RoadmapTasks" (id text primary key, title text, deleted_at text);
     create table "Conversations" (id text primary key, kind text, created_at text);
     create table "ConversationMessages" (id text primary key, conversation_uuid text, user_uuid text,
       body text, is_system integer, reply_to_message_id text, created_at text, edited_at text,
@@ -188,5 +189,51 @@ describe("soft-deleted messages", () => {
     expect(conversationRows(parts, ME)).toEqual([
       { conversationUuid: "ev1", kind: "event", title: "Event 1", latestMessageAt: "2026-01-15" },
     ]);
+  });
+});
+
+// docs/specs/conversations-01-internal-chat.md §10: a ticket's chat lists beside the event chats,
+// titled by the ticket, and a soft-deleted ticket hides it as a deleted event does.
+describe("backlog conversations in the list", () => {
+  const addTicketChat = (deletedAt: string | null) => {
+    sqlite
+      .prepare(`insert into "RoadmapTasks" values (?, ?, ?)`)
+      .run("task1", "Fix the login", deletedAt);
+    sqlite
+      .prepare(`insert into "Conversations" values (?, ?, ?)`)
+      .run("task1", "backlog", "2026-01-01");
+    sqlite
+      .prepare(`insert into "ConversationSubscriptions" values (?, ?, ?, ?, ?)`)
+      .run("s2", "task1", ME, "2026-01-01", 0);
+    sqlite
+      .prepare(
+        `insert into "ConversationMessages" (id, conversation_uuid, user_uuid, body, is_system, created_at)
+         values (?, ?, ?, ?, ?, ?)`,
+      )
+      .run("tm1", "task1", OTHER, "on the ticket", 0, "2026-03-01");
+  };
+
+  it("lists a ticket's chat with the ticket's title, next to the event chats", () => {
+    addLiveMessage();
+    addTicketChat(null);
+    const parts = partsFor(buildChatConversationsQueries);
+    expect(conversationRows(parts, ME)).toEqual(
+      expect.arrayContaining([
+        { conversationUuid: "ev1", kind: "event", title: "Event 1", latestMessageAt: "2026-01-15" },
+        {
+          conversationUuid: "task1",
+          kind: "backlog",
+          title: "Fix the login",
+          latestMessageAt: "2026-03-01",
+        },
+      ]),
+    );
+    expect([...unreadConversationIds(parts, ME)].sort()).toEqual(["ev1", "task1"]);
+  });
+
+  it("hides the chat of a soft-deleted ticket", () => {
+    addTicketChat(DELETED_AT);
+    const parts = partsFor(buildChatConversationsQueries);
+    expect(conversationRows(parts, ME).map((r) => r.conversationUuid)).not.toContain("task1");
   });
 });

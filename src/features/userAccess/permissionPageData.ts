@@ -29,7 +29,7 @@ export const ROLE_DESCRIPTIONS: Record<WebRole, string> = {
   account_manager:
     "Manages their own assigned bleachers, drivers, and events. Cannot delete or modify company-wide data, other managers' records, or anything outside their own scope. A low-risk role to add without worrying about unintended changes to shared data.",
   developer:
-    "Access to the product roadmap and the internal Dev Tools pages (Sync Health, Performance, Stripe Checkout, Damage Photos, QBO Sales Tax, Allowed Emails, Python Health, Allô Sample, Allô Backfill, Email Bodies Backfill, Contact Emails Backfill, Email Drafts Cleanup). The backfills save calls, texts, contacts' emails and email bodies into the database without showing them; the drafts cleanup deletes saved emails that Gmail says are still drafts, after a check that only lists them. Developers still cannot read contacts' emails. Developers alone can also open a hidden address, with no button or link in the app, that shows a quote's QuickBooks invoice exactly as QuickBooks sends it; it changes nothing, and administrators without the developer role are refused.",
+    "Access to the product roadmap, the chat on its tickets (also under Messages → Internal), and the internal Dev Tools pages (Sync Health, Performance, Stripe Checkout, Damage Photos, QBO Sales Tax, Allowed Emails, Python Health, Allô Sample, Allô Backfill, Email Bodies Backfill, Contact Emails Backfill, Email Drafts Cleanup). The backfills save calls, texts, contacts' emails and email bodies into the database without showing them; the drafts cleanup deletes saved emails that Gmail says are still drafts, after a check that only lists them. Developers still cannot read contacts' emails. Developers alone can also open a hidden address, with no button or link in the app, that shows a quote's QuickBooks invoice exactly as QuickBooks sends it; it changes nothing, and administrators without the developer role are refused.",
   viewer:
     "Read-only access to operational data. Cannot create, edit, or delete anything, with two exceptions: on the Backlog page (Request a Feature in the header menu) they can submit and edit tickets, though not delete them, and in the internal chat (Messages → Internal, and a quote's Communication tab) they read, post, join and leave, as an account manager does.",
   driver:
@@ -465,7 +465,7 @@ export const PERMISSIONS: PermissionEntry[] = [
   {
     label: "Event Chat",
     description:
-      "The internal chat on a quote, booking or event — the conversation staff have among themselves. Clients never see it. The person who owns the event is added to its chat automatically when the event is created and if the event changes hands; anyone else joins with the Join button. Someone who leaves a chat stays out until they rejoin, including the owner. Every account may read and post in every chat; only an admin can edit or delete someone else's message.",
+      "The internal chat on a quote, booking or event — the conversation staff have among themselves. Clients never see it. The person who owns the event is added to its chat automatically when the event is created and if the event changes hands; anyone else joins with the Join button. Someone who leaves a chat stays out until they rejoin, including the owner. Every backlog and roadmap ticket has the same chat, in its ticket window: whoever creates a ticket is added to it, and so is every developer who auto-subscribes to new tickets; every message in a ticket's chat emails everyone else in it. Messages → Internal lists both kinds, a ticket's marked Backlog. Every account may read and post in every chat; only an admin can edit or delete someone else's message.",
     category: "Day to Day Operations",
     roles: {
       admin: full(
@@ -474,14 +474,14 @@ export const PERMISSIONS: PermissionEntry[] = [
       account_manager: custom(
         "Can read every conversation, post, join any of them and leave, add someone to a chat they are in and remove someone from it, and edit or delete their own messages.",
       ),
-      developer: none(
-        "Allowed by the database, as every account is, but has no page with the chat yet: it comes with the backlog chat.",
+      developer: custom(
+        "Can read every conversation, post, join any of them and leave, add someone to a chat they are in and remove someone from it, and edit or delete their own messages. Sees the ticket chats; event chats need the event pages, which a developer does not have.",
       ),
       viewer: custom(
         "Can read every conversation, post, join any of them and leave, add someone to a chat they are in and remove someone from it, and edit or delete their own messages.",
       ),
       driver: none(
-        "Allowed by the database, as every account is, but drivers only use the Driver Mobile App, which has no chat yet.",
+        "Allowed by the database, as every account is, but drivers only use the Driver Mobile App, which has no chat yet. A ticket a driver files from the app posts its notice into that ticket's chat.",
       ),
       maintainer: custom(
         "Can read every conversation, post, join any of them and leave, add someone to a chat they are in and remove someone from it, and edit or delete their own messages.",

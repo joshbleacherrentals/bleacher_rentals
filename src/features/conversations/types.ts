@@ -1,7 +1,7 @@
 // Spec: docs/specs/conversations-01-internal-chat.md §5.
 
-/** What a conversation belongs to. Spec 02 adds "backlog". */
-export type ConversationKind = "event";
+/** What a conversation belongs to: an event, or a backlog / roadmap ticket (spec 01 §10). */
+export type ConversationKind = "event" | "backlog";
 
 /**
  * Enough to find a conversation and to create it locally when it is not there yet: its id and

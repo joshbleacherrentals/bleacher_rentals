@@ -2503,17 +2503,23 @@ isOneToOne: false
                   ]
                 },"RoadmapTasks": {
                   Row: {
-                    "completed_at": string | null,"created_at": string,"created_by_user_uuid": string | null,"deleted_at": string | null,"description": string | null,"developer_uuid": string | null,"feature_id": string | null,"id": string,"is_backlog": boolean,"sort_order": number,"sprint_id": string | null,"status": Database["public"]['Enums']["roadmap_task_status"],"title": string
+                    "completed_at": string | null,"conversation_uuid": string | null,"created_at": string,"created_by_user_uuid": string | null,"deleted_at": string | null,"description": string | null,"developer_uuid": string | null,"feature_id": string | null,"id": string,"is_backlog": boolean,"sort_order": number,"sprint_id": string | null,"status": Database["public"]['Enums']["roadmap_task_status"],"title": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "completed_at"?: string | null,"created_at"?: string,"created_by_user_uuid"?: string | null,"deleted_at"?: string | null,"description"?: string | null,"developer_uuid"?: string | null,"feature_id"?: string | null,"id"?: string,"is_backlog"?: boolean,"sort_order"?: number,"sprint_id"?: string | null,"status"?: Database["public"]['Enums']["roadmap_task_status"],"title": string
+                    "completed_at"?: string | null,"conversation_uuid"?: string | null,"created_at"?: string,"created_by_user_uuid"?: string | null,"deleted_at"?: string | null,"description"?: string | null,"developer_uuid"?: string | null,"feature_id"?: string | null,"id"?: string,"is_backlog"?: boolean,"sort_order"?: number,"sprint_id"?: string | null,"status"?: Database["public"]['Enums']["roadmap_task_status"],"title": string
                   }
                   Update: {
-                    "completed_at"?: string | null,"created_at"?: string,"created_by_user_uuid"?: string | null,"deleted_at"?: string | null,"description"?: string | null,"developer_uuid"?: string | null,"feature_id"?: string | null,"id"?: string,"is_backlog"?: boolean,"sort_order"?: number,"sprint_id"?: string | null,"status"?: Database["public"]['Enums']["roadmap_task_status"],"title"?: string
+                    "completed_at"?: string | null,"conversation_uuid"?: string | null,"created_at"?: string,"created_by_user_uuid"?: string | null,"deleted_at"?: string | null,"description"?: string | null,"developer_uuid"?: string | null,"feature_id"?: string | null,"id"?: string,"is_backlog"?: boolean,"sort_order"?: number,"sprint_id"?: string | null,"status"?: Database["public"]['Enums']["roadmap_task_status"],"title"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "RoadmapTasks_conversation_uuid_fkey"
+      columns: ["conversation_uuid"]
+isOneToOne: true
+      referencedRelation: "Conversations"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "RoadmapTasks_created_by_user_uuid_fkey"
       columns: ["created_by_user_uuid"]
 isOneToOne: false
@@ -3252,6 +3258,9 @@ isOneToOne: false
 { Args: { "p_limit": number,"p_skip"?: (string)[] }; Returns: {
               "email": string,"id": string
             }[]
+                           },
+"conversations_backfill_from_backlog_chat":
+{ Args: Record<PropertyKey, never>; Returns: undefined
                            },
 "conversations_backfill_from_event_chat":
 { Args: Record<PropertyKey, never>; Returns: undefined

@@ -201,8 +201,12 @@ describe("the other roles", () => {
     });
   });
 
-  it.each(["developer", "driver"] as const)("%s: every capability is 'no'", (role) => {
-    expect(capsFor([role])).toEqual(NOTHING);
+  it("developer: every capability is 'no' but the internal chat (the backlog chat, conversations-01 §10)", () => {
+    expect(capsFor(["developer"])).toEqual({ ...NOTHING, useInternalChat: true });
+  });
+
+  it("driver: every capability is 'no'", () => {
+    expect(capsFor(["driver"])).toEqual(NOTHING);
   });
 
   it("no roles at all (the store before sign-in completes): every capability is 'no'", () => {
@@ -389,12 +393,13 @@ describe("useInternalChat: every role that syncs events (conversations-01 D1)", 
     },
   );
 
-  it.each(["developer", "driver"] as const)(
-    "is false for the %s role, until the backlog chat (spec 02)",
-    (role) => {
-      expect(capsFor([role]).useInternalChat).toBe(false);
-    },
-  );
+  it("is true for the developer, for the backlog chat (conversations-01 §10)", () => {
+    expect(capsFor(["developer"]).useInternalChat).toBe(true);
+  });
+
+  it("is false for the driver, who has no web chat yet", () => {
+    expect(capsFor(["driver"]).useInternalChat).toBe(false);
+  });
 
   it("is false with no roles, and for a role the function does not know", () => {
     expect(capsFor([]).useInternalChat).toBe(false);

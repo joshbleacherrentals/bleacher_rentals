@@ -486,7 +486,7 @@ const ROLE_SIDEBAR_KEYS: Record<WebRole, string[]> = {
     "driver-calendar",
     "documentation",
   ],
-  developer: ["roadmap", "dev-tools", "blocked-emails"],
+  developer: ["roadmap", "messages", "dev-tools", "blocked-emails"],
   viewer: [
     "dashboard",
     "quotes-bookings",

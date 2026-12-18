@@ -1070,15 +1070,15 @@ describe("permission matrix", () => {
       Object.entries(row?.roles ?? {}).map(([role, access]) => [role, access.level]),
     );
 
-    // docs/specs/conversations-01-internal-chat.md D1: every role that syncs events chats the way an
-    // account manager does; the developer and the driver have no chat page yet.
-    it("is custom for every role that uses the chat, full for an admin, none for developer and driver", () => {
+    // docs/specs/conversations-01-internal-chat.md D1 and §10: every web role chats the way an account
+    // manager does, the developer in ticket chats; the driver has no chat page yet.
+    it("is custom for every role that uses the chat, full for an admin, none for the driver", () => {
       expect(levels).toEqual({
         admin: "full",
         account_manager: "custom",
         accountant: "custom",
         viewer: "custom",
-        developer: "none",
+        developer: "custom",
         driver: "none",
         maintainer: "custom",
       });
@@ -1088,6 +1088,11 @@ describe("permission matrix", () => {
       for (const role of ["viewer", "maintainer", "accountant"] as const) {
         expect(row?.roles[role].note, role).toBe(row?.roles.account_manager.note);
       }
+    });
+
+    it("tells the developer the same, and that they see the ticket chats", () => {
+      expect(row?.roles.developer.note).toContain(row?.roles.account_manager.note ?? "-");
+      expect(row?.roles.developer.note).toMatch(/ticket chats/i);
     });
 
     it("tells them they read, post, join, leave and manage members, and edit only their own messages", () => {

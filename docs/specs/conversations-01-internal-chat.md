@@ -290,3 +290,54 @@ returns only `AppSchema.ts`, `dataDictionary.ts` and its snapshot.
 
 About 2–3 focused days: migration and pgTAP (1), data layer and consumers (1), sync rules,
 dictionary and tests (½–1).
+
+## 10. Phase 2: the backlog chat (added 2026-12-17)
+
+Written into this spec at the user's request, and built without waiting for approval, also at the
+user's request. The backlog and roadmap ticket chat (`RoadmapTaskMessages`,
+`RoadmapTaskMessageReadReceipts`, `RoadmapTaskSubscriptions`, `RoadmapTaskTypingIndicators`) moves
+onto the same `Conversation*` tables as a second kind, `'backlog'`. Access needs no change: every
+account already reads and posts in every conversation (D1, as changed).
+
+**Database** (`20261217150000_conversations_backlog.sql`):
+
+- `Conversations.kind` allows `'backlog'`. `RoadmapTasks.conversation_uuid` references
+  `Conversations`, unique, equal to the task id (O2), set by a `BEFORE INSERT` trigger that also
+  creates the conversation, and frozen once set, exactly as on `Events`. A hard-deleted task keeps its
+  conversation.
+- Backfill, `conversations_backfill_from_backlog_chat()`: a conversation for every task, then messages,
+  read receipts and subscriptions with the same ids (`unread = false`; the backlog has no unread flag).
+  It raises, rolling the migration back, if any count differs. `RoadmapTasks` has no hashes; the
+  `conversation_uuid` update runs with the task's user triggers disabled, so `updated_at` and
+  `completed_at` do not move, and then re-enables exactly those.
+- Forwarding triggers from the old tables (insert, update, and delete as a soft delete for messages;
+  insert and delete for receipts and subscriptions). Nothing is written back. Typing is not forwarded.
+- **The driver app does not change.** It writes `is_system` notices into `RoadmapTaskMessages` and reads
+  back only its own. The forwarding trigger copies each notice into the new chat; the phone keeps
+  reading the old table, which keeps the driver's own rows. The old tables are dropped only after the
+  driver app moves too.
+
+**App:**
+
+- `kinds/backlog.ts`: the title is the ticket title, the link opens the ticket (`/roadmap/backlog?task=`
+  for a backlog ticket), and the chat is hidden when the ticket is soft-deleted or gone.
+  `subscribedSubjectsQuery` unions both kinds, so Messages → Internal lists event and backlog chats
+  together, a backlog one with a "Backlog" tag.
+- The adapter gains `notifyNewMessage`, called after every message: the backlog emails every other
+  subscriber through `/api/roadmap/task-message-notify`, as it does today; the event chat has none.
+  The backlog's `notifyMentions` does nothing; mentions show on the bell.
+- The roadmap's `TaskChat` and its hooks and db helpers are replaced by `ConversationChat` in the task
+  modal; `TaskMessageBadge`, the subscription hooks and `taskActivity.ts` (creation notices,
+  auto-subscribing developers) read and write the new tables. A user who is not in a ticket's chat
+  joins it before posting, as in the event chat.
+- `/api/roadmap/task-message-notify` reads `ConversationSubscriptions`.
+- The developer gets Messages → Internal and the chat's screens. Their sync gets `Users`, for names.
+
+**Ticket notices are system lines** (changed on 2026-12-18, the user): "X created a ticket." and
+"X made changes to the ticket." are posted with `is_system = true`, the small grey text of "X added
+Y to the chat", and the ticket's badge counts only real messages. Migration
+`20261218120000_conversations_backlog_notices_system.sql` turns the ones already posted into system
+lines and marks every system line of a ticket's chat read for everyone in it; the seed runs it too.
+
+**Not in this phase:** dropping the old tables (after the driver app moves); attachments, which already
+live in `RoadmapAttachments` and stay there.

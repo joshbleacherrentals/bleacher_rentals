@@ -87,10 +87,19 @@ describe.each(["accountant", "viewer", "maintainer"] as const)("%s", (role) => {
   });
 });
 
-// The database lets them in too (conversations-01 D1), but they sync no events, so the chat's screens
-// would be empty: they get them with the backlog chat (spec 02).
-describe("developer and driver: no chat screens yet, subscribed or not", () => {
-  it.each(["developer", "driver"] as const)("%s", (role) => {
+// The developer chats in backlog tickets like everyone else (conversations-01 §10).
+describe("developer: same as an account manager", () => {
+  it("subscribed", () => {
+    expect(caps(["developer"], true)).toEqual(caps(["account_manager"], true));
+  });
+  it("not subscribed", () => {
+    expect(caps(["developer"], false)).toEqual(caps(["account_manager"], false));
+  });
+});
+
+// The database lets drivers in too (conversations-01 D1), but they have no web chat yet.
+describe("driver: no chat screens yet, subscribed or not", () => {
+  it.each(["driver"] as const)("%s", (role) => {
     expect(caps([role], false)).toEqual(NOTHING);
     expect(caps([role], true)).toEqual(NOTHING);
   });
@@ -173,7 +182,7 @@ describe("an admin and an account manager get exactly what they got before", () 
 });
 
 describe("who opens the chat pages", () => {
-  it("is every role that syncs events: admin, account manager, accountant, viewer, maintainer", () => {
+  it("is every web role but the driver", () => {
     const roles = [
       "admin",
       "account_manager",
@@ -184,6 +193,13 @@ describe("who opens the chat pages", () => {
       "driver",
     ] as const;
     const opens = roles.filter((role) => caps([role]).useInternalChat);
-    expect(opens).toEqual(["admin", "account_manager", "accountant", "viewer", "maintainer"]);
+    expect(opens).toEqual([
+      "admin",
+      "account_manager",
+      "accountant",
+      "viewer",
+      "maintainer",
+      "developer",
+    ]);
   });
 });

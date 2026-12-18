@@ -22,9 +22,10 @@ type Row = {
 };
 
 /**
- * All active admins, account managers and accountants who can appear in the members modal and the
- * mention picker. Admins (is_admin), AMs (AccountManagers row) and accountants (Accountants row) are
- * deduped by user id. (docs/specs/accountant-quotes-11-accountant-internal-chat.md §4)
+ * Every active web account, who can appear in the members modal and the mention picker: admins
+ * (is_admin), viewers (is_viewer), and anyone with an active AccountManagers, Accountants,
+ * Developers or Maintainers row, deduped by user id. Every account may read and post in every
+ * conversation (docs/specs/conversations-01-internal-chat.md D1 and §10). Drivers have no web chat yet.
  */
 export function useChatEligibleUsers() {
   const compiled = useMemo(
@@ -37,6 +38,12 @@ export function useChatEligibleUsers() {
         .leftJoin("Accountants as acct", (join) =>
           join.onRef("acct.user_uuid", "=", "u.id").on("acct.is_active", "=", 1),
         )
+        .leftJoin("Developers as dev", (join) =>
+          join.onRef("dev.user_uuid", "=", "u.id").on("dev.is_active", "=", 1),
+        )
+        .leftJoin("Maintainers as maint", (join) =>
+          join.onRef("maint.user_uuid", "=", "u.id").on("maint.is_active", "=", 1),
+        )
         .select([
           "u.id as userUuid",
           "u.first_name as firstName",
@@ -44,12 +51,16 @@ export function useChatEligibleUsers() {
           "u.email as email",
           "u.is_admin as isAdmin",
         ])
+        .distinct()
         .where("u.status_uuid", "=", STATUSES.active)
         .where((eb) =>
           eb.or([
             eb("u.is_admin", "=", 1),
+            eb("u.is_viewer", "=", 1),
             eb("am.id", "is not", null),
             eb("acct.id", "is not", null),
+            eb("dev.id", "is not", null),
+            eb("maint.id", "is not", null),
           ]),
         )
         .orderBy("u.first_name", "asc")
