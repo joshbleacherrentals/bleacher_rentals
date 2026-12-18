@@ -43,12 +43,15 @@ const HEADERS = [
   "Parts",
   "Tax",
   "Freight",
+  "Credit Card Fee",
   "Total",
   "Completed",
 ];
 
-const sum = (key: "labor" | "parts" | "tax" | "freight", ...parts: (typeof SERVICE_TIRES)[]) =>
-  parts.reduce((total, p) => total + p[key], 0);
+const sum = (
+  key: "labor" | "parts" | "tax" | "freight" | "creditCardFee",
+  ...parts: (typeof SERVICE_TIRES)[]
+) => parts.reduce((total, p) => total + p[key], 0);
 
 test.describe.configure({ mode: "serial" });
 
@@ -221,6 +224,9 @@ test.describe("Repairs table (admin)", () => {
     await expect(cellOf(done, "tax")).toHaveText(usd(sum("tax", SERVICE_TIRES, SERVICE_WELDING)));
     await expect(cellOf(done, "freight")).toHaveText(
       usd(sum("freight", SERVICE_TIRES, SERVICE_WELDING)),
+    );
+    await expect(cellOf(done, "credit-card-fee")).toHaveText(
+      usd(sum("creditCardFee", SERVICE_TIRES, SERVICE_WELDING)),
     );
   });
 });

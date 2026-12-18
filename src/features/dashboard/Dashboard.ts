@@ -30,6 +30,7 @@ import { useTooltipStore } from "./state/useTooltipStore";
 import { resolveAddress } from "../../utils/resolveAddress";
 import { useScrollToDateStore } from "./state/useScrollToDateStore";
 import { useAlertCountsStore } from "./state/useAlertCountsStore";
+import { useDepositOverdueStore } from "./state/useDepositOverdueStore";
 
 /** How long the horizontal scroll must settle before subrental rows are re-evaluated. */
 const SUBRENTAL_WINDOW_DEBOUNCE_MS = 120;
@@ -63,6 +64,7 @@ export class Dashboard {
   private unsubCurrentEvent?: () => void;
   private unsubSubrental?: () => void;
   private unsubAlertCounts?: () => void;
+  private unsubDepositOverdue?: () => void;
   private bleachers: Bleacher[] = [];
   /** Rows before the subrental date-window filter — re-filtered on horizontal scroll. */
   private unwindowedBleachers: Bleacher[] = [];
@@ -207,6 +209,7 @@ export class Dashboard {
     this.unsubEvents = useDashboardEventsStore.subscribe(() => scheduleRecompute());
     this.unsubBleachers = useDashboardBleachersStore.subscribe(() => scheduleRecompute());
     this.unsubAlertCounts = useAlertCountsStore.subscribe(() => scheduleRecompute());
+    this.unsubDepositOverdue = useDepositOverdueStore.subscribe(() => scheduleRecompute());
 
     // Note: initial scroll handling is performed in initGrids using opts
 
@@ -247,6 +250,9 @@ export class Dashboard {
         : null;
 
     const store = useTooltipStore.getState();
+    // An icon (the deposit coin) owns its tooltip while the pointer is over it: it shows and hides
+    // it itself, so here the mode and the cell under the cursor are not looked at.
+    if (store.content?.kind === "text") return;
     const hideIfShown = () => {
       if (store.content !== null) store.hide();
     };
@@ -359,6 +365,10 @@ export class Dashboard {
     this.unwindowedBleachers = filteredBleachers;
     this.bleachers = this.applySubrentalWindow(filteredBleachers);
     this.events = filteredEvents;
+    // The grid is about to be rebuilt, which destroys an icon under the pointer without a
+    // pointerleave: its tooltip would stay on screen.
+    const tooltip = useTooltipStore.getState();
+    if (tooltip.content?.kind === "text") tooltip.hide();
     this.rebuildGrids(); // rebuild grids no matter what for now. Removes any animations for displaying new components.
   }
 
@@ -810,6 +820,7 @@ export class Dashboard {
     } catch {}
     try {
       this.unsubAlertCounts?.();
+      this.unsubDepositOverdue?.();
     } catch {}
     try {
       if (this.onCanvasMouseMove) {

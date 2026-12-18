@@ -53,6 +53,9 @@ function quote(language: QuoteLanguage): QuoteDocumentData {
     taxPercent: 5,
     taxAmountCents: 4500,
     totalCents: 94500,
+    paidCents: 0,
+    remainingCents: 94500,
+    payments: [],
     paymentSchedule: [
       {
         id: "pi-1",

@@ -2,6 +2,7 @@ import { DateTime } from "luxon";
 import { Bleacher, BleacherEvent } from "../types";
 import { CELL_HEIGHT } from "../values/constants";
 import { useAlertCountsStore } from "../state/useAlertCountsStore";
+import { useDepositOverdueStore } from "../state/useDepositOverdueStore";
 
 export type EventSpanType = {
   start: number;
@@ -169,9 +170,13 @@ export class EventsUtil {
           const eventAlerts = alertState.byEventUuid.get(ev.eventUuid) ?? 0;
           const beAlerts = alertState.byBleacherEventUuid.get(ev.bleacherEventUuid) ?? 0;
           const totalAlerts = eventAlerts + beAlerts;
+          const depositOverdueDays = useDepositOverdueStore
+            .getState()
+            .byEventUuid.get(ev.eventUuid);
           const enrichedEv = {
             ...ev,
             ...(totalAlerts > 0 && { alertCount: totalAlerts }),
+            ...(depositOverdueDays !== undefined && { depositOverdueDays }),
           };
           spans.push({
             start: startCol,

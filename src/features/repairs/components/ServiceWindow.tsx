@@ -190,6 +190,7 @@ export function ServiceWindowContent({
     ["parts", "Parts", service.partsCents],
     ["tax", "Tax", service.taxCents],
     ["freight", "Freight", service.freightCents],
+    ["credit-card-fee", "Credit Card Fee", service.creditCardFeeCents],
   ];
   const orDash = (value: string | null | undefined) => (value?.trim() ? value : <Dash />);
 

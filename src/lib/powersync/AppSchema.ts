@@ -898,6 +898,7 @@ const MaintenanceLineItemsCols = {
   parts_cents: column.integer,
   tax_cents: column.integer,
   freight_cents: column.integer,
+  credit_card_fee_cents: column.integer,
   welding: column.integer,
   deleted: column.integer,
 } satisfies PowerSyncColsFor<"MaintenanceLineItems">;

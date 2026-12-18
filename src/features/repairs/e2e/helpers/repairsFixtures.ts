@@ -38,10 +38,16 @@ export function serviceRoleClient() {
 }
 
 /** The two services of the first repair, in cents. */
-export const SERVICE_TIRES = { labor: 1500, parts: 11600, tax: 783, freight: 0 };
-export const SERVICE_WELDING = { labor: 41500, parts: 0, tax: 0, freight: 6500 };
+export const SERVICE_TIRES = { labor: 1500, parts: 11600, tax: 783, freight: 0, creditCardFee: 0 };
+export const SERVICE_WELDING = {
+  labor: 41500,
+  parts: 0,
+  tax: 0,
+  freight: 6500,
+  creditCardFee: 580,
+};
 /** The one service of the CAD repair. */
-export const SERVICE_CAD = { labor: 0, parts: 25000, tax: 3250, freight: 0 };
+export const SERVICE_CAD = { labor: 0, parts: 25000, tax: 3250, freight: 0, creditCardFee: 0 };
 
 /** How many cheap completed repairs sit on the second bleacher (one more than a page of 25). */
 export const PAGER_REPAIRS = 26;
@@ -398,7 +404,13 @@ export async function seedRepairs(): Promise<SeededRepairs> {
     bleacherUuid: string,
     categoryName: string,
     severity: "minor" | "major",
-    amounts: { labor: number; parts: number; tax: number; freight: number },
+    amounts: {
+      labor: number;
+      parts: number;
+      tax: number;
+      freight: number;
+      creditCardFee: number;
+    },
     deleted = false,
   ) => {
     const res = await supabase.from("MaintenanceLineItems").insert({
@@ -410,6 +422,7 @@ export async function seedRepairs(): Promise<SeededRepairs> {
       parts_cents: amounts.parts,
       tax_cents: amounts.tax,
       freight_cents: amounts.freight,
+      credit_card_fee_cents: amounts.creditCardFee,
       deleted,
     });
     if (res.error) throw new Error(`fixture service failed: ${res.error.message}`);

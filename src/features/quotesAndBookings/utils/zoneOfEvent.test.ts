@@ -36,6 +36,12 @@ describe("normalizeStateProvince", () => {
     expect(normalizeStateProvince("ZZ")).toBe("zz");
     expect(normalizeStateProvince("M")).toBe("m");
   });
+
+  it("ignores accents, so Québec is Quebec", () => {
+    expect(normalizeStateProvince("Québec")).toBe("quebec");
+    expect(normalizeStateProvince(" QUÉBEC ")).toBe("quebec");
+    expect(normalizeStateProvince("Quebec")).toBe("quebec");
+  });
 });
 
 describe("buildZoneByState", () => {

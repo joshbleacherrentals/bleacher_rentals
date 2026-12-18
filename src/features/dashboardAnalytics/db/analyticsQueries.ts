@@ -45,6 +45,7 @@ export type RawAnalyticsService = {
   partsCents: number | null;
   taxCents: number | null;
   freightCents: number | null;
+  creditCardFeeCents: number | null;
   welding: number | null;
 };
 
@@ -62,6 +63,7 @@ export function buildAnalyticsServicesQuery() {
       "li.parts_cents as partsCents",
       "li.tax_cents as taxCents",
       "li.freight_cents as freightCents",
+      "li.credit_card_fee_cents as creditCardFeeCents",
       "li.welding as welding",
     ])
     .where("li.deleted", "=", 0)

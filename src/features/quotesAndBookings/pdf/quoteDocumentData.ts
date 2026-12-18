@@ -4,6 +4,7 @@ import type { Database } from "../../../../database.types";
 import { resolveInvoiceDisplay, buildPublicQuoteUrl } from "../utils/invoiceNumber";
 import { toQuoteLanguage, type QuoteLanguage } from "./quoteLanguage";
 import { allocatePayments } from "../utils/allocatePayments";
+import { computeAmountDue } from "../utils/computeAmountDue";
 import { resolveEventCurrency } from "../server/eventPaymentContext";
 
 // ── The single source of truth for rendering a quote ──
@@ -44,6 +45,20 @@ export type QuotePaymentInstallment = {
   status: "unpaid" | "partial" | "paid";
   /** How much of `amountCents` the payments actually cover. */
   allocatedCents: number;
+};
+
+/** One row of the payment history the customer sees on the Pay Invoice tab. */
+export type QuotePaymentRecord = {
+  id: string;
+  /** When the money arrived (`paid_at`), else when the attempt was made (`created_at`). */
+  date: string;
+  /** Signed: a refund is a negative row. */
+  amountCents: number;
+  /** The payment's own currency, which may differ from the quote's. */
+  currency: string;
+  method: string;
+  status: string;
+  receiptUrl: string | null;
 };
 
 export type QuoteDocumentData = {
@@ -125,6 +140,13 @@ export type QuoteDocumentData = {
 
   // Payment schedule
   paymentSchedule: QuotePaymentInstallment[];
+
+  // What the payments cover, from the same allocation as the schedule above and the Pay Invoice
+  // tab's "Amount Due": `remainingCents` is never negative, an overpayment shows as 0.
+  paidCents: number;
+  remainingCents: number;
+  // Newest first, every non-deleted attempt including pending and failed ones, as the tab lists them.
+  payments: QuotePaymentRecord[];
 
   // Notes
   clientNotes: string;
@@ -338,7 +360,7 @@ export async function buildQuoteDocumentData(
       supabase
         .from("PaymentHistory")
         .select(
-          "id, installment_id, amount_cents, currency, status, paid_at, created_at, deleted_at",
+          "id, installment_id, amount_cents, currency, status, payment_method_type, stripe_receipt_url, paid_at, created_at, deleted_at",
         )
         .eq("event_uuid", eventId)
         .is("deleted_at", null),
@@ -449,6 +471,26 @@ export async function buildQuoteDocumentData(
 
   const currency = scheduleCurrency;
 
+  // The Pay Invoice tab's own figures: the same allocation, the same arithmetic. The date does not
+  // matter here — only the overdue amount depends on it, and the PDF does not show that.
+  const { paidCents, remainingCents } = computeAmountDue({
+    allocation,
+    totalCents,
+    today: "",
+  });
+  // Newest first, as the tab lists them (the history API orders by created_at descending).
+  const payments: QuotePaymentRecord[] = [...((paymentResult as any).data ?? [])]
+    .sort((a: any, b: any) => ((a.created_at ?? "") < (b.created_at ?? "") ? 1 : -1))
+    .map((ph: any) => ({
+      id: ph.id,
+      date: ph.paid_at ?? ph.created_at ?? "",
+      amountCents: ph.amount_cents ?? 0,
+      currency: ph.currency ?? currency,
+      method: ph.payment_method_type ?? "card",
+      status: ph.status ?? "",
+      receiptUrl: ph.stripe_receipt_url ?? null,
+    }));
+
   const appOrigin = origin ?? process.env.NEXT_PUBLIC_APP_URL ?? "https://app.bleacherrentals.com";
   const invoiceNum = resolveInvoiceDisplay(event.invoice_number, eventId);
   const publicUrl = buildPublicQuoteUrl(appOrigin, eventId);
@@ -512,6 +554,9 @@ export async function buildQuoteDocumentData(
     taxAmountCents,
     totalCents,
     paymentSchedule,
+    paidCents,
+    remainingCents,
+    payments,
 
     clientNotes: event.external_notes ?? event.notes ?? "",
     internalNotes: event.internal_notes ?? "",

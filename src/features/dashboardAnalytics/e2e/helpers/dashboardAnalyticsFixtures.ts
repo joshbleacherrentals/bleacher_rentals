@@ -22,15 +22,40 @@ import { convertCents } from "../../utils/exchangeRates";
  */
 
 /** The amounts of one service, in cents. */
-export type ServiceAmounts = { labor: number; parts: number; tax: number; freight: number };
+export type ServiceAmounts = {
+  labor: number;
+  parts: number;
+  tax: number;
+  freight: number;
+  creditCardFee: number;
+};
 
-/** The sum of the four amounts of a service. */
-export const serviceTotal = (a: ServiceAmounts) => a.labor + a.parts + a.tax + a.freight;
+/** The sum of the five amounts of a service. */
+export const serviceTotal = (a: ServiceAmounts) =>
+  a.labor + a.parts + a.tax + a.freight + a.creditCardFee;
 
 /** One USD service and one CAD service, the amounts the scenarios add up. */
-export const SERVICE_USD: ServiceAmounts = { labor: 10000, parts: 20000, tax: 3000, freight: 500 };
-export const SERVICE_USD_2: ServiceAmounts = { labor: 41500, parts: 0, tax: 0, freight: 6500 };
-export const SERVICE_CAD: ServiceAmounts = { labor: 0, parts: 25000, tax: 3250, freight: 0 };
+export const SERVICE_USD: ServiceAmounts = {
+  labor: 10000,
+  parts: 20000,
+  tax: 3000,
+  freight: 500,
+  creditCardFee: 0,
+};
+export const SERVICE_USD_2: ServiceAmounts = {
+  labor: 41500,
+  parts: 0,
+  tax: 0,
+  freight: 6500,
+  creditCardFee: 580,
+};
+export const SERVICE_CAD: ServiceAmounts = {
+  labor: 0,
+  parts: 25000,
+  tax: 3250,
+  freight: 0,
+  creditCardFee: 100,
+};
 
 /** Years no real repair is in, one for each scenario that must read an exact total. */
 export const YEARS = { list: 2001, converted: 2002, noRate: 2003, costs: 2004 };
@@ -101,11 +126,14 @@ export async function expectedSpendCents(
     parts_cents: number | null;
     tax_cents: number | null;
     freight_cents: number | null;
+    credit_card_fee_cents: number | null;
   }>(
     (from, to) =>
       supabase
         .from("MaintenanceLineItems")
-        .select("maintenance_event_uuid, labor_cents, parts_cents, tax_cents, freight_cents")
+        .select(
+          "maintenance_event_uuid, labor_cents, parts_cents, tax_cents, freight_cents, credit_card_fee_cents",
+        )
         .eq("deleted", false)
         .order("id")
         .range(from, to),
@@ -116,7 +144,11 @@ export async function expectedSpendCents(
   for (const s of services) {
     if (s.maintenance_event_uuid === null) continue;
     const sum =
-      (s.labor_cents ?? 0) + (s.parts_cents ?? 0) + (s.tax_cents ?? 0) + (s.freight_cents ?? 0);
+      (s.labor_cents ?? 0) +
+      (s.parts_cents ?? 0) +
+      (s.tax_cents ?? 0) +
+      (s.freight_cents ?? 0) +
+      (s.credit_card_fee_cents ?? 0);
     byRepair.set(s.maintenance_event_uuid, (byRepair.get(s.maintenance_event_uuid) ?? 0) + sum);
   }
 
@@ -138,14 +170,20 @@ export async function expectedSpendCents(
  * The block Completed Repairs Cost Breakdown from the database (spec 08): the four amounts of the
  * live line items of the live repairs whose status is completed, in the period (the year of
  * `event_start`, or every year). A repair with no line item adds nothing. A CAD repair is converted
- * whole, each of its four sums once, at `cadRate`, or left out when `cadRate` is null. Written out
+ * whole, each of its five sums once, at `cadRate`, or left out when `cadRate` is null. Written out
  * on purpose, and not sharing the code under test.
  */
 export async function expectedCompletedCostCents(
   supabase: SupabaseClient,
   period: { year: number } | "all",
   cadRate: number | null,
-): Promise<{ labor: number; parts: number; tax: number; freight: number }> {
+): Promise<{
+  labor: number;
+  parts: number;
+  tax: number;
+  freight: number;
+  creditCardFee: number;
+}> {
   const repairs = await fetchAll<{
     id: string;
     event_start: string | null;
@@ -167,29 +205,40 @@ export async function expectedCompletedCostCents(
     parts_cents: number | null;
     tax_cents: number | null;
     freight_cents: number | null;
+    credit_card_fee_cents: number | null;
   }>(
     (from, to) =>
       supabase
         .from("MaintenanceLineItems")
-        .select("maintenance_event_uuid, labor_cents, parts_cents, tax_cents, freight_cents")
+        .select(
+          "maintenance_event_uuid, labor_cents, parts_cents, tax_cents, freight_cents, credit_card_fee_cents",
+        )
         .eq("deleted", false)
         .order("id")
         .range(from, to),
     "oracle completed services",
   );
 
-  const sums = new Map<string, { labor: number; parts: number; tax: number; freight: number }>();
+  type Sums = { labor: number; parts: number; tax: number; freight: number; creditCardFee: number };
+  const sums = new Map<string, Sums>();
   for (const s of services) {
     if (s.maintenance_event_uuid === null) continue;
-    const sum = sums.get(s.maintenance_event_uuid) ?? { labor: 0, parts: 0, tax: 0, freight: 0 };
+    const sum = sums.get(s.maintenance_event_uuid) ?? {
+      labor: 0,
+      parts: 0,
+      tax: 0,
+      freight: 0,
+      creditCardFee: 0,
+    };
     sum.labor += s.labor_cents ?? 0;
     sum.parts += s.parts_cents ?? 0;
     sum.tax += s.tax_cents ?? 0;
     sum.freight += s.freight_cents ?? 0;
+    sum.creditCardFee += s.credit_card_fee_cents ?? 0;
     sums.set(s.maintenance_event_uuid, sum);
   }
 
-  const total = { labor: 0, parts: 0, tax: 0, freight: 0 };
+  const total = { labor: 0, parts: 0, tax: 0, freight: 0, creditCardFee: 0 };
   for (const repair of repairs) {
     const day = repair.event_start ?? "";
     if (period !== "all" && Number(day.slice(0, 4)) !== period.year) continue;
@@ -204,6 +253,7 @@ export async function expectedCompletedCostCents(
     total.parts += convertCents(sum.parts, rate);
     total.tax += convertCents(sum.tax, rate);
     total.freight += convertCents(sum.freight, rate);
+    total.creditCardFee += convertCents(sum.creditCardFee, rate);
   }
   return total;
 }
@@ -380,6 +430,7 @@ export async function createAnalyticsFixtures() {
         parts_cents: amounts.parts,
         tax_cents: amounts.tax,
         freight_cents: amounts.freight,
+        credit_card_fee_cents: amounts.creditCardFee,
       });
       if (service.error) throw new Error(`fixture service failed: ${service.error.message}`);
     }

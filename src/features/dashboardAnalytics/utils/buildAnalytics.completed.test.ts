@@ -35,9 +35,16 @@ const USD_SERVICES = [
     partsCents: 100000,
     taxCents: 13000,
     freightCents: 4500,
+    creditCardFeeCents: 580,
   }),
 ];
-const USD_SUMS = { laborCents: 95000, partsCents: 120050, taxCents: 14800, freightCents: 6000 };
+const USD_SUMS = {
+  laborCents: 95000,
+  partsCents: 120050,
+  taxCents: 14800,
+  freightCents: 6000,
+  creditCardFeeCents: 580,
+};
 
 /** The CAD repair of §3: item 1 and item 2, summed whole and converted at 0.7. */
 const CAD_REPAIR = repair({
@@ -54,14 +61,27 @@ const CAD_SERVICES = [
     partsCents: 5025,
     taxCents: 650,
     freightCents: 1235,
+    creditCardFeeCents: 100,
   }),
   service({ id: "c1b", repairId: "c1", laborCents: 20005, taxCents: 433 }),
 ];
-const CAD_SUMS_AT_0_7 = { laborCents: 21007, partsCents: 3518, taxCents: 758, freightCents: 865 };
-const ZEROS = { laborCents: 0, partsCents: 0, taxCents: 0, freightCents: 0 };
+const CAD_SUMS_AT_0_7 = {
+  laborCents: 21007,
+  partsCents: 3518,
+  taxCents: 758,
+  freightCents: 865,
+  creditCardFeeCents: 70,
+};
+const ZEROS = {
+  laborCents: 0,
+  partsCents: 0,
+  taxCents: 0,
+  freightCents: 0,
+  creditCardFeeCents: 0,
+};
 
 describe("the completed repairs cost block", () => {
-  it("adds the four amounts of every line item of the completed repairs (the example of §3)", () => {
+  it("adds the five amounts of every line item of the completed repairs (the example of §3)", () => {
     const { completedRepairCosts } = figuresOf(
       { repairs: USD_REPAIRS, services: USD_SERVICES },
       yearOf(2026),
@@ -136,7 +156,7 @@ describe("the completed repairs cost block", () => {
     expect(completedRepairCosts).toEqual(USD_SUMS);
   });
 
-  it("converts a completed CAD repair whole, each of the four sums once (D37)", () => {
+  it("converts a completed CAD repair whole, each of the five sums once (D37)", () => {
     const { completedRepairCosts } = figuresOf(
       { repairs: [CAD_REPAIR], services: CAD_SERVICES },
       yearOf(2026),
@@ -160,6 +180,7 @@ describe("the completed repairs cost block", () => {
       partsCents: 123568,
       taxCents: 15558,
       freightCents: 6865,
+      creditCardFeeCents: 650,
     });
   });
 
@@ -205,7 +226,7 @@ describe("the completed repairs cost block", () => {
     expect(figures.cad.withoutRate).toBe(1);
   });
 
-  it("is four zeros when there is no completed repair", () => {
+  it("is five zeros when there is no completed repair", () => {
     expect(figuresOf({}).completedRepairCosts).toEqual(ZEROS);
     expect(
       figuresOf({
@@ -241,6 +262,6 @@ describe("the completed repairs cost block", () => {
       },
       yearOf(2026),
     );
-    expect(figures.cards.totalSpendCents).toBe(95000 + 120050 + 14800 + 6000 + 5000);
+    expect(figures.cards.totalSpendCents).toBe(95000 + 120050 + 14800 + 6000 + 580 + 5000);
   });
 });

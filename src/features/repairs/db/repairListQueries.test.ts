@@ -62,7 +62,7 @@ beforeEach(() => {
     create table "MaintenanceLineItems" (
       id text primary key, maintenance_event_uuid text, bleacher_uuid text,
       damage_category_uuid text, severity text, description text, labor_cents integer,
-      parts_cents integer, tax_cents integer, freight_cents integer, deleted integer,
+      parts_cents integer, tax_cents integer, freight_cents integer, credit_card_fee_cents integer, deleted integer,
       created_at text, welding integer
     );
     create table "BleacherMaintEvents" (
@@ -140,6 +140,7 @@ function addService(
     parts_cents: 0,
     tax_cents: 0,
     freight_cents: 0,
+    credit_card_fee_cents: 0,
     created_at: "2026-09-01T12:00:00Z",
     ...extra,
   };
@@ -147,8 +148,9 @@ function addService(
     .prepare(
       `insert into "MaintenanceLineItems"
          (id, maintenance_event_uuid, bleacher_uuid, damage_category_uuid, severity, description,
-          labor_cents, parts_cents, tax_cents, freight_cents, deleted, created_at)
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          labor_cents, parts_cents, tax_cents, freight_cents, credit_card_fee_cents, deleted,
+          created_at)
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       id,
@@ -161,6 +163,7 @@ function addService(
       s.parts_cents,
       s.tax_cents,
       s.freight_cents,
+      s.credit_card_fee_cents,
       deleted,
       s.created_at,
     );
@@ -234,7 +237,7 @@ describe("buildServicesQuery (D34)", () => {
     ).toEqual(["goneDeleted", "goneOk"]);
   });
 
-  it("returns the bleacher number, the category name and the four amounts", () => {
+  it("returns the bleacher number, the category name and the five amounts", () => {
     sqlite.prepare(`delete from "MaintenanceLineItems"`).run();
     sqlite.prepare(`insert into "Bleachers" (id, bleacher_number) values ('b7', 7)`).run();
     sqlite.prepare(`insert into "DamageCategories" (id, name) values ('c1', 'Tires')`).run();
@@ -247,6 +250,7 @@ describe("buildServicesQuery (D34)", () => {
       parts_cents: 2,
       tax_cents: 3,
       freight_cents: 4,
+      credit_card_fee_cents: 5,
     });
     const [row] = run(buildServicesQuery({ showDeleted: false }));
     expect(row).toMatchObject({
@@ -262,6 +266,7 @@ describe("buildServicesQuery (D34)", () => {
       partsCents: 2,
       taxCents: 3,
       freightCents: 4,
+      creditCardFeeCents: 5,
       deleted: 0,
     });
   });

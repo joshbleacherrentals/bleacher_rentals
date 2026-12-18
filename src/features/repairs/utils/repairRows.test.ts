@@ -47,6 +47,7 @@ function service(o: Partial<RawServiceRow> & { id: string; repairId: string }): 
     partsCents: 0,
     taxCents: 0,
     freightCents: 0,
+    creditCardFeeCents: 0,
     deleted: 0,
     createdAt: "2026-09-01T12:00:00Z",
     ...o,
@@ -133,6 +134,7 @@ describe("buildRepairRows: a repair with services", () => {
         partsCents: 15175,
         taxCents: 100,
         freightCents: 200,
+        creditCardFeeCents: 580,
         createdAt: "2026-09-01T12:00:00Z",
       }),
     ],
@@ -174,6 +176,7 @@ describe("buildRepairRows: a repair with services", () => {
     expect(row.partsCents).toBe(25999 + 14874 + 15175);
     expect(row.taxCents).toBe(100);
     expect(row.freightCents).toBe(200);
+    expect(row.creditCardFeeCents).toBe(580);
   });
 
   it("keeps Total as cost_cents, not the sum of the services (D32)", () => {
@@ -184,6 +187,9 @@ describe("buildRepairRows: a repair with services", () => {
     const row = one(raw);
     expect(row.services.map((s) => s.id)).toEqual(["s1", "s2", "s3"]);
     expect(row.services[1].totalCents).toBe(38000 + 14874);
+    // The credit card fee is part of a service's total (spec E1).
+    expect(row.services[2].creditCardFeeCents).toBe(580);
+    expect(row.services[2].totalCents).toBe(15175 + 100 + 200 + 580);
   });
 
   it("passes the vendor through", () => {
@@ -209,6 +215,7 @@ describe("buildRepairRows: an old repair with no services (D30)", () => {
     expect(row.partsCents).toBeNull();
     expect(row.taxCents).toBeNull();
     expect(row.freightCents).toBeNull();
+    expect(row.creditCardFeeCents).toBeNull();
     expect(row.totalCents).toBe(27501);
   });
 
