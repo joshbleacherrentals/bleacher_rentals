@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { conversationsOfTopic, topicHasUnread } from "./topics";
+import { conversationsOfReadFilter, conversationsOfTopic, topicHasUnread } from "./topics";
 
 const list = [
   { id: "e1", kind: "event" as const, hasUnread: false },
@@ -26,5 +26,28 @@ describe("topicHasUnread", () => {
 
   it("is false for a topic whose chats are all read", () => {
     expect(topicHasUnread(list, "event")).toBe(false);
+  });
+});
+
+describe("conversationsOfReadFilter", () => {
+  const chats = [
+    { id: "read", hasUnread: false, hasUnreadMention: false },
+    { id: "unread", hasUnread: true, hasUnreadMention: false },
+    { id: "mention", hasUnread: false, hasUnreadMention: true },
+  ];
+
+  it("All keeps every chat, in the order given", () => {
+    expect(conversationsOfReadFilter(chats, "all").map((c) => c.id)).toEqual([
+      "read",
+      "unread",
+      "mention",
+    ]);
+  });
+
+  it("Unread keeps the unread chats and those with an unread mention", () => {
+    expect(conversationsOfReadFilter(chats, "unread").map((c) => c.id)).toEqual([
+      "unread",
+      "mention",
+    ]);
   });
 });

@@ -63,11 +63,6 @@ import {
   unreadConversationIds,
   unreadMentionConversationIds as conversationMentionIds,
 } from "./utils/chatConversationsData";
-import {
-  buildChatNotificationsQueries,
-  unreadChats,
-  unreadMentionConversationIds as notificationMentionIds,
-} from "./utils/chatNotificationsData";
 
 const ME = "me";
 const OTHER = "other";
@@ -169,17 +164,12 @@ describe("soft-deleted messages", () => {
     });
   });
 
-  it("make no chat unread and no mention unread (conversations list)", () => {
+  // The header's dropdown shows this same list (ChatNotificationsDropDown), so this covers it too.
+  it("make no chat unread and no mention unread (conversations list and header dropdown)", () => {
     const parts = partsFor(buildChatConversationsQueries);
     expect([...unreadConversationIds(parts, ME)]).toEqual([]);
     expect([...conversationMentionIds(parts, ME)]).toEqual([]);
     expect(conversationRows(parts, ME)).toEqual([]);
-  });
-
-  it("make no chat unread and no mention unread (notifications)", () => {
-    const parts = partsFor(buildChatNotificationsQueries as never);
-    expect(unreadChats(parts, ME)).toEqual([]);
-    expect([...notificationMentionIds(parts, ME)]).toEqual([]);
   });
 
   it("do not hide the live messages next to them", () => {

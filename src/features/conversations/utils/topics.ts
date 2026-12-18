@@ -18,3 +18,15 @@ export function topicHasUnread<T extends { kind: ConversationKind; hasUnread: bo
 ): boolean {
   return conversationsOfTopic(conversations, topic).some((c) => c.hasUnread);
 }
+
+/** The header dropdown's switch: every chat, or only those with something unread. */
+export type ReadFilter = "all" | "unread";
+
+/** The chats a read filter keeps, in the order given. A chat with an unread mention is unread. */
+export function conversationsOfReadFilter<
+  T extends { hasUnread: boolean; hasUnreadMention: boolean },
+>(conversations: T[], filter: ReadFilter): T[] {
+  return filter === "all"
+    ? conversations
+    : conversations.filter((c) => c.hasUnread || c.hasUnreadMention);
+}

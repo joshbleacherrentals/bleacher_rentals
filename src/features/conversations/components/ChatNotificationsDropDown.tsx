@@ -1,22 +1,32 @@
 "use client";
 
+import { useState } from "react";
+import Link from "next/link";
 import { MessageCircle } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { useChatNotifications } from "../hooks/useChatNotifications";
-import { ChatNotificationListItem } from "./ChatNotificationListItem";
+import { useConversationList } from "../hooks/useConversationList";
+import { ConversationRow } from "./ConversationRow";
+import { conversationsOfReadFilter, type ReadFilter } from "../utils/topics";
 
 /**
- * Header popover for internal chat notifications.
- * Similar to AlertsDropDown but one entry per chat and no dismissed toggle.
+ * The header's chat dropdown: every chat the user is in, newest message first, unread in bold — the
+ * same list and rows as Messages → Internal. It runs to the bottom of the window and scrolls.
+ * The badge counts the unread chats and mentions of that same list.
  */
 export function ChatNotificationsDropDown() {
-  const { notifications, unreadChatCount, unreadMentionCount } = useChatNotifications();
+  const [open, setOpen] = useState(false);
+  // All by default; kept while the page is open.
+  const [readFilter, setReadFilter] = useState<ReadFilter>("all");
+  const { conversations } = useConversationList();
+  const unreadChatCount = conversations.filter((c) => c.hasUnread).length;
+  const unreadMentionCount = conversations.filter((c) => c.hasUnreadMention).length;
+  const shown = conversationsOfReadFilter(conversations, readFilter);
   const hasUnread = unreadChatCount > 0;
   const hasUnreadMention = unreadMentionCount > 0;
   const badgeLabel = unreadChatCount > 99 ? "99+" : String(unreadChatCount);
 
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
           className="relative flex items-center justify-center p-1.5 text-white/70 hover:text-white cursor-pointer transition-colors"
@@ -46,9 +56,12 @@ export function ChatNotificationsDropDown() {
       <PopoverContent
         align="end"
         sideOffset={8}
-        className="p-0 w-[420px] max-h-[480px] overflow-hidden flex flex-col shadow-lg"
+        collisionPadding={8}
+        // Down to the bottom of the window (Radix's room below the trigger), scrolling inside.
+        style={{ height: "var(--radix-popover-content-available-height)" }}
+        className="p-0 w-[420px] overflow-hidden flex flex-col shadow-lg"
       >
-        <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200 bg-gray-50">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200 bg-white flex-shrink-0">
           <span className="text-sm font-semibold text-gray-900">
             Chat messages{" "}
             {hasUnread && (
@@ -61,19 +74,48 @@ export function ChatNotificationsDropDown() {
               </span>
             )}
           </span>
+          <Link
+            href="/messages/internal"
+            onClick={() => setOpen(false)}
+            className="text-xs font-medium text-blue-600 hover:underline"
+          >
+            Open Messages
+          </Link>
         </div>
 
-        <div className="overflow-y-auto flex-1">
-          {notifications.length === 0 ? (
+        <div className="flex gap-1 px-4 py-2 border-b border-gray-200 flex-shrink-0">
+          {(["all", "unread"] as const).map((filter) => (
+            <button
+              key={filter}
+              type="button"
+              aria-pressed={readFilter === filter}
+              onClick={() => setReadFilter(filter)}
+              className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                readFilter === filter
+                  ? "bg-blue-50 text-blue-700"
+                  : "text-gray-600 hover:bg-gray-100"
+              }`}
+            >
+              {filter === "all" ? "All" : "Unread"}
+            </button>
+          ))}
+        </div>
+
+        <div className="overflow-y-auto flex-1 min-h-0">
+          {shown.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-12 text-gray-400">
               <MessageCircle className="size-8" strokeWidth={1.5} />
-              <p className="mt-2 text-sm">No new chat messages</p>
+              <p className="mt-2 text-sm">
+                {readFilter === "unread" ? "No unread chats" : "No chats yet"}
+              </p>
             </div>
           ) : (
-            notifications.map((notification) => (
-              <ChatNotificationListItem
-                key={notification.conversationUuid}
-                notification={notification}
+            shown.map((conversation) => (
+              <ConversationRow
+                key={conversation.conversationUuid}
+                conversation={conversation}
+                showKindIcon
+                onOpen={() => setOpen(false)}
               />
             ))
           )}
