@@ -2,23 +2,25 @@ import type { AuditDriverRow } from "./auditDriverRows";
 
 /**
  * Sorting of the drivers table of the Audit tab.
- * docs/specs/accountant-audit-05-drivers-table.md §2.1 (D19, D20, D22, R4, R22, R23).
+ * docs/specs/accountant-audit-05-drivers-table.md §2.1 (D19, D20, D22, R4, R22, R23), keys changed
+ * by accountant-audit-06-weeks-under-driver.md D13.
  */
-export const AUDIT_SORT_KEYS = ["driver", "distance", "time", "trips", "pay"] as const;
+export const AUDIT_SORT_KEYS = ["driver", "distance", "time", "trips", "subtotal", "paid"] as const;
 export type AuditSortKey = (typeof AUDIT_SORT_KEYS)[number];
 export type AuditSortDirection = "asc" | "desc";
 export type AuditSort = { key: AuditSortKey; direction: AuditSortDirection };
 
-/** D19: the table opens on Pay, largest first. */
-export const DEFAULT_AUDIT_SORT: AuditSort = { key: "pay", direction: "desc" };
+/** D19, spec 06 D13: the table opens on Trips Subtotal, largest first. */
+export const DEFAULT_AUDIT_SORT: AuditSort = { key: "subtotal", direction: "desc" };
 
-/** D20: Driver reads A to Z on the first click, the four number columns largest first. */
+/** D20: Driver reads A to Z on the first click, the five number columns largest first. */
 export const FIRST_DIRECTION: Record<AuditSortKey, AuditSortDirection> = {
   driver: "asc",
   distance: "desc",
   time: "desc",
   trips: "desc",
-  pay: "desc",
+  subtotal: "desc",
+  paid: "desc",
 };
 
 /** R22: a click on the sorted column flips it; a click on another column selects it. */
@@ -44,7 +46,8 @@ const NUMBER_OF: Record<Exclude<AuditSortKey, "driver">, (r: AuditDriverRow) => 
   time: (r) => r.driveMinutes,
   trips: (r) => r.tripCount,
   // D22: the plain cents, whatever the currency; nothing is converted.
-  pay: (r) => r.payCents,
+  subtotal: (r) => r.subtotalCents,
+  paid: (r) => r.paidCents,
 };
 
 /**

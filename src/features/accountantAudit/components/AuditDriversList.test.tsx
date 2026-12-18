@@ -27,8 +27,8 @@ vi.mock("react", async (orig) => ({
   ...(await orig<typeof import("react")>()),
   useEffect: (f: () => void) => f(),
 }));
-vi.mock("../hooks/useAuditDriverTotals", () => ({
-  useAuditDriverTotals: (...args: unknown[]) => {
+vi.mock("../hooks/useAuditWeeks", () => ({
+  useAuditWeeks: (...args: unknown[]) => {
     totalsCalls.push(args);
     return totals;
   },
@@ -63,9 +63,11 @@ const row = (id: string, first: string, last: string, over: Partial<AuditDriverR
     lastName: last,
     distanceMeters: 0,
     driveMinutes: 0,
-    payCents: 0,
     payCurrency: "USD",
     tripCount: 0,
+    subtotalCents: 0,
+    paidCents: 0,
+    weeks: [],
     ...over,
   }) as AuditDriverRow;
 
@@ -88,9 +90,9 @@ beforeEach(() => {
   search = "tab=audit&from=2026-11-01&to=2026-11-30";
   totals = {
     rows: [
-      row("a", "Ann", "Lee", { payCents: 100 }),
-      row("b", "Bob", "Stone", { payCents: 900 }),
-      row("c", "Cy", "Park", { payCents: 500 }),
+      row("a", "Ann", "Lee", { subtotalCents: 100 }),
+      row("b", "Bob", "Stone", { subtotalCents: 900 }),
+      row("c", "Cy", "Park", { subtotalCents: 500 }),
     ],
     isLoading: false,
     error: undefined,
@@ -139,10 +141,10 @@ describe("the layout (R1, D18)", () => {
 });
 
 describe("the order of the rows (D19, R4)", () => {
-  it("opens on Pay, largest first", () => {
+  it("opens on Trips Subtotal, largest first", () => {
     render();
     expect(rowIds()).toEqual(["b", "c", "a"]);
-    expect(tableProps.sort).toEqual({ key: "pay", direction: "desc" });
+    expect(tableProps.sort).toEqual({ key: "subtotal", direction: "desc" });
   });
 
   it("follows asort and adir from the URL", () => {
@@ -158,7 +160,22 @@ describe("the order of the rows (D19, R4)", () => {
   it("reads a bad asort as the opening sort", () => {
     search += "&asort=bogus";
     render();
-    expect(tableProps.sort).toEqual({ key: "pay", direction: "desc" });
+    expect(tableProps.sort).toEqual({ key: "subtotal", direction: "desc" });
+  });
+});
+
+describe("the open drivers (spec 06 D7)", () => {
+  it("are all closed to begin with, and the table is told how to toggle one", () => {
+    render();
+    expect(tableProps.openDrivers.size).toBe(0);
+    expect(typeof tableProps.onToggle).toBe("function");
+  });
+
+  it("are not written into the URL", () => {
+    render();
+    tableProps.onToggle("a");
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
   });
 });
 
@@ -175,18 +192,18 @@ describe("the sort click writes the URL (D20, D21, R21)", () => {
     expect(params.get("tab")).toBe("audit");
   });
 
-  it("a click on the sorted column flips it: Pay descending becomes adir=asc", () => {
+  it("a click on the sorted column flips it: Trips Subtotal descending becomes adir=asc", () => {
     render();
-    tableProps.onSort("pay");
+    tableProps.onSort("subtotal");
     const params = replacedParams();
     expect(params.has("asort")).toBe(false);
     expect(params.get("adir")).toBe("asc");
   });
 
-  it("a click on Pay ascending brings back the opening order and removes both parameters", () => {
+  it("a click on Trips Subtotal ascending brings back the opening order and removes both parameters", () => {
     search += "&adir=asc";
     render();
-    tableProps.onSort("pay");
+    tableProps.onSort("subtotal");
     const params = replacedParams();
     expect(params.has("asort")).toBe(false);
     expect(params.has("adir")).toBe(false);
@@ -254,21 +271,12 @@ describe("the search (D7, R6)", () => {
   });
 });
 
-describe("a row leads to the driver page (D9, R5)", () => {
-  it("keeps from, to, asearch, asort and adir, adds driver, drops apage", () => {
-    search += "&asearch=bo&asort=driver&adir=asc&apage=3&apagesize=50";
+describe("the name is not a link (spec 06, amended 2026-12-18)", () => {
+  it("hands the table no link builder, and a toggle that writes nothing to the URL", () => {
     render();
-    const href: string = tableProps.getRowHref(row("b", "Bob", "Stone"));
-    const url = new URL(href, "http://localhost");
-    expect(url.pathname).toBe("/accountant");
-    expect(url.searchParams.get("driver")).toBe("b");
-    expect(url.searchParams.get("from")).toBe("2026-11-01");
-    expect(url.searchParams.get("to")).toBe("2026-11-30");
-    expect(url.searchParams.get("asearch")).toBe("bo");
-    expect(url.searchParams.get("asort")).toBe("driver");
-    expect(url.searchParams.get("adir")).toBe("asc");
-    expect(url.searchParams.get("tab")).toBe("audit");
-    expect(url.searchParams.has("apage")).toBe(false);
+    expect(tableProps.getRowHref).toBeUndefined();
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
   });
 });
 

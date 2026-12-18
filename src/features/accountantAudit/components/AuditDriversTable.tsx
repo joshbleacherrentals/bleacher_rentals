@@ -1,8 +1,7 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight } from "lucide-react";
+import { Fragment } from "react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ChevronRight } from "lucide-react";
 import {
   formatTotalsAmounts,
   sumByCurrency,
@@ -11,13 +10,16 @@ import type { AuditDriverRow } from "../utils/auditDriverRows";
 import { formatDriverDistance, formatDriverDriveTime, formatPayAmount } from "../utils/auditFormat";
 import type { AuditSort, AuditSortKey } from "../utils/auditSort";
 import { AuditAvatar } from "./AuditAvatar";
+import { AuditWeeksPanel } from "./AuditWeeksPanel";
 
 type Props = {
   rows: AuditDriverRow[];
   sort: AuditSort;
   onSort: (key: AuditSortKey) => void;
-  /** Where a row leads: the driver page (D9, R5). */
-  getRowHref: (row: AuditDriverRow) => string;
+  /** The drivers that are open, with their weeks under the row (spec 06 D7). */
+  openDrivers: ReadonlySet<string>;
+  /** A click on a row or on its chevron asks to open or close that driver. */
+  onToggle: (driverUuid: string) => void;
   emptyMessage: string;
 };
 
@@ -29,7 +31,8 @@ const COLUMNS: { key: AuditSortKey; label: string; align: Align }[] = [
   { key: "distance", label: "Distance", align: "right" },
   { key: "time", label: "Drive Time", align: "right" },
   { key: "trips", label: "Trips", align: "right" },
-  { key: "pay", label: "Pay", align: "right" },
+  { key: "subtotal", label: "Trips Subtotal", align: "right" },
+  { key: "paid", label: "Paid", align: "right" },
 ];
 
 const HEADER_CELL = "px-5 py-3 text-xs font-semibold uppercase tracking-wider";
@@ -53,6 +56,7 @@ function SortHeader({
   align,
   onSort,
   caption,
+  captionTitle,
 }: {
   label: string;
   sortKey: AuditSortKey;
@@ -60,6 +64,7 @@ function SortHeader({
   align: Align;
   onSort: (key: AuditSortKey) => void;
   caption?: string;
+  captionTitle?: string;
 }) {
   const active = sort.key === sortKey;
   const ariaSort = !active ? "none" : sort.direction === "asc" ? "ascending" : "descending";
@@ -83,8 +88,8 @@ function SortHeader({
       </button>
       {caption && (
         <div
-          title="Total pay of the drivers listed"
-          data-testid="audit-pay-total"
+          title={captionTitle}
+          data-testid={`audit-${sortKey}-total`}
           className="mt-0.5 whitespace-nowrap text-xs font-medium normal-case tabular-nums tracking-normal text-gray-700"
         >
           {caption}
@@ -96,23 +101,41 @@ function SortHeader({
 
 /**
  * The drivers table of the Audit tab, in the scorecard's style: the card, the grey header row, the
- * text sizes and the hover. Five columns and no `#` (D18); distance in miles and kilometres (D16);
- * pay with its currency (D17); every header sorts (D19). A row is a link (D9, R5): the name is a
- * real `<a>`, and a click anywhere else on the row follows it by `router.push`. The look: initials
- * beside the name, the numbers on the right, the sorted column darker, a chevron at the row's end.
- * docs/specs/accountant-audit-05-drivers-table.md §2.3 (R2, R22, R24, R25).
+ * text sizes and the hover. Six columns and no `#` (spec 05 D18); distance in kilometres and miles
+ * (D16); Trips Subtotal and Paid with the driver's currency (spec 06 D1, D6); every header sorts
+ * (spec 05 D19). A click on a row opens or closes the driver's weeks under it (spec 06 D7). The
+ * name is plain text: it no longer leads to the driver page (amended 2026-12-18, the user's
+ * request; the page and its `driver` parameter stay in the code). The look: initials
+ * beside the name, a chevron before it, the numbers on the right, the sorted column darker.
+ * Which drivers are open is the parent's (so a test can show an open one).
+ * docs/specs/accountant-audit-05-drivers-table.md §2.3 (R2, R22, R24, R25);
+ * accountant-audit-06-weeks-under-driver.md §2.4.
  */
-export function AuditDriversTable({ rows, sort, onSort, getRowHref, emptyMessage }: Props) {
-  const router = useRouter();
-  // The total of the rows listed (so a search narrows it), one per currency: USD and CAD do not add
-  // up. Whole dollars, as the Subtotal and Tax headers of /quotes-bookings.
-  const payTotal = formatTotalsAmounts(
-    sumByCurrency(
-      rows,
-      (r) => r.payCents,
-      (r) => r.payCurrency,
-    ),
-  );
+export function AuditDriversTable({
+  rows,
+  sort,
+  onSort,
+  openDrivers,
+  onToggle,
+  emptyMessage,
+}: Props) {
+  // The totals of the rows listed (so a search narrows them), one per currency: USD and CAD do not
+  // add up. Whole dollars, as the Subtotal and Tax headers of /quotes-bookings.
+  const totalOf = (cents: (r: AuditDriverRow) => number) =>
+    formatTotalsAmounts(
+      sumByCurrency(
+        rows,
+        (r) => cents(r),
+        (r) => r.payCurrency,
+      ),
+    );
+  const captions: Partial<Record<AuditSortKey, { text: string; title: string }>> = {
+    subtotal: {
+      text: totalOf((r) => r.subtotalCents),
+      title: "Total of the Trips Subtotal of the drivers listed",
+    },
+    paid: { text: totalOf((r) => r.paidCents), title: "Total paid for the drivers listed" },
+  };
 
   return (
     <div
@@ -131,7 +154,8 @@ export function AuditDriversTable({ rows, sort, onSort, getRowHref, emptyMessage
                   sort={sort}
                   align={c.align}
                   onSort={onSort}
-                  caption={c.key === "pay" ? payTotal : undefined}
+                  caption={captions[c.key]?.text}
+                  captionTitle={captions[c.key]?.title}
                 />
               ))}
             </tr>
@@ -140,43 +164,65 @@ export function AuditDriversTable({ rows, sort, onSort, getRowHref, emptyMessage
             {rows.map((row) => {
               const name =
                 [row.firstName, row.lastName].filter(Boolean).join(" ") || "Unknown Driver";
-              const href = getRowHref(row);
+              const open = openDrivers.has(row.driverUuid);
+              const Chevron = open ? ChevronDown : ChevronRight;
               return (
-                <tr
-                  key={row.driverUuid}
-                  data-testid="audit-driver-row"
-                  onClick={(e) => {
-                    // A click that already hit the name link is the link's own.
-                    if ((e.target as HTMLElement).closest("a")) return;
-                    router.push(href);
-                  }}
-                  className="group cursor-pointer border-b border-gray-100 transition-colors last:border-b-0 hover:bg-gray-50"
-                >
-                  <td className="px-5 py-3">
-                    <div className="flex items-center gap-3">
-                      <AuditAvatar name={name} />
-                      <Link href={href} className="font-semibold text-darkBlue hover:underline">
-                        {name}
-                      </Link>
-                    </div>
-                  </td>
-                  <td className={`${NUMBER_CELL} ${numberTone(sort, "distance")}`}>
-                    {formatDriverDistance(row.distanceMeters)}
-                  </td>
-                  <td className={`${NUMBER_CELL} ${numberTone(sort, "time")}`}>
-                    {formatDriverDriveTime(row.driveMinutes)}
-                  </td>
-                  <td className={`${NUMBER_CELL} ${numberTone(sort, "trips")}`}>{row.tripCount}</td>
-                  <td className={`${NUMBER_CELL} ${numberTone(sort, "pay")}`}>
-                    <div className="flex items-center justify-end gap-3">
-                      <span>{formatPayAmount(row.payCents, row.payCurrency)}</span>
-                      <ChevronRight
-                        aria-hidden="true"
-                        className="size-4 shrink-0 text-gray-300 transition-colors group-hover:text-darkBlue"
-                      />
-                    </div>
-                  </td>
-                </tr>
+                <Fragment key={row.driverUuid}>
+                  <tr
+                    data-testid="audit-driver-row"
+                    data-driver-uuid={row.driverUuid}
+                    onClick={(e) => {
+                      // The chevron button toggles by itself.
+                      if ((e.target as HTMLElement).closest("a, button")) return;
+                      onToggle(row.driverUuid);
+                    }}
+                    className={`group cursor-pointer border-b border-gray-100 transition-colors hover:bg-gray-50 ${
+                      open ? "bg-gray-50" : "last:border-b-0"
+                    }`}
+                  >
+                    <td className="px-5 py-3">
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          data-testid="audit-driver-toggle"
+                          aria-expanded={open}
+                          aria-label={`${open ? "Hide" : "Show"} weeks of ${name}`}
+                          onClick={() => onToggle(row.driverUuid)}
+                          className="inline-flex cursor-pointer rounded text-gray-500 hover:text-darkBlue"
+                        >
+                          <Chevron aria-hidden="true" className="size-4" />
+                        </button>
+                        <AuditAvatar name={name} />
+                        <span className="font-semibold text-darkBlue">{name}</span>
+                      </div>
+                    </td>
+                    <td className={`${NUMBER_CELL} ${numberTone(sort, "distance")}`}>
+                      {formatDriverDistance(row.distanceMeters)}
+                    </td>
+                    <td className={`${NUMBER_CELL} ${numberTone(sort, "time")}`}>
+                      {formatDriverDriveTime(row.driveMinutes)}
+                    </td>
+                    <td className={`${NUMBER_CELL} ${numberTone(sort, "trips")}`}>
+                      {row.tripCount}
+                    </td>
+                    <td className={`${NUMBER_CELL} ${numberTone(sort, "subtotal")}`}>
+                      {formatPayAmount(row.subtotalCents, row.payCurrency)}
+                    </td>
+                    <td className={`${NUMBER_CELL} ${numberTone(sort, "paid")}`}>
+                      {formatPayAmount(row.paidCents, row.payCurrency)}
+                    </td>
+                  </tr>
+                  {open && (
+                    <tr
+                      data-testid="audit-weeks-row"
+                      className="border-b border-gray-200 bg-gray-50"
+                    >
+                      <td colSpan={COLUMNS.length} className="px-5 pb-5 pl-16 pt-0">
+                        <AuditWeeksPanel row={row} />
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
               );
             })}
             {rows.length === 0 && (

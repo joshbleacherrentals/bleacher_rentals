@@ -6,6 +6,7 @@ import {
   formatDriverDistance,
   formatDriverDriveTime,
   formatPayAmount,
+  formatWeekAmount,
   splitMileage,
 } from "./auditFormat";
 
@@ -179,5 +180,17 @@ describe("splitMileage", () => {
   it("returns null for text that does not have that shape, so the caller prints it whole", () => {
     expect(splitMileage("21.4 mi")).toBeNull();
     expect(splitMileage("")).toBeNull();
+  });
+});
+
+describe("formatWeekAmount (spec 06 D8)", () => {
+  it("prints a dollar sign, thousands separators and two decimals, no currency code", () => {
+    expect(formatWeekAmount(186000)).toBe("$1,860.00");
+    expect(formatWeekAmount(93000)).toBe("$930.00");
+    expect(formatWeekAmount(5)).toBe("$0.05");
+    expect(formatWeekAmount(0)).toBe("$0.00");
+  });
+  it("gives the digits of formatPayAmount", () => {
+    expect(`${formatWeekAmount(123456)} CAD`).toBe(formatPayAmount(123456, "CAD"));
   });
 });
