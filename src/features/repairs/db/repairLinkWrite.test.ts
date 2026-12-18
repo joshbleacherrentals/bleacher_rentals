@@ -65,7 +65,7 @@ const SCHEMA = `
   create table "MaintenanceLineItems" (
     id text primary key, maintenance_event_uuid text, bleacher_uuid text, damage_category_uuid text,
     severity text, description text, labor_cents integer, parts_cents integer, tax_cents integer,
-    freight_cents integer, created_at text, deleted integer
+    freight_cents integer, credit_card_fee_cents integer, created_at text, deleted integer
   );
   create table "BleacherMaintEvents" (
     id text primary key, bleacher_uuid text, maintenance_event_uuid text, created_at text

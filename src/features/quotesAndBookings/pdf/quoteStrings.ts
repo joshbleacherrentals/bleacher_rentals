@@ -207,6 +207,7 @@ export const quoteStrings = {
   paid: { en: "Paid", fr: "Payé" },
   due: { en: "Due", fr: "À payer" },
   totalScheduled: { en: "Total Scheduled", fr: "Total prévu" },
+  totalPaid: { en: "Total Paid", fr: "Total payé" },
   paymentHistory: { en: "Payment History", fr: "Historique des paiements" },
   loading: { en: "Loading...", fr: "Chargement..." },
   noPaymentsYet: { en: "No payments recorded yet.", fr: "Aucun paiement enregistré." },

@@ -6,6 +6,7 @@ import {
   type RepairFormValues,
 } from "./repairForm";
 import type { RepairListRow, RepairService, RepairSeverity } from "./repairRows";
+import { serviceCostCents } from "./serviceCost";
 
 /**
  * The rules of the service form and of the draft of services that New repair and the Edit mode hold,
@@ -24,6 +25,7 @@ export type ServiceFormValues = {
   partsText: string;
   taxText: string;
   freightText: string;
+  creditCardFeeText: string;
 };
 export type ServiceFormField = keyof ServiceFormValues;
 
@@ -38,6 +40,7 @@ const FIELDS: readonly ServiceFormField[] = [
   "partsText",
   "taxText",
   "freightText",
+  "creditCardFeeText",
 ];
 
 /** Add service: nothing chosen, empty text and amounts (D151). */
@@ -52,6 +55,7 @@ export function emptyServiceForm(): ServiceFormValues {
     partsText: "",
     taxText: "",
     freightText: "",
+    creditCardFeeText: "",
   };
 }
 
@@ -67,6 +71,7 @@ export function serviceFormFromRow(service: RepairService): ServiceFormValues {
     partsText: centsToAmountText(service.partsCents),
     taxText: centsToAmountText(service.taxCents),
     freightText: centsToAmountText(service.freightCents),
+    creditCardFeeText: centsToAmountText(service.creditCardFeeCents),
   };
 }
 
@@ -92,7 +97,8 @@ export type ServiceFormCents = {
   partsCents: number;
   taxCents: number;
   freightCents: number;
-  totalCents: number; // the sum of the four
+  creditCardFeeCents: number;
+  totalCents: number; // the sum of the five (`serviceCostCents`)
 };
 
 export function serviceFormCents(values: ServiceFormValues): ServiceFormCents {
@@ -100,12 +106,20 @@ export function serviceFormCents(values: ServiceFormValues): ServiceFormCents {
   const partsCents = amountTextToCents(values.partsText);
   const taxCents = amountTextToCents(values.taxText);
   const freightCents = amountTextToCents(values.freightText);
+  const creditCardFeeCents = amountTextToCents(values.creditCardFeeText);
   return {
     laborCents,
     partsCents,
     taxCents,
     freightCents,
-    totalCents: laborCents + partsCents + taxCents + freightCents,
+    creditCardFeeCents,
+    totalCents: serviceCostCents({
+      laborCents,
+      partsCents,
+      taxCents,
+      freightCents,
+      creditCardFeeCents,
+    }),
   };
 }
 
@@ -125,6 +139,7 @@ function comparable(values: ServiceFormValues, field: ServiceFormField): string 
     case "partsText":
     case "taxText":
     case "freightText":
+    case "creditCardFeeText":
       return amountTextToCents(values[field]);
     default:
       return values[field];
@@ -333,6 +348,7 @@ export function draftServiceRows(draft: ServicesDraft, lookups: ServiceLookups):
         partsCents: cents.partsCents,
         taxCents: cents.taxCents,
         freightCents: cents.freightCents,
+        creditCardFeeCents: cents.creditCardFeeCents,
         totalCents: cents.totalCents,
         deleted: false,
         createdAt: stored?.createdAt ?? null,
@@ -344,7 +360,14 @@ export function draftServiceRows(draft: ServicesDraft, lookups: ServiceLookups):
 /** The four sums of a list of rows (null when there are none) and the sum of all of them. */
 function sumsOf(rows: readonly RepairService[]) {
   if (rows.length === 0) {
-    return { laborCents: null, partsCents: null, taxCents: null, freightCents: null, total: 0 };
+    return {
+      laborCents: null,
+      partsCents: null,
+      taxCents: null,
+      freightCents: null,
+      creditCardFeeCents: null,
+      total: 0,
+    };
   }
   const add = (pick: (row: RepairService) => number) =>
     rows.reduce((sum, row) => sum + pick(row), 0);
@@ -352,12 +375,20 @@ function sumsOf(rows: readonly RepairService[]) {
   const partsCents = add((r) => r.partsCents);
   const taxCents = add((r) => r.taxCents);
   const freightCents = add((r) => r.freightCents);
+  const creditCardFeeCents = add((r) => r.creditCardFeeCents);
   return {
     laborCents,
     partsCents,
     taxCents,
     freightCents,
-    total: laborCents + partsCents + taxCents + freightCents,
+    creditCardFeeCents,
+    total: serviceCostCents({
+      laborCents,
+      partsCents,
+      taxCents,
+      freightCents,
+      creditCardFeeCents,
+    }),
   };
 }
 

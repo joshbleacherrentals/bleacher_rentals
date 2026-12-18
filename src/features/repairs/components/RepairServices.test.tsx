@@ -20,6 +20,7 @@ const tires = repairService({
   partsCents: 11600,
   taxCents: 783,
   freightCents: 0,
+  creditCardFeeCents: 0,
   totalCents: 13883,
   reported: [report("a", "2026-09-17")],
 });
@@ -34,7 +35,8 @@ const welding = repairService({
   partsCents: 0,
   taxCents: 0,
   freightCents: 6500,
-  totalCents: 48000,
+  creditCardFeeCents: 580,
+  totalCents: 48580,
   reported: [report("a", "2026-09-17"), report("b", "2026-09-19"), report("c", "2026-09-19")],
 });
 
@@ -87,6 +89,7 @@ const HEADERS = [
   "Parts",
   "Tax",
   "Freight",
+  "Credit Card Fee",
   "Total",
 ];
 
@@ -104,7 +107,7 @@ describe("RepairServicesBlock frame", () => {
     expect(markup).toContain('aria-label="Services of repair of bleacher #26"');
   });
 
-  it("draws the ten headers of the canvas and a last empty one, in order", () => {
+  it("draws the eleven headers (the ten of the canvas and Credit Card Fee) and a last empty one, in order", () => {
     const markup = render();
     const headers = [...markup.matchAll(/<div role="columnheader"[^>]*>(.*?)<\/div>/g)].map((m) =>
       text(m[1]),
@@ -114,7 +117,7 @@ describe("RepairServicesBlock frame", () => {
 
   it("right-aligns the five money headers and does not make any header a button", () => {
     const markup = render();
-    for (const label of ["Labor", "Parts", "Tax", "Freight", "Total"]) {
+    for (const label of ["Labor", "Parts", "Tax", "Freight", "Credit Card Fee", "Total"]) {
       const header = [...markup.matchAll(/<div role="columnheader"[^>]*>.*?<\/div>/g)]
         .map((m) => m[0])
         .find((h) => text(h) === label);
@@ -178,10 +181,12 @@ describe("RepairServicesBlock rows", () => {
     expect(cellText(rows[0], "service-parts")).toBe("$116.00");
     expect(cellText(rows[0], "service-tax")).toBe("$7.83");
     expect(cellText(rows[0], "service-freight")).toBe("$0.00");
+    expect(cellText(rows[0], "service-credit-card-fee")).toBe("$0.00");
     expect(cellText(rows[0], "service-total")).toBe("$138.83");
     expect(cell(rows[0], "service-total")).toContain("font-semibold");
     expect(cellText(rows[1], "service-labor")).toBe("$415.00");
-    expect(cellText(rows[1], "service-total")).toBe("$480.00");
+    expect(cellText(rows[1], "service-credit-card-fee")).toBe("$5.80");
+    expect(cellText(rows[1], "service-total")).toBe("$485.80");
   });
 
   it("writes a zero amount as $0.00 and never as a dash", () => {
@@ -201,6 +206,7 @@ describe("RepairServicesBlock rows", () => {
       "service-parts",
       "service-tax",
       "service-freight",
+      "service-credit-card-fee",
       "service-total",
     ]) {
       expect(cell(rows[0], key), key).toContain("text-right");
@@ -288,7 +294,8 @@ describe("RepairWindowServices", () => {
           partsCents: 11600,
           taxCents: 783,
           freightCents: 6500,
-          totalCents: 61883,
+          creditCardFeeCents: 580,
+          totalCents: 62463,
           ...over,
         })}
         onOpenService={() => {}}
@@ -319,7 +326,7 @@ describe("RepairWindowServices", () => {
   it("uses the canvas's window grid, narrower than the block's", () => {
     const markup = renderWindow();
     expect(markup).toContain(
-      "grid-template-columns:76px 120px 84px 108px minmax(120px, 1fr) 88px 88px 72px 72px 100px 16px",
+      "grid-template-columns:76px 120px 84px 108px minmax(120px, 1fr) 88px 88px 72px 72px 124px 100px 16px",
     );
     expect(markup).toContain("column-gap:8px");
   });
@@ -349,7 +356,8 @@ describe("RepairWindowServices", () => {
     expect(cellText(row, "total-parts")).toBe("$116.00");
     expect(cellText(row, "total-tax")).toBe("$7.83");
     expect(cellText(row, "total-freight")).toBe("$65.00");
-    expect(cellText(row, "total-total")).toBe("$618.83");
+    expect(cellText(row, "total-credit-card-fee")).toBe("$5.80");
+    expect(cellText(row, "total-total")).toBe("$624.63");
   });
 
   it("shows the repair's total from totalCents, not the sum of the services' totals", () => {
@@ -362,7 +370,7 @@ describe("RepairWindowServices", () => {
   it("writes the Total row in the currency of the repair, semibold, navy under Total", () => {
     const row = totalRow(renderWindow({ currency: "CAD" }));
     expect(cellText(row, "total-labor")).toBe("C$430.00");
-    expect(cellText(row, "total-total")).toBe("C$618.83");
+    expect(cellText(row, "total-total")).toBe("C$624.63");
     expect(cell(row, "total-total")).toContain("text-[#10365a]");
     expect(row.slice(0, row.indexOf('<div data-col="'))).toContain("font-semibold");
   });
@@ -375,10 +383,18 @@ describe("RepairWindowServices", () => {
         partsCents: null,
         taxCents: null,
         freightCents: null,
+        creditCardFeeCents: null,
         totalCents: null,
       }),
     );
-    for (const key of ["total-labor", "total-parts", "total-tax", "total-freight", "total-total"]) {
+    for (const key of [
+      "total-labor",
+      "total-parts",
+      "total-tax",
+      "total-freight",
+      "total-credit-card-fee",
+      "total-total",
+    ]) {
       expect(cellText(row, key), key).toBe("—");
     }
   });
@@ -390,6 +406,7 @@ describe("RepairWindowServices", () => {
       partsCents: null,
       taxCents: null,
       freightCents: null,
+      creditCardFeeCents: null,
       totalCents: 4500,
     });
     expect(serviceRows(markup)).toHaveLength(0);

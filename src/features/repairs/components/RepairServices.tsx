@@ -16,7 +16,7 @@ export type RepairServicesBlockProps = {
 
 /**
  * The block under an open repair: a card with the table of its services (Bleacher, Category,
- * Severity, Reported, Description, Labor, Parts, Tax, Freight, Total). A click, Enter or Space on a
+ * Severity, Reported, Description, Labor, Parts, Tax, Freight, Credit Card Fee, Total). A click, Enter or Space on a
  * row opens the service window. It has no total row (spec 06 D84); it has Add service under the
  * table when the page gives the handler (spec 09b1 D158).
  * docs/specs/repairs-06-expanded-row.md §2.2; the grid and the looks are the canvas's.
@@ -26,22 +26,24 @@ export type RepairServicesBlockProps = {
  */
 
 const GAP = 12;
-/** 84 + 148 + 96 + 124 + 100 + 100 + 88 + 88 + 112 + 20 + 10 gaps + 32 padding + 220 description. */
-const MIN_WIDTH = 1332;
+/** 84 + 148 + 96 + 124 + 100 + 100 + 88 + 88 + 124 + 112 + 20 + 11 gaps + 32 padding + 220 description. */
+const MIN_WIDTH = 1456;
 
 const GRID: CSSProperties = {
-  gridTemplateColumns: "84px 148px 96px 124px minmax(220px, 1fr) 100px 100px 88px 88px 112px 20px",
+  gridTemplateColumns:
+    "84px 148px 96px 124px minmax(220px, 1fr) 100px 100px 88px 88px 124px 112px 20px",
   columnGap: GAP,
 };
 
 /** The repair window's grid (the canvas's `InvoiceModal`): 76 + 120 + 84 + 108 + 120 + 88 + 88 + 72
- *  + 72 + 100 + 16 + 10 gaps of 8 + 32 padding. */
+ *  + 72 + 124 + 100 + 16 + 11 gaps of 8 + 32 padding. */
 const WINDOW_GRID: CSSProperties = {
-  gridTemplateColumns: "76px 120px 84px 108px minmax(120px, 1fr) 88px 88px 72px 72px 100px 16px",
+  gridTemplateColumns:
+    "76px 120px 84px 108px minmax(120px, 1fr) 88px 88px 72px 72px 124px 100px 16px",
   columnGap: 8,
 };
 /** The table never gets narrower than this; the repair window is wide enough for it (spec 09a). */
-export const WINDOW_MIN_WIDTH = 1056;
+export const WINDOW_MIN_WIDTH = 1188;
 
 const HEADER_BASE =
   "text-xs leading-4 font-medium tracking-wider whitespace-nowrap text-[#6b7280] uppercase";
@@ -57,6 +59,7 @@ const HEADERS: { label: string; align?: "right" }[] = [
   { label: "Parts", align: "right" },
   { label: "Tax", align: "right" },
   { label: "Freight", align: "right" },
+  { label: "Credit Card Fee", align: "right" },
   { label: "Total", align: "right" },
 ];
 
@@ -161,6 +164,7 @@ export function ServiceRow({
       {cell("parts", MONEY, money(service.partsCents))}
       {cell("tax", MONEY, money(service.taxCents))}
       {cell("freight", MONEY, money(service.freightCents))}
+      {cell("credit-card-fee", MONEY, money(service.creditCardFeeCents))}
       {cell("total", `${MONEY} font-semibold`, money(service.totalCents))}
       <div role="cell" className="flex justify-end text-[#9ca3af]">
         <ChevronRight className="size-4" aria-hidden="true" />
@@ -169,7 +173,7 @@ export function ServiceRow({
   );
 }
 
-/** The band with the ten headers of the table of services and an empty one for the chevron. */
+/** The band with the eleven headers of the table of services and an empty one for the chevron. */
 function ServicesHeader({ grid }: { grid: CSSProperties }) {
   return (
     <div role="row" style={grid} className="grid min-h-9 items-center bg-[#f9fafb] px-4">
@@ -307,6 +311,7 @@ export function RepairWindowServices({
           {sum("parts", repair.partsCents)}
           {sum("tax", repair.taxCents)}
           {sum("freight", repair.freightCents)}
+          {sum("credit-card-fee", repair.creditCardFeeCents)}
           {sum("total", repair.totalCents, "text-[#10365a]")}
           <div role="cell" />
         </div>

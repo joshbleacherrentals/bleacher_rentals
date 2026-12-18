@@ -43,6 +43,7 @@ const mixed = {
       partsCents: 678,
       taxCents: 91,
       freightCents: 12,
+      creditCardFeeCents: 37,
     }),
     service({
       id: "s2",
@@ -60,6 +61,7 @@ const mixed = {
       categoryId: "c1",
       laborCents: 3333,
       freightCents: 5,
+      creditCardFeeCents: 211,
     }),
     service({
       id: "s4",

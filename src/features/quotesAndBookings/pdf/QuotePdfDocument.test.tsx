@@ -63,6 +63,51 @@ describe("QuotePdfDocument header", () => {
   });
 });
 
+describe("QuotePdfDocument Valid until line", () => {
+  const sample = dataWithPhone("");
+  const withStatus = (status: string, validUntil = "2026-02-05", language: "en" | "fr" = "en") =>
+    render({ ...sample, status, validUntil, language });
+
+  it("is printed on a quote that has an expiry date", () => {
+    for (const status of ["quoted", "draft"]) {
+      const html = withStatus(status);
+      expect(html, status).toContain("Valid until: Feb 5, 2026");
+    }
+  });
+
+  it("is printed in French on a French quote", () => {
+    // Markup escapes the apostrophe, so match the words either side of it.
+    const html = withStatus("quoted", "2026-02-05", "fr");
+    expect(html).toContain("Valide jusqu");
+    expect(html).toContain("au 5 févr. 2026");
+  });
+
+  it("is left out of a quote with no expiry date", () => {
+    expect(withStatus("quoted", "")).not.toContain("Valid until");
+  });
+
+  it("is left out of an invoice, whatever the event's expiry date", () => {
+    const html = withStatus("booked");
+    expect(html).not.toContain("Valid until");
+    expect(html).not.toContain("Feb 5, 2026");
+  });
+
+  it("is left out of a French invoice", () => {
+    expect(withStatus("booked", "2026-02-05", "fr")).not.toContain("Valide jusqu");
+  });
+
+  it("is left out when the status is written in another case", () => {
+    expect(withStatus("Booked")).not.toContain("Valid until");
+  });
+
+  it("leaves the rest of an invoice's header in place", () => {
+    const html = withStatus("booked");
+    expect(html).toContain("INVOICE");
+    expect(html).toContain(sample.quoteNumber);
+    expect(html).toContain("Date: Jan 5, 2026");
+  });
+});
+
 describe("QuotePdfDocument Pay now button", () => {
   const sample = dataWithPhone("");
   const customerPage = `https://app.example.com/quote/${sample.eventId}`;
@@ -145,5 +190,96 @@ describe("QuotePdfDocument HST number", () => {
 
   it("draws nothing when there is no number", () => {
     expect(render(withHst(null))).not.toContain("HST");
+  });
+});
+
+// Ticket: the invoice PDF shows the remaining balance and the payment history like the customer's
+// Pay Invoice tab.
+describe("QuotePdfDocument remaining balance and payment history", () => {
+  const sample = dataWithPhone("");
+  const invoice = { ...sample, status: "booked" };
+  const payment = {
+    id: "p1",
+    date: "2026-01-02T10:00:00Z",
+    amountCents: 25000,
+    currency: "USD",
+    method: "card",
+    status: "succeeded",
+    receiptUrl: "https://pay.stripe.com/receipts/1",
+  };
+  const partlyPaid = {
+    ...invoice,
+    paidCents: 25000,
+    remainingCents: 75000,
+    payments: [payment],
+  };
+
+  it("shows total paid and the remaining balance after the grand total", () => {
+    const html = render(partlyPaid);
+    expect(html).toContain("Total Paid");
+    expect(html).toContain("$250.00");
+    expect(html).toContain("Remaining Balance");
+    expect(html).toContain("$750.00");
+    expect(html.indexOf("TOTAL")).toBeLessThan(html.indexOf("Remaining Balance"));
+  });
+
+  it("lists each payment with its date, amount, method and status", () => {
+    const html = render(partlyPaid);
+    expect(html).toContain("Payment History");
+    // The balance sits with the totals; the rows that explain it follow the schedule.
+    expect(html.indexOf("Remaining Balance")).toBeLessThan(html.indexOf("Payment History"));
+    expect(html.indexOf("Payment Schedule")).toBeLessThan(html.indexOf("Payment History"));
+    for (const text of ["Date", "Amount", "Method", "Status", "card", "succeeded"]) {
+      expect(html, text).toContain(text);
+    }
+  });
+
+  it("links a payment to its receipt", () => {
+    const html = render({ ...partlyPaid, publicUrl: "" });
+    expect([...html.matchAll(/<a href="([^"]*)">/g)].map((m) => m[1])).toEqual([
+      "https://pay.stripe.com/receipts/1",
+    ]);
+  });
+
+  it("does not link a receipt that is not a web address", () => {
+    const html = render({
+      ...partlyPaid,
+      publicUrl: "",
+      payments: [{ ...payment, receiptUrl: "javascript:alert(1)" }],
+    });
+    expect(html).not.toContain("<a ");
+  });
+
+  it("says no payments were recorded on an invoice nobody has paid yet", () => {
+    const html = render({ ...invoice, paidCents: 0, remainingCents: 100000, payments: [] });
+    expect(html).toContain("Remaining Balance");
+    expect(html).toContain("$1,000.00");
+    expect(html).toContain("No payments recorded yet.");
+  });
+
+  it("stays off a quote that has no payments", () => {
+    const html = render({
+      ...sample,
+      status: "quoted",
+      paidCents: 0,
+      remainingCents: 100000,
+      payments: [],
+    });
+    expect(html).not.toContain("Remaining Balance");
+    expect(html).not.toContain("Payment History");
+  });
+
+  it("is in French on a French document", () => {
+    const html = render({ ...partlyPaid, language: "fr" });
+    expect(html).toContain("Solde restant");
+    expect(html).toContain("Historique des paiements");
+    expect(html).toContain("Total payé");
+    expect(html).toContain("carte");
+    expect(html).toContain("réussi");
+  });
+
+  it("writes each payment in its own currency", () => {
+    const html = render({ ...partlyPaid, payments: [{ ...payment, currency: "CAD" }] });
+    expect(html).toContain("C$250.00");
   });
 });

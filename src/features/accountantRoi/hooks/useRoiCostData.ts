@@ -98,6 +98,7 @@ export function buildRoiRepairLinesQuery() {
       "parts_cents",
       "tax_cents",
       "freight_cents",
+      "credit_card_fee_cents",
     ])
     .where("deleted", "=", 0);
 }

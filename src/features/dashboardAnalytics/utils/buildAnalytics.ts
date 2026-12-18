@@ -1,3 +1,4 @@
+import { serviceCostCents } from "@/features/repairs/utils/serviceCost";
 import { yearOfDay } from "./analyticsPeriod";
 import type {
   AnalyticsFigures,
@@ -51,11 +52,11 @@ type CountedRepair = {
   partsUsd: number;
   taxUsd: number;
   freightUsd: number;
+  creditCardFeeUsd: number;
 };
 
-const serviceCents = (s: AnalyticsService) =>
-  s.laborCents + s.partsCents + s.taxCents + s.freightCents;
-/** The sum of the four amounts of a service, in USD at the rate of its repair (R2). */
+const serviceCents = (s: AnalyticsService) => serviceCostCents(s);
+/** The sum of the five amounts of a service, in USD at the rate of its repair (R2). */
 const serviceUsd = (s: AnalyticsService, rate: number) => convertCents(serviceCents(s), rate);
 
 function countRepair(
@@ -74,6 +75,7 @@ function countRepair(
     partsUsd: convertCents(sum(services.map((s) => s.partsCents)), rate),
     taxUsd: convertCents(sum(services.map((s) => s.taxCents)), rate),
     freightUsd: convertCents(sum(services.map((s) => s.freightCents)), rate),
+    creditCardFeeUsd: convertCents(sum(services.map((s) => s.creditCardFeeCents)), rate),
   };
 }
 
@@ -541,5 +543,6 @@ function buildCompletedRepairCosts(
     partsCents: sum(completed.map((c) => c.partsUsd)),
     taxCents: sum(completed.map((c) => c.taxUsd)),
     freightCents: sum(completed.map((c) => c.freightUsd)),
+    creditCardFeeCents: sum(completed.map((c) => c.creditCardFeeUsd)),
   };
 }

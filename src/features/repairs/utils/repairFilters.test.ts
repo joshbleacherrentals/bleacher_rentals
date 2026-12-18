@@ -100,6 +100,7 @@ describe("repairMatchesSearch", () => {
           partsCents: 0,
           taxCents: 0,
           freightCents: 0,
+          creditCardFeeCents: 0,
           totalCents: 0,
           deleted: false,
           createdAt: null,

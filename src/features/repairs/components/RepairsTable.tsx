@@ -301,6 +301,15 @@ const COLUMNS: Column[] = [
     render: money((r) => r.freightCents),
   },
   {
+    key: "credit-card-fee",
+    sortKey: "credit-card-fee",
+    label: "Credit Card Fee",
+    width: 124,
+    align: "right",
+    cellClass: MONEY,
+    render: money((r) => r.creditCardFeeCents),
+  },
+  {
     key: "total",
     sortKey: "total",
     label: "Total",

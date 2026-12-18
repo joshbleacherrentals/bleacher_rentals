@@ -153,6 +153,15 @@ describe("sortRepairs by each key", () => {
       ascending: ["a", "b", "c"],
     },
     {
+      key: "credit-card-fee",
+      rows: [
+        repairRow({ id: "a", creditCardFeeCents: 7 }),
+        repairRow({ id: "b", creditCardFeeCents: 70 }),
+        repairRow({ id: "c", creditCardFeeCents: 700 }),
+      ],
+      ascending: ["a", "b", "c"],
+    },
+    {
       key: "total",
       rows: [
         repairRow({ id: "a", totalCents: 164315 }),
@@ -260,7 +269,14 @@ describe("sortRepairs ties and null", () => {
 describe("nextRepairSort (D72)", () => {
   const textKeys: RepairSortKey[] = ["zone", "notes", "status", "vendor", "invoice"];
   const dayKeys: RepairSortKey[] = ["reported", "from", "to", "completed"];
-  const moneyKeys: RepairSortKey[] = ["labor", "parts", "tax", "freight", "total"];
+  const moneyKeys: RepairSortKey[] = [
+    "labor",
+    "parts",
+    "tax",
+    "freight",
+    "credit-card-fee",
+    "total",
+  ];
 
   it("starts a text column ascending and a date or money column descending", () => {
     for (const key of textKeys) expect(nextRepairSort(null, key), key).toEqual(asc(key));

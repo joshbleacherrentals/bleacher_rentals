@@ -16,6 +16,9 @@ is cut into three specs, D148). Needs: [repairs-01-design.md](repairs-01-design.
 09a are not pushed). Needed by: 09b2, 09b3 and the specs after them. Plan:
 [repairs-plan.md](repairs-plan.md). Branch: `q4-sprint4-maintenance`.
 
+Amended by [maintenance-credit-card-fee.md](maintenance-credit-card-fee.md): the cost of a service has a
+fifth amount, the credit card fee.
+
 Scope: **an administrator and a maintainer add, edit and delete the services of a repair: from the
 open row, from the repair window and from the service window, and as a draft inside New repair and
 inside the Edit mode of a repair. Everything is written locally (PowerSync), in one local

@@ -138,6 +138,7 @@ describe("useAnalyticsData", () => {
         partsCents: 200,
         taxCents: 30,
         freightCents: 40,
+        creditCardFeeCents: 50,
         welding: 1,
       },
     ]);
@@ -173,6 +174,7 @@ describe("useAnalyticsData", () => {
           partsCents: 200,
           taxCents: 30,
           freightCents: 40,
+          creditCardFeeCents: 50,
           welding: true,
         },
       ],
@@ -208,6 +210,7 @@ describe("useAnalyticsData", () => {
         partsCents: null,
         taxCents: null,
         freightCents: null,
+        creditCardFeeCents: null,
         welding: null,
       },
     ]);
@@ -234,6 +237,7 @@ describe("useAnalyticsData", () => {
       partsCents: 0,
       taxCents: 0,
       freightCents: 0,
+      creditCardFeeCents: 0,
       welding: false,
       categoryId: null,
       bleacherId: "",
@@ -255,6 +259,7 @@ describe("useAnalyticsData", () => {
         partsCents: 0,
         taxCents: 0,
         freightCents: 0,
+        creditCardFeeCents: 0,
         welding: 0,
       },
     ]);

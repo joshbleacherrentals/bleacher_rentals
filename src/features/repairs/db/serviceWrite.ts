@@ -70,6 +70,7 @@ export function buildCreateServiceStatement(
       parts_cents: cents.partsCents,
       tax_cents: cents.taxCents,
       freight_cents: cents.freightCents,
+      credit_card_fee_cents: cents.creditCardFeeCents,
       created_at: now,
       deleted: 0,
     })
@@ -121,6 +122,9 @@ export function buildUpdateServiceStatement(
         break;
       case "freightText":
         columns.freight_cents = amountTextToCents(values.freightText);
+        break;
+      case "creditCardFeeText":
+        columns.credit_card_fee_cents = amountTextToCents(values.creditCardFeeText);
         break;
     }
   }
