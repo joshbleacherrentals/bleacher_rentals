@@ -12,14 +12,15 @@ export default function InternalMessagesLayout({ children }: { children: React.R
 
   if (!canUseInternalChat) {
     return (
-      <p className="text-sm text-gray-500 py-8 text-center">
+      <p className="text-sm text-gray-500 p-6 py-8 text-center">
         Internal chat is not available for your role yet.
       </p>
     );
   }
 
   return (
-    <div className="flex h-[calc(100vh-7rem)] min-h-[520px] border border-gray-200 rounded-lg overflow-hidden bg-white">
+    // Fills the page under the header, edge to edge, like a page rather than a card.
+    <div className="flex h-full min-h-[520px] overflow-hidden bg-white">
       <InternalMessagesSidebar selectedConversationUuid={selectedConversationUuid} />
       <div className="flex-1 min-w-0 flex flex-col min-h-0">{children}</div>
     </div>
