@@ -51,7 +51,7 @@ function headers(markup: string): string[] {
   return [...markup.matchAll(/<div role="columnheader"[^>]*>(.*?)<\/div>/g)].map((m) => text(m[1]));
 }
 
-/** The 17 columns of the canvas; the last column (Actions) comes after them (spec 07 D94). */
+/** The 18 columns: the 17 of the canvas and Credit Card Fee; the last column (Actions) comes after them (spec 07 D94). */
 const HEADERS = [
   "Bleachers",
   "Reported",
@@ -68,6 +68,7 @@ const HEADERS = [
   "Parts",
   "Tax",
   "Freight",
+  "Credit Card Fee",
   "Total",
   "Completed",
 ];
@@ -100,7 +101,8 @@ const full = repairRow({
   partsCents: 34860,
   taxCents: 3455,
   freightCents: 0,
-  totalCents: 164315,
+  creditCardFeeCents: 580,
+  totalCents: 164895,
   reported: [report("r-a", "2026-09-17"), report("r-b", "2026-09-17")],
 });
 
@@ -116,7 +118,7 @@ const old = repairRow({
 });
 
 describe("RepairsTable headers", () => {
-  it("draws the 17 headers of the canvas, in order, and the Actions header after them (D94)", () => {
+  it("draws the 18 headers of the canvas, in order, and the Actions header after them (D94)", () => {
     expect(headers(render({ rows: [full] }))).toEqual(ALL_HEADERS);
   });
 
@@ -161,6 +163,7 @@ describe("RepairsTable sort headers", () => {
     "Parts",
     "Tax",
     "Freight",
+    "Credit Card Fee",
     "Total",
     "Completed",
   ];
@@ -206,13 +209,13 @@ describe("RepairsTable sort headers", () => {
 
   it("keeps the money headers at the right", () => {
     const markup = render({ rows: [full] });
-    for (const label of ["Labor", "Parts", "Tax", "Freight", "Total"]) {
+    for (const label of ["Labor", "Parts", "Tax", "Freight", "Credit Card Fee", "Total"]) {
       expect(headerCell(markup, label), label).toContain("text-right");
     }
     expect(headerCell(markup, "Vendor")).not.toContain("text-right");
   });
 
-  it("keeps the 17 headers in order and the first column sticky", () => {
+  it("keeps the 18 headers in order and the first column sticky", () => {
     const markup = render({ rows: [full], sort: { key: "vendor", direction: "asc" } });
     expect(headers(markup)).toEqual(ALL_HEADERS);
     expect(headerCell(markup, "Bleachers")).toContain("sticky");
@@ -272,7 +275,8 @@ describe("RepairsTable cells of a full row", () => {
     expect(cellText(markup, "parts")).toBe("C$348.60");
     expect(cellText(markup, "tax")).toBe("C$34.55");
     expect(cellText(markup, "freight")).toBe("C$0.00");
-    expect(cellText(markup, "total")).toBe("C$1,643.15");
+    expect(cellText(markup, "credit-card-fee")).toBe("C$5.80");
+    expect(cellText(markup, "total")).toBe("C$1,648.95");
   });
 });
 
@@ -292,6 +296,7 @@ describe("RepairsTable cells of an old row", () => {
       "parts",
       "tax",
       "freight",
+      "credit-card-fee",
     ]) {
       expect(cellText(markup, key), key).toBe("—");
     }

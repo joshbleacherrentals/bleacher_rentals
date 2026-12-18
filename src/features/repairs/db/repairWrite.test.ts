@@ -740,6 +740,7 @@ describe("chooseClosing (08a D238 to D248)", () => {
     partsText: "",
     taxText: "",
     freightText: "",
+    creditCardFeeText: "",
     ...over,
   });
   const newDraft = (): ServicesDraft => addDraftService([], "n1", serviceValues());
@@ -914,6 +915,7 @@ describe("the services draft (09b1, 09b2)", () => {
     partsText: "",
     taxText: "",
     freightText: "",
+    creditCardFeeText: "",
     ...over,
   });
   const stored = repairRow({

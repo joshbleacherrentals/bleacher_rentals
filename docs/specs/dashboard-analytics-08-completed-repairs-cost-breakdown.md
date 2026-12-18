@@ -10,6 +10,9 @@ Scope: one block under the vendor table: what it counts, what it shows, the one 
 the locked types, the words of the matrix and of the data dictionary, and the tests. Nothing else
 on the page changes.
 
+Amended by [maintenance-credit-card-fee.md](maintenance-credit-card-fee.md): the cost of a service has a
+fifth amount, the credit card fee.
+
 ## 1. The request (user, 2026-12-04, translated)
 
 On the page `/dashboard-analytics`, create one more table. I do not know what name to give it.

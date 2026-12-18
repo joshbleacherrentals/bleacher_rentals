@@ -57,13 +57,14 @@ export function fleetBleachers(): AnalyticsBleacher[] {
  * docs/specs/dashboard-analytics-08-completed-repairs-cost-breakdown.md. The base fleet is left as
  * it is: every hand-worked figure of the page hangs on it.
  *  r7 2026-04-04 completed, USD
- *       s7 b2 labor 20000 parts 5000 tax 1800 freight 700
+ *       s7 b2 labor 20000 parts 5000 tax 1800 freight 700 credit card fee 580
  *  r8 2026-04-20 completed, CAD (the tests answer 0.7 for every day)
- *       s8 b3 labor 10005 parts 5025 tax 650 freight 1235
+ *       s8 b3 labor 10005 parts 5025 tax 650 freight 1235 credit card fee 100
  *       s9 b3 labor 20005 tax 433
- * At 0.7 the whole of r8 is labor 21007, parts 3518, tax 758, freight 865 (item by item its labor
+ * At 0.7 the whole of r8 is labor 21007, parts 3518, tax 758, freight 865, credit card fee 70 (item by
+ * item its labor
  * would be 21008). The block for 2026 is labor 161007 (r3 120000 + r7 20000 + r8 21007), parts
- * 18518, tax 2558, freight 1565; r1 is open and r2, r4 are not completed, so their amounts add
+ * 18518, tax 2558, freight 1565, credit card fee 650 (580 + 70); r1 is open and r2, r4 are not completed, so their amounts add
  * nothing. All time adds r5 (labor 40000) and r6 (parts 10000): labor 201007, parts 28518.
  */
 export function fleetInputsWithCostBlock(): AnalyticsInputs {
@@ -84,6 +85,7 @@ export function fleetInputsWithCostBlock(): AnalyticsInputs {
         partsCents: 5000,
         taxCents: 1800,
         freightCents: 700,
+        creditCardFeeCents: 580,
       }),
       service({
         id: "s8",
@@ -93,6 +95,7 @@ export function fleetInputsWithCostBlock(): AnalyticsInputs {
         partsCents: 5025,
         taxCents: 650,
         freightCents: 1235,
+        creditCardFeeCents: 100,
       }),
       service({ id: "s9", repairId: "r8", bleacherId: "b3", laborCents: 20005, taxCents: 433 }),
     ],

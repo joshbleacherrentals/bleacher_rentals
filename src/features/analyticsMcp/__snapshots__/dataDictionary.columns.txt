@@ -727,6 +727,7 @@ MaintenanceEvents.vendor_uuid
 MaintenanceEvents.zone_uuid
 MaintenanceLineItems.bleacher_uuid
 MaintenanceLineItems.created_at
+MaintenanceLineItems.credit_card_fee_cents
 MaintenanceLineItems.damage_category_uuid
 MaintenanceLineItems.deleted
 MaintenanceLineItems.description

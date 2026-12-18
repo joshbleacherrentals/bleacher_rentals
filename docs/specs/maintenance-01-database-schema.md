@@ -6,6 +6,9 @@ One spec, one logic, one commit. Branch: `q4-sprint4-maintenance`.
 Scope: the database only (migration, client schema, types, SQL tests). No page, no form, no
 sync rules. Those come in later specs (§8).
 
+Amended by [maintenance-credit-card-fee.md](maintenance-credit-card-fee.md): the cost of a service has a
+fifth amount, the credit card fee.
+
 ## 0. The feature in brief
 
 **The request.** At the 2026-11-13 stand-up (Josh, Sam, Max) it was decided that Sam's Google

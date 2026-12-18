@@ -189,6 +189,7 @@ function b5(): RoiBreakdownInputs {
         parts_cents: 8_000,
         tax_cents: 1_300,
         freight_cents: 700,
+        credit_card_fee_cents: 0,
       },
     ]),
   ];

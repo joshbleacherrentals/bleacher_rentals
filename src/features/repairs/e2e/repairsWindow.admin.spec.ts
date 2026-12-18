@@ -36,6 +36,7 @@ const WINDOW_HEADERS = [
   "Parts",
   "Tax",
   "Freight",
+  "Credit Card Fee",
   "Total",
   "",
 ];
@@ -185,13 +186,16 @@ test.describe("Repairs window (admin)", () => {
 
     // The Total row: the sums of the services and the repair's own total.
     const total = win.getByTestId("repair-window-total");
-    const sum = (key: "labor" | "parts" | "tax" | "freight") =>
+    const sum = (key: "labor" | "parts" | "tax" | "freight" | "creditCardFee") =>
       SERVICE_TIRES[key] + SERVICE_WELDING[key];
     await expect(total.locator('[data-col="total-label"]')).toHaveText("Total");
     await expect(total.locator('[data-col="total-labor"]')).toHaveText(usd(sum("labor")));
     await expect(total.locator('[data-col="total-parts"]')).toHaveText(usd(sum("parts")));
     await expect(total.locator('[data-col="total-tax"]')).toHaveText(usd(sum("tax")));
     await expect(total.locator('[data-col="total-freight"]')).toHaveText(usd(sum("freight")));
+    await expect(total.locator('[data-col="total-credit-card-fee"]')).toHaveText(
+      usd(sum("creditCardFee")),
+    );
     await expect(total.locator('[data-col="total-total"]')).toHaveText(
       usd(seeded.completed.totalCents),
     );

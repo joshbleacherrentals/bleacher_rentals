@@ -11,6 +11,9 @@ Scope: the local queries, the pure functions that turn their rows into every fig
 the year logic, and one sync rule for `MaintenanceBudgets` in `../br_powersync`. **Nothing is
 visible**: no page, no matrix row, no table or migration in the database.
 
+Amended by [maintenance-credit-card-fee.md](maintenance-credit-card-fee.md): the cost of a service has a
+fifth amount, the credit card fee.
+
 ## 0. The feature in brief (the same in the plan and in every spec)
 
 **The request (user, 2026-11-24, translated).** Create the page Dashboard & Analytics at

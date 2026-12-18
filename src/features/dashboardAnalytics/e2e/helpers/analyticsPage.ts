@@ -108,7 +108,7 @@ export const TABLE_NAMES = [
   "Top high-cost models",
   "Expense by damage category",
   "Labor and parts cost by service vendor",
-  "Labor, parts, tax and freight of completed repairs",
+  "Labor, parts, tax, freight and credit card fee of completed repairs",
 ];
 
 /** The chart of spend by category. */

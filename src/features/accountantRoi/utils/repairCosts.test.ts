@@ -14,7 +14,10 @@ const repair = (overrides: Partial<RoiRepairRow> = {}): RoiRepairRow => ({
   ...overrides,
 });
 
-/** The service of E9: labor 10,000, parts 8,000, tax 1,300 and freight 700 cents. */
+/**
+ * The service of E9: labor 10,000, parts 8,000, tax 1,300 and freight 700 cents, and no credit card
+ * fee (docs/specs/maintenance-credit-card-fee.md E1 adds the fee).
+ */
 const line = (overrides: Partial<RoiRepairLineRow> = {}): RoiRepairLineRow => ({
   maintenance_event_uuid: "R1",
   bleacher_uuid: "B1",
@@ -22,6 +25,7 @@ const line = (overrides: Partial<RoiRepairLineRow> = {}): RoiRepairLineRow => ({
   parts_cents: 8_000,
   tax_cents: 1_300,
   freight_cents: 700,
+  credit_card_fee_cents: 0,
   ...overrides,
 });
 
@@ -37,6 +41,14 @@ describe("E9 (D11): what a service costs", () => {
         sourceId: "R1",
       },
     ]);
+  });
+
+  it("the credit card fee is part of the cost: 20,580 cents (spec E1)", () => {
+    expect(repairCosts([repair()], [line({ credit_card_fee_cents: 580 })])[0].cents).toBe(20_580);
+  });
+
+  it("an empty fee counts as 0", () => {
+    expect(repairCosts([repair()], [line({ credit_card_fee_cents: null })])[0].cents).toBe(20_000);
   });
 
   it("an empty part counts as 0", () => {

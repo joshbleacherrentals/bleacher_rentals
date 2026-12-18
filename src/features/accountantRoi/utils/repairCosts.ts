@@ -1,4 +1,5 @@
 import type { Currency } from "@/features/quotesAndBookings/types/quoteTypes";
+import { serviceCostCents } from "@/features/repairs/utils/serviceCost";
 import type { RoiCost } from "./trackerCosts";
 
 /**
@@ -6,7 +7,7 @@ import type { RoiCost } from "./trackerCosts";
  * of the plan.
  *
  * Every repair that is not deleted counts, whatever its status. The cost is one per service (line)
- * of the repair: labor + parts + tax + freight, in the currency of the repair, on the repair's
+ * of the repair: labor + parts + tax + freight + credit card fee (`serviceCostCents`), in the currency of the repair, on the repair's
  * `event_start`. The caller hands over only the lines and repairs that are not deleted, so a line
  * whose repair is not in the list is the line of a deleted repair. Every cost carries the id of its
  * repair, so the modal can add the services of one repair into one row (D44; spec 07 §2.1). Pure: no
@@ -28,6 +29,7 @@ export type RoiRepairLineRow = {
   parts_cents: number | null;
   tax_cents: number | null;
   freight_cents: number | null;
+  credit_card_fee_cents: number | null;
 };
 
 function toCurrency(value: string | null): Currency | null {
@@ -56,11 +58,13 @@ export function repairCosts(
       currency,
       kind: "repair",
       sourceId: repair.id,
-      cents:
-        (line.labor_cents ?? 0) +
-        (line.parts_cents ?? 0) +
-        (line.tax_cents ?? 0) +
-        (line.freight_cents ?? 0),
+      cents: serviceCostCents({
+        laborCents: line.labor_cents,
+        partsCents: line.parts_cents,
+        taxCents: line.tax_cents,
+        freightCents: line.freight_cents,
+        creditCardFeeCents: line.credit_card_fee_cents,
+      }),
     });
   }
   return costs;

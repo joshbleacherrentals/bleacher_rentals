@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ALL_TIME, category, figuresOf, repair, service, yearOf } from "./analyticsFixture";
 
-// The card Welding Spend: the sum of the four amounts of the services marked welding, in USD, of the
+// The card Welding Spend: the sum of the five amounts of the services marked welding, in USD, of the
 // repairs the page counts (the same period and the same CAD rule as Total Fleet Maintenance Spend).
 
 describe("Welding Spend", () => {
@@ -16,6 +16,26 @@ describe("Welding Spend", () => {
     });
     expect(cards.weldingSpendCents).toBe(1000 + 500 + 130 + 70);
     expect(cards.totalSpendCents).toBe(1700 + 99999);
+  });
+
+  it("includes the credit card fee: the whole total of the service (spec D5, E3)", () => {
+    const { cards } = figuresOf({
+      repairs: [repair({ id: "r1" })],
+      services: [
+        service({
+          id: "s1",
+          repairId: "r1",
+          welding: true,
+          laborCents: 10_000,
+          partsCents: 8_000,
+          taxCents: 1_300,
+          freightCents: 700,
+          creditCardFeeCents: 580,
+        }),
+      ],
+    });
+    expect(cards.weldingSpendCents).toBe(20_580);
+    expect(cards.totalSpendCents).toBe(20_580);
   });
 
   it("is 0 when no service is welding", () => {

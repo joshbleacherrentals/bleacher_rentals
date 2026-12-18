@@ -19,6 +19,7 @@ export const REPAIR_SORT_KEYS = [
   "parts",
   "tax",
   "freight",
+  "credit-card-fee",
   "total",
   "completed",
 ] as const;
@@ -78,6 +79,7 @@ const COLUMNS: Record<RepairSortKey, Column> = {
   parts: { kind: "number", first: "desc", value: (r) => r.partsCents },
   tax: { kind: "number", first: "desc", value: (r) => r.taxCents },
   freight: { kind: "number", first: "desc", value: (r) => r.freightCents },
+  "credit-card-fee": { kind: "number", first: "desc", value: (r) => r.creditCardFeeCents },
   total: { kind: "number", first: "desc", value: (r) => r.totalCents },
 };
 
