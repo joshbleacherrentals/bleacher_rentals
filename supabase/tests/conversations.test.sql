@@ -25,7 +25,7 @@ BEGIN;
 SET search_path TO extensions, public, "$user";
 -- ar_sync_tasks_on_events is deferred; ALTER TABLE "Events" is refused while it has pending events.
 SET CONSTRAINTS ALL IMMEDIATE;
-SELECT plan(56);
+SELECT plan(88);
 
 CREATE FUNCTION public.test_rows(q text) RETURNS int
 LANGUAGE plpgsql AS $$
@@ -97,6 +97,27 @@ INSERT INTO public."Users" (first_name, last_name, email, clerk_user_id, is_admi
 VALUES ('CV', 'Maint', 'cv_maint@test.com', 'clerk_cv_maint', false, false)
 RETURNING id AS user_maint \gset
 INSERT INTO public."Maintainers" (user_uuid, is_active) VALUES (:'user_maint', true);
+
+-- conversations-01 D1: a developer and a driver have accounts too, so they read and post; a
+-- deactivated user has none.
+INSERT INTO public."Users" (first_name, last_name, email, clerk_user_id, is_admin, is_viewer)
+VALUES ('CV', 'Dev', 'cv_dev@test.com', 'clerk_cv_dev', false, false)
+RETURNING id AS user_dev \gset
+INSERT INTO public."Developers" (user_uuid, is_active) VALUES (:'user_dev', true);
+
+INSERT INTO public."Users" (first_name, last_name, email, clerk_user_id, is_admin, is_viewer)
+VALUES ('CV', 'Driver', 'cv_driver@test.com', 'clerk_cv_driver', false, false)
+RETURNING id AS user_driver \gset
+INSERT INTO public."Drivers" (user_uuid, is_active) VALUES (:'user_driver', true);
+
+-- CI runs these tests without the seed, so the Inactive status may not exist yet.
+INSERT INTO public."UserStatuses" (id, status)
+VALUES ('7b65d5a1-8ee0-4b7a-816d-d3ec1ed123c5', 'Inactive')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public."Users" (first_name, last_name, email, clerk_user_id, is_admin, is_viewer, status_uuid)
+VALUES ('CV', 'Gone', 'cv_gone@test.com', 'clerk_cv_gone', true, false, '7b65d5a1-8ee0-4b7a-816d-d3ec1ed123c5')
+RETURNING id AS user_gone \gset
 
 INSERT INTO public."TermsAndConditions" (name, html_content)
 VALUES ('CV terms', '<p>terms</p>') RETURNING id AS terms \gset
@@ -289,7 +310,7 @@ SELECT ok((SELECT deleted_at IS NOT NULL FROM public."ConversationMessages" WHER
 SELECT is(public.test_quote_state(:'ev_stale'), :'stale_before',
   'forwarding chat writes never touch an event''s hashes');
 
--- ═══ Part 3: RLS (same access as today, D1; soft delete only, D5) ══════════════
+-- ═══ Part 3: RLS (every account reads and posts, conversations-01 D1; soft delete only, D5) ═══
 
 INSERT INTO public."ConversationMessages" (id, conversation_uuid, user_uuid, body)
 VALUES (gen_random_uuid(), :'ev_fresh', :'user_am', 'am message') RETURNING id AS msg_am \gset
@@ -303,11 +324,34 @@ SELECT ok((SELECT count(*) FROM public."ConversationMessages" WHERE conversation
 SELECT ok(EXISTS (SELECT 1 FROM public."Conversations" WHERE id = :'ev_fresh'), 'viewer reads conversations');
 SELECT is(public.test_rows(format(
   'INSERT INTO public."ConversationMessages" (conversation_uuid, user_uuid, body) VALUES (%L, %L, %L)',
-  :'ev_fresh', :'user_viewer', 'nope')), -1, 'viewer cannot post');
+  :'ev_fresh', :'user_viewer', 'viewer posts')), 1, 'viewer posts');
 
 SELECT public.test_as('clerk_cv_maint');
-SELECT is((SELECT count(*)::int FROM public."ConversationMessages"), 0, 'a maintainer reads no messages');
-SELECT is((SELECT count(*)::int FROM public."Conversations"), 0, 'a maintainer reads no conversations');
+SELECT ok((SELECT count(*) FROM public."ConversationMessages" WHERE conversation_uuid = :'ev_fresh') >= 2,
+  'a maintainer reads every conversation''s messages');
+SELECT is(public.test_rows(format(
+  'INSERT INTO public."ConversationMessages" (conversation_uuid, user_uuid, body) VALUES (%L, %L, %L)',
+  :'ev_fresh', :'user_maint', 'maintainer posts')), 1, 'a maintainer posts');
+
+SELECT public.test_as('clerk_cv_dev');
+SELECT ok(EXISTS (SELECT 1 FROM public."Conversations" WHERE id = :'ev_fresh'), 'a developer reads conversations');
+SELECT is(public.test_rows(format(
+  'INSERT INTO public."ConversationMessages" (conversation_uuid, user_uuid, body) VALUES (%L, %L, %L)',
+  :'ev_fresh', :'user_dev', 'developer posts')), 1, 'a developer posts');
+
+SELECT public.test_as('clerk_cv_driver');
+SELECT ok((SELECT count(*) FROM public."ConversationMessages" WHERE conversation_uuid = :'ev_fresh') >= 2,
+  'a driver reads every conversation''s messages');
+SELECT is(public.test_rows(format(
+  'INSERT INTO public."ConversationMessages" (conversation_uuid, user_uuid, body) VALUES (%L, %L, %L)',
+  :'ev_fresh', :'user_driver', 'driver posts')), 1, 'a driver posts');
+
+SELECT public.test_as('clerk_cv_gone');
+SELECT is((SELECT count(*)::int FROM public."ConversationMessages"), 0,
+  'a deactivated user reads no messages, even one who was an admin');
+SELECT is(public.test_rows(format(
+  'INSERT INTO public."ConversationMessages" (conversation_uuid, user_uuid, body) VALUES (%L, %L, %L)',
+  :'ev_fresh', :'user_gone', 'nope')), -1, 'a deactivated user cannot post');
 
 -- Posting and editing
 SELECT public.test_as('clerk_cv_am');
@@ -339,7 +383,7 @@ SELECT is(public.test_rows(format(
   :'ev_fresh', :'user_acct')), 1, 'accountant joins a conversation (their own subscription)');
 SELECT is(public.test_rows(format(
   'INSERT INTO public."ConversationSubscriptions" (conversation_uuid, user_uuid) VALUES (%L, %L)',
-  :'ev_fresh', :'user_am2')), -1, 'accountant cannot add someone else to a conversation');
+  :'ev_fresh', :'user_am2')), 1, 'accountant adds someone else to a conversation (conversations-01 D1)');
 
 -- Nobody hard-deletes a message or a conversation (D5)
 SELECT public.test_as('clerk_cv_admin');
@@ -387,6 +431,114 @@ SELECT is((SELECT count(*)::int FROM public."Conversations" WHERE id = :'ev_doom
   'a hard-deleted event''s conversation is kept');
 SELECT is((SELECT count(*)::int FROM public."ConversationMessages" WHERE conversation_uuid = :'ev_doomed'), 1,
   'a hard-deleted event''s messages are kept');
+
+-- ═══ Part 5: the backlog chat (spec 01 §10) ══════════════════════════════════════
+RESET ROLE;
+
+-- A new task gets its conversation, id = task id, kind 'backlog'.
+INSERT INTO public."RoadmapTasks" (title, is_backlog, created_by_user_uuid)
+VALUES ('CV ticket', true, :'user_driver') RETURNING id AS task \gset
+SELECT is((SELECT conversation_uuid FROM public."RoadmapTasks" WHERE id = :'task'), :'task'::uuid,
+  'a new task''s conversation_uuid is its own id');
+SELECT is((SELECT kind FROM public."Conversations" WHERE id = :'task'), 'backlog',
+  'a new task gets a backlog conversation');
+UPDATE public."RoadmapTasks" SET conversation_uuid = :'ev_fresh' WHERE id = :'task';
+SELECT is((SELECT conversation_uuid FROM public."RoadmapTasks" WHERE id = :'task'), :'task'::uuid,
+  'a task''s conversation_uuid cannot be changed');
+
+-- Forwarding from the old tables.
+INSERT INTO public."RoadmapTaskMessages" (task_id, user_uuid, body)
+VALUES (:'task', :'user_am', 'old table message') RETURNING id AS task_msg \gset
+SELECT is((SELECT conversation_uuid FROM public."ConversationMessages" WHERE id = :'task_msg'), :'task'::uuid,
+  'a message written to RoadmapTaskMessages reaches the task''s conversation, same id');
+UPDATE public."RoadmapTaskMessages" SET body = 'old table edit' WHERE id = :'task_msg';
+SELECT is((SELECT body FROM public."ConversationMessages" WHERE id = :'task_msg'), 'old table edit',
+  'an edit on RoadmapTaskMessages is forwarded');
+INSERT INTO public."RoadmapTaskMessageReadReceipts" (message_id, user_uuid)
+VALUES (:'task_msg', :'user_admin');
+SELECT ok(EXISTS (SELECT 1 FROM public."ConversationMessageReadReceipts"
+                  WHERE message_id = :'task_msg' AND user_uuid = :'user_admin'),
+  'a read receipt on the old table is forwarded');
+INSERT INTO public."RoadmapTaskSubscriptions" (task_id, user_uuid) VALUES (:'task', :'user_viewer');
+SELECT is((SELECT unread FROM public."ConversationSubscriptions"
+           WHERE conversation_uuid = :'task' AND user_uuid = :'user_viewer'), false,
+  'a subscription on the old table is forwarded, read');
+DELETE FROM public."RoadmapTaskSubscriptions" WHERE task_id = :'task' AND user_uuid = :'user_viewer';
+SELECT is((SELECT count(*)::int FROM public."ConversationSubscriptions"
+           WHERE conversation_uuid = :'task' AND user_uuid = :'user_viewer'), 0,
+  'leaving on the old table is forwarded');
+DELETE FROM public."RoadmapTaskMessages" WHERE id = :'task_msg';
+SELECT ok((SELECT deleted_at IS NOT NULL FROM public."ConversationMessages" WHERE id = :'task_msg'),
+  'a delete on RoadmapTaskMessages soft-deletes the copy');
+
+-- The driver app, unchanged: its notice on its own ticket, written to the old table, reaches the chat.
+SELECT public.test_as('clerk_cv_driver');
+SELECT is(public.test_rows(format(
+  'INSERT INTO public."RoadmapTaskMessages" (task_id, user_uuid, body, is_system) VALUES (%L, %L, %L, true)',
+  :'task', :'user_driver', 'CV Driver created a ticket.')), 1,
+  'the driver app still writes its notice to RoadmapTaskMessages');
+RESET ROLE;
+SELECT ok(EXISTS (SELECT 1 FROM public."ConversationMessages"
+                  WHERE conversation_uuid = :'task' AND is_system AND body = 'CV Driver created a ticket.'),
+  'the driver''s notice reaches the new chat');
+
+-- The backfill, from a task as it was before the migration.
+ALTER TABLE public."RoadmapTasks" DISABLE TRIGGER roadmap_tasks_create_conversation;
+ALTER TABLE public."RoadmapTaskMessages" DISABLE TRIGGER forward_roadmap_task_messages_to_conversations;
+INSERT INTO public."RoadmapTasks" (title, is_backlog) VALUES ('CV old ticket', true) RETURNING id AS old_task \gset
+INSERT INTO public."RoadmapTaskMessages" (task_id, user_uuid, body)
+VALUES (:'old_task', :'user_am', 'before the migration') RETURNING id AS old_task_msg \gset
+ALTER TABLE public."RoadmapTasks" ENABLE TRIGGER roadmap_tasks_create_conversation;
+ALTER TABLE public."RoadmapTaskMessages" ENABLE TRIGGER forward_roadmap_task_messages_to_conversations;
+SELECT is((SELECT conversation_uuid FROM public."RoadmapTasks" WHERE id = :'old_task'), NULL::uuid,
+  'fixture: a task from before the migration has no conversation');
+SELECT lives_ok($$SELECT public.conversations_backfill_from_backlog_chat()$$, 'the backlog backfill runs');
+SELECT is((SELECT conversation_uuid FROM public."RoadmapTasks" WHERE id = :'old_task'), :'old_task'::uuid,
+  'the backfill links the old task to its conversation');
+SELECT is((SELECT body FROM public."ConversationMessages" WHERE id = :'old_task_msg'), 'before the migration',
+  'the backfill copies its message with the same id');
+SELECT lives_ok($$SELECT public.conversations_backfill_from_backlog_chat()$$,
+  'the backlog backfill can run twice');
+
+-- A copy that differs from its original makes the backfill refuse.
+UPDATE public."ConversationMessages" SET body = 'tampered' WHERE id = :'old_task_msg';
+SELECT throws_like($$SELECT public.conversations_backfill_from_backlog_chat()$$,
+  'conversations backfill: %', 'the backlog backfill raises when a copied message differs');
+
+-- A hard-deleted task keeps its conversation.
+DELETE FROM public."RoadmapTasks" WHERE id = :'task';
+SELECT is((SELECT count(*)::int FROM public."Conversations" WHERE id = :'task'), 1,
+  'a hard-deleted task keeps its conversation');
+
+-- ═══ Part 6: ticket notices become system lines, read (20261218120000) ═══════════
+RESET ROLE;
+INSERT INTO public."RoadmapTasks" (title, is_backlog) VALUES ('CV notice ticket', true) RETURNING id AS ntask \gset
+INSERT INTO public."ConversationSubscriptions" (conversation_uuid, user_uuid) VALUES (:'ntask', :'user_am'), (:'ntask', :'user_admin');
+INSERT INTO public."ConversationMessages" (conversation_uuid, user_uuid, body)
+VALUES (:'ntask', :'user_am', 'CV AM created a ticket.') RETURNING id AS n_created \gset
+INSERT INTO public."ConversationMessages" (conversation_uuid, user_uuid, body)
+VALUES (:'ntask', :'user_am', 'CV AM made changes to the ticket.') RETURNING id AS n_changed \gset
+INSERT INTO public."ConversationMessages" (conversation_uuid, user_uuid, body)
+VALUES (:'ntask', :'user_am', 'I made changes to the ticket. Please look') RETURNING id AS n_real \gset
+-- An event chat's message with the same words is not a ticket notice.
+INSERT INTO public."ConversationMessages" (conversation_uuid, user_uuid, body)
+VALUES (:'ev_fresh', :'user_am', 'CV AM created a ticket.') RETURNING id AS n_event \gset
+
+SELECT lives_ok($$SELECT public.conversations_backlog_notices_to_system()$$, 'the notice backfill runs');
+SELECT ok((SELECT is_system FROM public."ConversationMessages" WHERE id = :'n_created'),
+  'a "created a ticket." notice becomes a system line');
+SELECT ok((SELECT is_system FROM public."ConversationMessages" WHERE id = :'n_changed'),
+  'a "made changes to the ticket." notice becomes a system line');
+SELECT ok(NOT (SELECT is_system FROM public."ConversationMessages" WHERE id = :'n_real'),
+  'a real message that only contains the words stays a message');
+SELECT ok(NOT (SELECT is_system FROM public."ConversationMessages" WHERE id = :'n_event'),
+  'an event chat''s message is left alone');
+SELECT is((SELECT count(*)::int FROM public."ConversationMessageReadReceipts"
+           WHERE message_id IN (:'n_created', :'n_changed')), 4,
+  'every notice is read by everyone in the chat');
+SELECT is((SELECT count(*)::int FROM public."ConversationMessageReadReceipts" WHERE message_id = :'n_real'), 0,
+  'a real message is not marked read');
+SELECT lives_ok($$SELECT public.conversations_backlog_notices_to_system()$$, 'the notice backfill can run twice');
 
 SELECT * FROM finish();
 ROLLBACK;

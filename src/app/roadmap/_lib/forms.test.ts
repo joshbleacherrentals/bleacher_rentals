@@ -38,6 +38,7 @@ const task = (over: Partial<TaskRow> = {}): TaskRow => ({
   created_by_user_uuid: null,
   is_backlog: true,
   developer_uuid: null,
+  conversation_uuid: null,
   ...over,
 });
 

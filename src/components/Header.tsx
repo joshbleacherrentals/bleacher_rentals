@@ -4,10 +4,10 @@ import { UserButton } from "@clerk/nextjs";
 import { AlertsDropDown } from "@/features/alerts/components/AlertsDropDown";
 import { CurrentSprintHeaderLink } from "@/app/roadmap/_lib/components/CurrentSprintHeaderLink";
 import { ProductDropDown } from "@/features/changelog/components/ProductDropDown";
-import { EventChatNotificationsDropDown } from "@/features/eventChat/components/EventChatNotificationsDropDown";
+import { ChatNotificationsDropDown } from "@/features/conversations/components/ChatNotificationsDropDown";
 import { InboundLeadsWait } from "@/features/quotesAndBookings/components/InboundLeadsWait";
 import { SyncProgressBar } from "@/components/SyncProgressBar";
-import { useInternalChatCapabilities } from "@/features/eventChat/hooks/useInternalChatCapabilities";
+import { useInternalChatCapabilities } from "@/features/conversations/hooks/useInternalChatCapabilities";
 import { ChristmasHeaderDecor } from "@/features/christmasHeader/components/ChristmasHeaderDecor";
 import { SantaHat } from "@/features/christmasHeader/components/SantaHat";
 import { useIsChristmasSeason } from "@/features/christmasHeader/hooks/useIsChristmasSeason";
@@ -56,12 +56,11 @@ const Header = () => {
         <div className="flex justify-between items-center">
           {/* <p className="text-2xl font-bold ml-6">Bleacher Rentals</p> */}
           <Image
-            className="ml-2 h-10 w-auto"
-            style={{ height: "auto", width: "auto" }}
-            src="/logo.png"
-            alt="Bleacher Rentals Logo"
-            width={120}
-            height={40}
+            className="ml-2 h-8 w-auto"
+            src="/dash-logo-white.png"
+            alt="Dash"
+            width={1900}
+            height={418}
             priority
           />
           <div className="flex items-center mr-2 relative">
@@ -73,7 +72,7 @@ const Header = () => {
             </div>
             {showChatNotifications && (
               <div className="mr-3">
-                <EventChatNotificationsDropDown />
+                <ChatNotificationsDropDown />
               </div>
             )}
             <div className="mr-3">

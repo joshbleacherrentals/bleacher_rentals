@@ -90784,6 +90784,19 @@ RESET ALL;
 -- Quote lost email template (same block as migration 20261206120000_quote_lost_email_template.sql)
 --
 
+-- ── Chat: copy the seeded event and backlog chats into the Conversation* tables ──
+-- The migrations' backfills run before this seed, on an empty database, and the rows above are
+-- loaded with triggers off (session_replication_role = replica), so nothing forwards them. Run the
+-- same backfills again here, with triggers on, as the migrations would on a real database.
+-- docs/specs/conversations-01-internal-chat.md §10
+SET session_replication_role = origin;
+select public.conversations_backfill_from_event_chat();
+select public.conversations_backfill_from_backlog_chat();
+-- Ticket notices as system lines, read (20261218120000_conversations_backlog_notices_system.sql).
+select public.conversations_backlog_notices_to_system();
+-- Back to how the rest of the seed runs.
+SET session_replication_role = replica;
+
 -- Gives every sales office an active "Quote lost" email template (trigger quote_lost_client), with
 -- the rejection text the team already sends by hand. The app offers it right after a quote is
 -- marked Lost; it goes out only if the person presses Send. Admins edit it like any other template

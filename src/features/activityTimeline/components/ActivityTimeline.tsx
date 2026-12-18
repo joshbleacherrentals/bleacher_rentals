@@ -8,7 +8,8 @@ import { TextsThread } from "@/features/allo/components/TextsThread";
 import { contactPhoneE164 } from "@/features/allo/logic/phoneE164";
 import { ContactEmailsTab } from "@/features/companiesContacts/components/ContactEmailsTab";
 import { useContactsAll } from "@/features/companiesContacts/hooks/useContactsAll";
-import { EventInternalChat } from "@/features/eventChat/components/EventInternalChat";
+import { ConversationChat } from "@/features/conversations/components/ConversationChat";
+import { eventConversation } from "@/features/conversations/kinds/event";
 import { useQueryChoice } from "@/hooks/useQueryChoice";
 import { FILTER_LABELS, timelineFilters, type TimelineFilter } from "../logic/timeline";
 import { AllActivityFeed } from "./AllActivityFeed";
@@ -94,11 +95,9 @@ export function ActivityTimeline({
       {filter === "internal" &&
         internal &&
         (internal.canUse ? (
-          <EventInternalChat eventUuid={internal.eventUuid} />
+          <ConversationChat conversation={eventConversation(internal.eventUuid)} />
         ) : (
-          <p className={EMPTY}>
-            Internal chat is available to admins, account managers and accountants only.
-          </p>
+          <p className={EMPTY}>Internal chat is not available for your role yet.</p>
         ))}
     </div>
   );

@@ -30,6 +30,19 @@ In short:
 - Exception: hitting Supabase directly is acceptable only when the data is too large to sync locally and online-only is acceptable.
 - Adding a new table — follow the checklist in POWERSYNC_ARCHITECTURE.md (migration → `npm run gtl` → `AppSchema.ts` → registries).
 
+## Migration backfills — repeat them in the seed
+
+`supabase db reset` runs every migration **before** `supabase/seed.sql`, so a backfill in a
+migration runs on an empty database. The seed then loads its rows with triggers off
+(`SET session_replication_role = replica`), so forwarding triggers copy nothing either.
+
+**Whenever a migration backfills or copies data, run the same backfill near the end of
+`supabase/seed.sql`**, in the same commit: in the chat block (`SET session_replication_role = origin;`
+… `= replica;`) just above the "Quote lost" template, which must stay last because
+`quoteLostTemplate.test.ts` compares it with its migration. Put
+the backfill in a function, as `conversations_backfill_from_event_chat()` does, so the migration
+and the seed call one piece of code. Check it with `npx supabase db reset` and a count.
+
 ## Python — pure solvers only
 
 Python (`python_api/`, FastAPI on Vercel) exists only for libraries TypeScript does not have — today
