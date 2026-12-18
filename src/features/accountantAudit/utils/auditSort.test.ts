@@ -16,27 +16,54 @@ const row = (id: string, first: string | null, last: string | null, over = {}): 
   lastName: last,
   distanceMeters: 0,
   driveMinutes: 0,
-  payCents: 0,
   payCurrency: "USD",
   tripCount: 0,
+  subtotalCents: 0,
+  paidCents: 0,
+  weeks: [],
   ...over,
 });
 const ids = (rows: AuditDriverRow[]) => rows.map((r) => r.driverUuid);
 
 describe("the opening sort (D19)", () => {
-  it("is Pay, largest first", () => {
-    expect(DEFAULT_AUDIT_SORT).toEqual({ key: "pay", direction: "desc" });
+  it("is Trips Subtotal, largest first (spec 06 D13)", () => {
+    expect(DEFAULT_AUDIT_SORT).toEqual({ key: "subtotal", direction: "desc" });
   });
-  it("has the five keys", () => {
-    expect([...AUDIT_SORT_KEYS]).toEqual(["driver", "distance", "time", "trips", "pay"]);
+  it("has the six keys", () => {
+    expect([...AUDIT_SORT_KEYS]).toEqual([
+      "driver",
+      "distance",
+      "time",
+      "trips",
+      "subtotal",
+      "paid",
+    ]);
   });
 });
 
 describe("sortAuditDriverRows by each key", () => {
   const rows = [
-    row("a", "Cara", "Z", { distanceMeters: 300, driveMinutes: 20, tripCount: 5, payCents: 500 }),
-    row("b", "Ann", "Y", { distanceMeters: 100, driveMinutes: 90, tripCount: 1, payCents: 900 }),
-    row("c", "Bob", "X", { distanceMeters: 200, driveMinutes: 50, tripCount: 9, payCents: 100 }),
+    row("a", "Cara", "Z", {
+      distanceMeters: 300,
+      driveMinutes: 20,
+      tripCount: 5,
+      subtotalCents: 500,
+      paidCents: 10,
+    }),
+    row("b", "Ann", "Y", {
+      distanceMeters: 100,
+      driveMinutes: 90,
+      tripCount: 1,
+      subtotalCents: 900,
+      paidCents: 900,
+    }),
+    row("c", "Bob", "X", {
+      distanceMeters: 200,
+      driveMinutes: 50,
+      tripCount: 9,
+      subtotalCents: 100,
+      paidCents: 0,
+    }),
   ];
   it("Driver, A to Z and Z to A", () => {
     expect(ids(sortAuditDriverRows(rows, { key: "driver", direction: "asc" }))).toEqual([
@@ -86,9 +113,21 @@ describe("sortAuditDriverRows by each key", () => {
       "c",
     ]);
   });
-  it("Pay, on the cents", () => {
+  it("Trips Subtotal, on the cents", () => {
     expect(ids(sortAuditDriverRows(rows, DEFAULT_AUDIT_SORT))).toEqual(["b", "a", "c"]);
-    expect(ids(sortAuditDriverRows(rows, { key: "pay", direction: "asc" }))).toEqual([
+    expect(ids(sortAuditDriverRows(rows, { key: "subtotal", direction: "asc" }))).toEqual([
+      "c",
+      "a",
+      "b",
+    ]);
+  });
+  it("Paid, on the cents", () => {
+    expect(ids(sortAuditDriverRows(rows, { key: "paid", direction: "desc" }))).toEqual([
+      "b",
+      "a",
+      "c",
+    ]);
+    expect(ids(sortAuditDriverRows(rows, { key: "paid", direction: "asc" }))).toEqual([
       "c",
       "a",
       "b",
@@ -124,22 +163,26 @@ describe("the Driver column", () => {
 
 describe("ties (R4)", () => {
   const tied = [
-    row("z-id", "Bob", "Stone", { payCents: 100 }),
-    row("a-id", "Bob", "Stone", { payCents: 100 }),
-    row("m-id", "Ann", "Stone", { payCents: 100 }),
-    row("k-id", "Ann", "Lee", { payCents: 100 }),
+    row("z-id", "Bob", "Stone", { subtotalCents: 100 }),
+    row("a-id", "Bob", "Stone", { subtotalCents: 100 }),
+    row("m-id", "Ann", "Stone", { subtotalCents: 100 }),
+    row("k-id", "Ann", "Lee", { subtotalCents: 100 }),
   ];
   const expected = ["k-id", "m-id", "a-id", "z-id"]; // Ann Lee, Ann Stone, Bob Stone x2 by id
 
   it("go by first name, last name, then driver id, A to Z, when sorting descending", () => {
-    expect(ids(sortAuditDriverRows(tied, { key: "pay", direction: "desc" }))).toEqual(expected);
+    expect(ids(sortAuditDriverRows(tied, { key: "subtotal", direction: "desc" }))).toEqual(
+      expected,
+    );
   });
   it("go the same way when sorting ascending: the tie-break does not flip", () => {
-    expect(ids(sortAuditDriverRows(tied, { key: "pay", direction: "asc" }))).toEqual(expected);
+    expect(ids(sortAuditDriverRows(tied, { key: "subtotal", direction: "asc" }))).toEqual(expected);
   });
   it("give the same order whatever order the rows came in", () => {
     const reversed = [...tied].reverse();
-    expect(ids(sortAuditDriverRows(reversed, { key: "pay", direction: "desc" }))).toEqual(expected);
+    expect(ids(sortAuditDriverRows(reversed, { key: "subtotal", direction: "desc" }))).toEqual(
+      expected,
+    );
   });
   it("two drivers with the same name sort by id under the Driver column", () => {
     const rows = [row("2", "Bob", "Stone"), row("1", "Bob", "Stone")];
@@ -150,17 +193,17 @@ describe("ties (R4)", () => {
   });
 });
 
-describe("Pay across currencies (D22)", () => {
+describe("Trips Subtotal and Paid across currencies (D22)", () => {
   it("compares the plain cents and ignores the currency", () => {
     const rows = [
-      row("usd", "A", "A", { payCents: 400000, payCurrency: "USD" }),
-      row("cad", "B", "B", { payCents: 500000, payCurrency: "CAD" }),
+      row("usd", "A", "A", { subtotalCents: 400000, payCurrency: "USD" }),
+      row("cad", "B", "B", { subtotalCents: 500000, payCurrency: "CAD" }),
     ];
-    expect(ids(sortAuditDriverRows(rows, { key: "pay", direction: "desc" }))).toEqual([
+    expect(ids(sortAuditDriverRows(rows, { key: "subtotal", direction: "desc" }))).toEqual([
       "cad",
       "usd",
     ]);
-    expect(ids(sortAuditDriverRows(rows, { key: "pay", direction: "asc" }))).toEqual([
+    expect(ids(sortAuditDriverRows(rows, { key: "subtotal", direction: "asc" }))).toEqual([
       "usd",
       "cad",
     ]);
@@ -174,20 +217,21 @@ describe("nextAuditSort (D20, R22)", () => {
       distance: "desc",
       time: "desc",
       trips: "desc",
-      pay: "desc",
+      subtotal: "desc",
+      paid: "desc",
     });
-    const start = { key: "pay", direction: "desc" } as const;
+    const start = { key: "subtotal", direction: "desc" } as const;
     expect(nextAuditSort(start, "driver")).toEqual({ key: "driver", direction: "asc" });
     expect(nextAuditSort(start, "distance")).toEqual({ key: "distance", direction: "desc" });
     expect(nextAuditSort(start, "trips")).toEqual({ key: "trips", direction: "desc" });
   });
   it("flips the direction on a click on the sorted column", () => {
-    expect(nextAuditSort({ key: "pay", direction: "desc" }, "pay")).toEqual({
-      key: "pay",
+    expect(nextAuditSort({ key: "subtotal", direction: "desc" }, "subtotal")).toEqual({
+      key: "subtotal",
       direction: "asc",
     });
-    expect(nextAuditSort({ key: "pay", direction: "asc" }, "pay")).toEqual({
-      key: "pay",
+    expect(nextAuditSort({ key: "subtotal", direction: "asc" }, "subtotal")).toEqual({
+      key: "subtotal",
       direction: "desc",
     });
     expect(nextAuditSort({ key: "driver", direction: "asc" }, "driver")).toEqual({
@@ -197,8 +241,8 @@ describe("nextAuditSort (D20, R22)", () => {
   });
   it("always leaves one sorted column", () => {
     let s = DEFAULT_AUDIT_SORT;
-    for (const key of ["driver", "driver", "time", "pay", "pay"] as const)
+    for (const key of ["driver", "driver", "time", "subtotal", "subtotal"] as const)
       s = nextAuditSort(s, key);
-    expect(s).toEqual({ key: "pay", direction: "asc" });
+    expect(s).toEqual({ key: "subtotal", direction: "asc" });
   });
 });

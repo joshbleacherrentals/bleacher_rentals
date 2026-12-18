@@ -80,10 +80,23 @@ type TrackerSeed = {
   type?: string | null;
   pickup?: string | null;
   dropoff?: string | null;
+  /** Undefined: the driver's group of the tracker's own week, made on the spot (spec 06 D2, D11). */
   group?: string | null;
   minutes?: number | null;
   meters?: number | null;
 };
+
+/** The Monday of the week of a `YYYY-MM-DD` date. */
+function mondayOf(date: string): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+}
+function sundayOf(date: string): string {
+  const d = new Date(`${mondayOf(date)}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 6);
+  return d.toISOString().slice(0, 10);
+}
 
 function addTracker(seed: TrackerSeed) {
   const t = {
@@ -96,11 +109,23 @@ function addTracker(seed: TrackerSeed) {
     type: null as string | null,
     pickup: null as string | null,
     dropoff: null as string | null,
-    group: null as string | null,
+    group: undefined as string | null | undefined,
     minutes: null as number | null,
     meters: null as number | null,
     ...seed,
   };
+  // Spec 06 D11: the driver page lists the trackers of the driver's weeks, taken by the group. A
+  // tracker made without a group gets the (unpaid) group of its driver and its own week.
+  if (t.group === undefined) {
+    const day = t.date ?? "2026-09-22";
+    t.group = `auto-${t.driver}-${mondayOf(day)}`;
+    sqlite
+      .prepare(
+        `insert or ignore into "WorkTrackerGroups" (id, driver_uuid, week_start, week_end, is_paid)
+         values (?, ?, ?, ?, 0)`,
+      )
+      .run(t.group, t.driver, mondayOf(day), sundayOf(day));
+  }
   sqlite
     .prepare(
       `insert into "WorkTrackers"
@@ -130,9 +155,9 @@ function addGroup(id: string, driver: string, weekStart: string, isPaid: number 
   sqlite
     .prepare(
       `insert into "WorkTrackerGroups" (id, driver_uuid, week_start, week_end, is_paid)
-       values (?, ?, ?, '2026-09-27', ?)`,
+       values (?, ?, ?, ?, ?)`,
     )
-    .run(id, driver, weekStart, isPaid);
+    .run(id, driver, weekStart, sundayOf(weekStart), isPaid);
 }
 
 function addBleacher(id: string, number: number) {
@@ -227,7 +252,7 @@ describe("which trackers are listed (D1)", () => {
       dropoff: { street: "9 Lake Rd", city: "Banff", stateProvince: "AB", zipPostal: "T2P 1A1" },
       driveMinutes: 144,
       distanceMeters: 34400,
-      payment: "none",
+      payment: "not_paid",
     });
     expect(idsOf("d1")).toEqual(["t2", "t1"]);
   });
@@ -311,18 +336,26 @@ describe("Paid / Not paid through the tracker's own group link (D2, R1, R5, A1)"
     expect(page("d1")[0].payment).toBe("not_paid");
   });
 
-  it("is none for a tracker with a null worktracker_group_uuid", () => {
+  it("does not list a tracker with a null worktracker_group_uuid (spec 06 D11)", () => {
     addGroup("g1", "d1", "2026-09-21", 1);
     addTracker({ id: "t1", group: null });
 
-    expect(page("d1")[0].payment).toBe("none");
+    expect(page("d1")).toEqual([]);
   });
 
-  it("is none for a tracker whose group row is not on the device", () => {
+  it("does not list a tracker whose group row is not on the device (spec 06 D11)", () => {
     addGroup("g1", "d1", "2026-09-21", 1);
     addTracker({ id: "t1", group: "g-missing" });
 
-    expect(page("d1")[0].payment).toBe("none");
+    expect(page("d1")).toEqual([]);
+  });
+
+  it("does not list a tracker of another driver's group", () => {
+    addGroup("g2", "d2", "2026-09-21", 1);
+    addTracker({ id: "t1", driver: "d1", group: "g2" });
+
+    expect(page("d1")).toEqual([]);
+    expect(page("d2").map((r) => r.id)).toEqual(["t1"]);
   });
 
   it("follows the linked group and nothing else", () => {
@@ -330,11 +363,11 @@ describe("Paid / Not paid through the tracker's own group link (D2, R1, R5, A1)"
     addGroup("g-paid", "d1", "2026-09-21", 1);
     addGroup("g-linked", "d1", "2026-09-21", 0);
     addTracker({ id: "t1", date: "2026-09-22", group: "g-linked" });
-    // No link at all, although a paid group of its driver and week exists.
+    // No link at all, although a paid group of its driver and week exists: not listed.
     addTracker({ id: "t2", date: "2026-09-23", group: null });
 
     const byId = Object.fromEntries(page("d1").map((r) => [r.id, r.payment]));
-    expect(byId).toEqual({ t1: "not_paid", t2: "none" });
+    expect(byId).toEqual({ t1: "not_paid" });
   });
 
   it("gives two trackers linked to one group the same status, without repeating a row", () => {
@@ -382,7 +415,8 @@ describe("a missing part leaves the tracker listed (R6)", () => {
         dropoff: null,
         driveMinutes: null,
         distanceMeters: null,
-        payment: "none",
+        // The tracker is listed through its group, which here is unpaid.
+        payment: "not_paid",
       },
     ]);
   });
@@ -412,46 +446,58 @@ describe("no driver chosen", () => {
   });
 });
 
-describe("the date range (spec 05, D8, D15)", () => {
+describe("the date range: whole weeks (spec 06 D3, D11)", () => {
+  // Weeks (Monday-Sunday): a Oct 19-25, b and c Nov 2-8 (the Tuesday and the Wednesday), d Nov
+  // 16-22, e Nov 30-Dec 6, f Dec 14-20.
   beforeEach(() => {
-    addTracker({ id: "before", date: "2026-10-31" });
-    addTracker({ id: "first", date: "2026-11-01" });
-    addTracker({ id: "mid", date: "2026-11-15" });
-    addTracker({ id: "last", date: "2026-11-30" });
-    addTracker({ id: "after", date: "2026-12-01" });
-    addTracker({ id: "other-driver", driver: "d2", date: "2026-11-15" });
+    addTracker({ id: "a", date: "2026-10-20" });
+    addTracker({ id: "b", date: "2026-11-03" });
+    addTracker({ id: "c", date: "2026-11-04" });
+    addTracker({ id: "d", date: "2026-11-18" });
+    addTracker({ id: "e", date: "2026-12-02" });
+    addTracker({ id: "f", date: "2026-12-15" });
+    addTracker({ id: "other-driver", driver: "d2", date: "2026-11-18" });
   });
-  const NOVEMBER: Range = { from: "2026-11-01", to: "2026-11-30" };
+  const CUT: Range = { from: "2026-11-04", to: "2026-11-18" };
 
-  it("lists only the trackers inside the range, both ends included", () => {
-    expect(idsOf("d1", 1, 25, NOVEMBER)).toEqual(["last", "mid", "first"]);
+  it("lists the whole week that the range cuts, trackers dated before From included", () => {
+    // b is dated Nov 3, before From, but its week (Nov 2-8) has days in the range.
+    expect(idsOf("d1", 1, 25, CUT)).toEqual(["d", "c", "b"]);
+  });
+
+  it("lists a week when any of its seven days is in the range, ends included", () => {
+    expect(idsOf("d1", 1, 25, { from: "2026-11-08", to: "2026-11-08" })).toEqual(["c", "b"]);
+    expect(idsOf("d1", 1, 25, { from: "2026-11-02", to: "2026-11-02" })).toEqual(["c", "b"]);
+    expect(idsOf("d1", 1, 25, { from: "2026-11-09", to: "2026-11-15" })).toEqual([]);
   });
 
   it("with only From there is no upper limit, with only To no lower one", () => {
-    expect(idsOf("d1", 1, 25, { from: "2026-11-15", to: null })).toEqual(["after", "last", "mid"]);
-    expect(idsOf("d1", 1, 25, { from: null, to: "2026-11-01" })).toEqual(["first", "before"]);
+    expect(idsOf("d1", 1, 25, { from: "2026-12-03", to: null })).toEqual(["f", "e"]);
+    expect(idsOf("d1", 1, 25, { from: null, to: "2026-10-25" })).toEqual(["a"]);
   });
 
   it("counts the same trackers the page lists", () => {
-    expect(countOf("d1", NOVEMBER)).toEqual([{ total: 3 }]);
-    expect(countOf("d1", { from: "2026-11-15", to: null })).toEqual([{ total: 3 }]);
-    expect(countOf("d1", ALL_TIME)).toEqual([{ total: 5 }]);
+    expect(countOf("d1", CUT)).toEqual([{ total: 3 }]);
+    expect(countOf("d1", { from: "2026-12-03", to: null })).toEqual([{ total: 2 }]);
+    expect(countOf("d1", ALL_TIME)).toEqual([{ total: 6 }]);
     expect(countOf("d1", { from: "2027-01-01", to: null })).toEqual([{ total: 0 }]);
   });
 
-  it("pages inside the range: the total is the range's, not the driver's", () => {
-    expect(idsOf("d1", 1, 2, NOVEMBER)).toEqual(["last", "mid"]);
-    expect(idsOf("d1", 2, 2, NOVEMBER)).toEqual(["first"]);
-    expect(idsOf("d1", 3, 2, NOVEMBER)).toEqual([]);
+  it("pages inside the range: the total is the listed weeks', not the driver's", () => {
+    expect(idsOf("d1", 1, 2, CUT)).toEqual(["d", "c"]);
+    expect(idsOf("d1", 2, 2, CUT)).toEqual(["b"]);
+    expect(idsOf("d1", 3, 2, CUT)).toEqual([]);
   });
 
-  it("never lists a tracker with no date, with or without a range, and never counts it", () => {
-    addTracker({ id: "nodate", date: null });
+  it("lists a tracker by its group, whatever its own date (and even with no date)", () => {
+    addGroup("g-long", "d1", "2026-11-02", 0);
+    addTracker({ id: "late", date: "2026-12-30", group: "g-long" });
+    addTracker({ id: "nodate", date: null, group: "g-long" });
 
-    expect(idsOf("d1")).not.toContain("nodate");
-    expect(idsOf("d1", 1, 25, NOVEMBER)).not.toContain("nodate");
-    expect(countOf("d1", ALL_TIME)).toEqual([{ total: 5 }]);
-    expect(countOf("d1", NOVEMBER)).toEqual([{ total: 3 }]);
+    expect(idsOf("d1", 1, 25, { from: "2026-11-02", to: "2026-11-02" })).toContain("late");
+    expect(idsOf("d1", 1, 25, { from: "2026-11-02", to: "2026-11-02" })).toContain("nodate");
+    // The week of Nov 2-8 holds b, c, late and nodate.
+    expect(countOf("d1", { from: "2026-11-02", to: "2026-11-02" })).toEqual([{ total: 4 }]);
   });
 
   it("an inverted range lists and counts nothing", () => {
@@ -461,8 +507,8 @@ describe("the date range (spec 05, D8, D15)", () => {
   });
 
   it("the page's rows and the count agree for the same range (the Trips figure of the table)", () => {
-    const total = (countOf("d1", NOVEMBER)[0] as { total: number }).total;
-    expect(idsOf("d1", 1, 100, NOVEMBER)).toHaveLength(total);
+    const total = (countOf("d1", CUT)[0] as { total: number }).total;
+    expect(idsOf("d1", 1, 100, CUT)).toHaveLength(total);
   });
 });
 
@@ -489,14 +535,17 @@ describe("the export query (every tracker in the range)", () => {
     addTracker({ id: "c", date: "2026-09-30" });
     addTracker({ id: "other", driver: "d2", date: "2026-09-15" });
 
+    // The range cuts no week here: Sep 14-20 and Sep 28-Oct 4 are listed whole.
     expect(exportIds("d1", { from: "2026-09-15", to: "2026-09-30" })).toEqual(["c", "b"]);
   });
 
-  it("never lists a tracker with no date, and lists nothing for no driver", () => {
-    addTracker({ id: "nodate", date: null });
-    addTracker({ id: "dated", date: "2026-09-01" });
+  it("lists a tracker by its group (dated or not), and lists nothing for no driver", () => {
+    addGroup("g1", "d1", "2026-08-31", 0);
+    addTracker({ id: "nodate", date: null, group: "g1" });
+    addTracker({ id: "dated", date: "2026-09-01", group: "g1" });
+    addTracker({ id: "no-group", date: "2026-09-02", group: null });
 
-    expect(exportIds("d1")).toEqual(["dated"]);
+    expect(exportIds("d1").sort()).toEqual(["dated", "nodate"]);
     expect(exportIds(null)).toEqual([]);
   });
 

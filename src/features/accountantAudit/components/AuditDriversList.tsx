@@ -3,15 +3,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useRegisterCsvExport } from "@/components/csvExport/CsvExport";
-import { useAuditDriverTotals } from "../hooks/useAuditDriverTotals";
+import { useAuditWeeks } from "../hooks/useAuditWeeks";
 import { auditDriversCsvPrefix, buildAuditDriversCsv } from "../utils/auditCsv";
-import { filterAuditDriverRows, type AuditDriverRow } from "../utils/auditDriverRows";
+import {
+  filterAuditDriverRows,
+  toggleOpenDriver,
+  type AuditDriverRow,
+} from "../utils/auditDriverRows";
 import type { AuditRange } from "../utils/auditRange";
 import { nextAuditSort, sortAuditDriverRows, type AuditSortKey } from "../utils/auditSort";
 import {
   parseAuditSearch,
   parseAuditSort,
-  withAuditDriver,
   withAuditSearch,
   withAuditSort,
 } from "../utils/auditUrlState";
@@ -42,7 +45,7 @@ function Message({ children, alert }: { children: string; alert?: boolean }) {
 /**
  * The list of the Audit tab (no `driver` in the URL): the search bar and the range controls above
  * the drivers table. The search filters the loaded rows at once and goes into the URL after a pause
- * (R6); the header click writes the sort (R21); a row opens the driver page (R5). No KPI cards, no
+ * (R6); the header click writes the sort (R21); a row opens its weeks (spec 06 D7); the name is not a link any more. No KPI cards, no
  * pager. docs/specs/accountant-audit-05-drivers-table.md §2.3.
  */
 export function AuditDriversList({ range, onRangeChange, isInverted }: Props) {
@@ -52,10 +55,15 @@ export function AuditDriversList({ range, onRangeChange, isInverted }: Props) {
 
   const sort = parseAuditSort(searchParams);
   const urlText = parseAuditSearch(searchParams);
-  const { rows, isLoading, error } = useAuditDriverTotals(range);
+  const { rows, isLoading, error } = useAuditWeeks(range);
 
   // The box shows what was typed; the URL gets it after a pause.
   const [text, setText] = useState(urlText);
+  // Spec 06 D7: the open drivers are plain state, not in the URL: a reload or a return from the
+  // driver page shows them all closed. Any number can be open.
+  const [openDrivers, setOpenDrivers] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleDriver = (driverUuid: string) =>
+    setOpenDrivers((current) => toggleOpenDriver(current, driverUuid));
   const written = useRef(urlText); // the last text this list wrote, or read from the URL
   const currentParams = () => new URLSearchParams(searchParams.toString());
 
@@ -89,14 +97,6 @@ export function AuditDriversList({ range, onRangeChange, isInverted }: Props) {
       scroll: false,
     });
 
-  // D9, R5: the driver page keeps every parameter, the latest typed text included, and starts at
-  // its page 1.
-  const getRowHref = (row: AuditDriverRow) =>
-    `${pathname}?${withAuditDriver(
-      new URLSearchParams(withAuditSearch(currentParams(), text)),
-      row.driverUuid,
-    )}`;
-
   const visible = useMemo(
     () => sortAuditDriverRows(filterAuditDriverRows(rows, text), sort),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -124,7 +124,8 @@ export function AuditDriversList({ range, onRangeChange, isInverted }: Props) {
         rows={visible}
         sort={sort}
         onSort={handleSort}
-        getRowHref={getRowHref}
+        openDrivers={openDrivers}
+        onToggle={toggleDriver}
         emptyMessage={rows.length === 0 ? "No driver data for this range." : "No driver found."}
       />
     );

@@ -1,9 +1,11 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { DateTime } from "luxon";
 
 /**
  * The drivers table of the Audit tab as an accountant sees it
- * (docs/specs/accountant-audit-05-drivers-table.md §3, S1 to S12 and S15 to S18).
+ * (docs/specs/accountant-audit-05-drivers-table.md §3, S1 to S12 and S15 to S18, changed by
+ * accountant-audit-06-weeks-under-driver.md: Trips Subtotal and Paid replace Pay, a row opens its
+ * weeks, the name opens the driver page). The weeks are auditWeeks.accountant.spec.ts.
  *
  * Written, not run locally (project rule). This project only exists once E2E_ACCOUNTANT_EMAIL is
  * configured (see playwright.config.ts). Nothing is written. Scenarios that need seed data (a
@@ -16,18 +18,31 @@ const list = (page: Page) => page.getByTestId("audit-drivers-list");
 const driverRows = (page: Page) => page.getByTestId("audit-driver-row");
 const NO_LIMIT = "/accountant?tab=audit&from=&to=";
 
+/**
+ * Opens the driver page of a row of the drivers table by its URL, keeping every other parameter.
+ * The name is no longer a link (spec 06, amended 2026-12-18), so the id is read from the row.
+ */
+async function openDriver(page: Page, row: Locator) {
+  const id = await row.getAttribute("data-driver-uuid");
+  const url = new URL(page.url());
+  url.searchParams.set("driver", id ?? "");
+  await page.goto(url.pathname + url.search);
+}
+
 async function loaded(page: Page) {
   await expect(list(page)).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText("Loading drivers...")).toHaveCount(0, { timeout: 60_000 });
 }
 
-/** The text of one column of the table (0 Driver, 1 Distance, 2 Drive Time, 3 Trips, 4 Pay). */
+/** One column of the table (0 Driver, 1 Distance, 2 Drive Time, 3 Trips, 4 Trips Subtotal, 5 Paid). */
 const column = (page: Page, n: number) => driverRows(page).locator(`td:nth-child(${n + 1})`);
 
 const payNumber = (text: string) => Number(/\$([\d,]+\.\d{2})/.exec(text)?.[1].replace(/,/g, ""));
 
 test.describe("Audit drivers table (accountant)", () => {
-  test("S1: opens on This month, no KPI cards, no select, Pay largest first", async ({ page }) => {
+  test("S1: opens on This month, no KPI cards, no select, Trips Subtotal largest first", async ({
+    page,
+  }) => {
     await page.goto("/accountant?tab=audit");
     await loaded(page);
 
@@ -35,19 +50,21 @@ test.describe("Audit drivers table (accountant)", () => {
     await expect.poll(() => params(page).get("from")).toBe(now.startOf("month").toISODate());
     expect(params(page).get("to")).toBe(now.endOf("month").toISODate());
 
-    expect(await list(page).locator("thead th").allTextContents()).toEqual([
+    // The header buttons: a total sits under two of them, outside the button.
+    expect(await list(page).locator("thead th button").allTextContents()).toEqual([
       "Driver",
       "Distance",
       "Drive Time",
       "Trips",
-      "Pay",
+      "Trips Subtotal",
+      "Paid",
     ]);
     await expect(page.getByText("Total Distance")).toHaveCount(0);
     await expect(page.getByText("Maintenance Cost")).toHaveCount(0);
     await expect(page.getByText("Choose a driver", { exact: true })).toHaveCount(0);
     await expect(page.getByLabel("Period")).toHaveValue("this_month");
     await expect(page.getByLabel("Period")).toBeVisible();
-    await expect(page.getByRole("columnheader", { name: "Pay" })).toHaveAttribute(
+    await expect(page.getByRole("columnheader", { name: /^Trips Subtotal/ })).toHaveAttribute(
       "aria-sort",
       "descending",
     );
@@ -133,15 +150,16 @@ test.describe("Audit drivers table (accountant)", () => {
     await expect(driverRows(page)).toHaveCount(0);
   });
 
-  test("S6: a click on a row opens the driver page and keeps the dates and the search", async ({
+  test("S6: the driver page opens by its URL and keeps the dates and the search; the name is no link", async ({
     page,
   }) => {
     await page.goto(NO_LIMIT + "&asearch=");
     await loaded(page);
     test.skip((await driverRows(page).count()) === 0, "No driver with trackers in the seed.");
 
-    // Any cell of the row, not only the name.
-    await column(page, 3).first().click();
+    // The name is plain text (amended 2026-12-18): the row opens its weeks, not the driver page.
+    await expect(driverRows(page).first().getByRole("link")).toHaveCount(0);
+    await openDriver(page, driverRows(page).first());
 
     await expect.poll(() => params(page).get("driver")).toBeTruthy();
     expect(params(page).get("from")).toBe("");
@@ -152,27 +170,6 @@ test.describe("Audit drivers table (accountant)", () => {
     await expect(page.getByLabel("Period")).toBeVisible();
     await expect(page.getByTestId("audit-drivers-list")).toHaveCount(0);
     await expect(page.getByText("Choose a driver", { exact: true })).toHaveCount(0);
-  });
-
-  test("S6: only trackers inside the range are listed on the driver page", async ({ page }) => {
-    await page.goto(`/accountant?tab=audit&from=2000-01-01&to=${DateTime.now().toISODate()}`);
-    await loaded(page);
-    test.skip((await driverRows(page).count()) === 0, "No driver with trackers in the seed.");
-    const from = "2000-01-01";
-    const to = DateTime.now().toISODate()!;
-
-    await driverRows(page).first().getByRole("link").click();
-    await expect(page.getByTestId("audit-table")).toBeVisible({ timeout: 60_000 });
-    await expect(page.getByText("Loading work trackers...")).toHaveCount(0, { timeout: 60_000 });
-
-    const dates = (
-      await page.getByTestId("audit-table").locator("tbody tr td:nth-child(2)").allTextContents()
-    )
-      .map((t) => t.trim())
-      .filter((t) => /^\d{4}-\d{2}-\d{2}$/.test(t));
-    for (const date of dates) {
-      expect(date >= from && date <= to).toBe(true);
-    }
   });
 
   test("S7: the browser's Back button returns to the table with the same dates and search", async ({
@@ -186,7 +183,7 @@ test.describe("Audit drivers table (accountant)", () => {
     await page.getByTestId("audit-search").fill(needle);
     await expect.poll(() => params(page).get("asearch")).toBe(needle);
 
-    await driverRows(page).first().getByRole("link").click();
+    await openDriver(page, driverRows(page).first());
     await expect(page.getByTestId("audit-back")).toBeVisible({ timeout: 60_000 });
 
     await page.goBack();
@@ -203,7 +200,7 @@ test.describe("Audit drivers table (accountant)", () => {
     await loaded(page);
     test.skip((await driverRows(page).count()) === 0, "No driver with trackers in the seed.");
 
-    await driverRows(page).first().getByRole("link").click();
+    await openDriver(page, driverRows(page).first());
     await expect(page.getByTestId("audit-back")).toBeVisible({ timeout: 60_000 });
     await page.getByTestId("audit-back").click();
 
@@ -217,7 +214,7 @@ test.describe("Audit drivers table (accountant)", () => {
     await page.goto(NO_LIMIT);
     await loaded(page);
     test.skip((await driverRows(page).count()) === 0, "No driver with trackers in the seed.");
-    await driverRows(page).first().getByRole("link").click();
+    await openDriver(page, driverRows(page).first());
     await expect(page.getByTestId("audit-back")).toBeVisible({ timeout: 60_000 });
     await page.goto(page.url() + "&apage=2");
     await expect(page.getByTestId("audit-back")).toBeVisible({ timeout: 60_000 });
@@ -228,12 +225,11 @@ test.describe("Audit drivers table (accountant)", () => {
     expect(params(page).get("from")).toBe(DateTime.now().startOf("year").toISODate());
   });
 
-  test("S10: a driver link with no dates is given This month's dates", async ({ page }) => {
+  test("S10: a driver URL with no dates is given This month's dates", async ({ page }) => {
     await page.goto(NO_LIMIT);
     await loaded(page);
     test.skip((await driverRows(page).count()) === 0, "No driver with trackers in the seed.");
-    const href = (await driverRows(page).first().getByRole("link").getAttribute("href")) ?? "";
-    const driver = new URL(href, "http://localhost").searchParams.get("driver");
+    const driver = await driverRows(page).first().getAttribute("data-driver-uuid");
 
     await page.goto(`/accountant?tab=audit&driver=${driver}`);
 
@@ -252,7 +248,7 @@ test.describe("Audit drivers table (accountant)", () => {
     test.skip((await driverRows(page).count()) === 0, "No driver with trackers in the seed.");
     const trips = Number((await column(page, 3).first().innerText()).trim());
 
-    await driverRows(page).first().getByRole("link").click();
+    await openDriver(page, driverRows(page).first());
     await expect(page.getByTestId("audit-table")).toBeVisible({ timeout: 60_000 });
     await expect(page.getByText("Loading work trackers...")).toHaveCount(0, { timeout: 60_000 });
 
@@ -264,31 +260,6 @@ test.describe("Audit drivers table (accountant)", () => {
     expect(total).toBe(trips);
   });
 
-  test("S11: for one whole year a row equals the same driver on /driver-scorecard", async ({
-    page,
-  }) => {
-    const year = DateTime.now().year;
-    await page.goto(`/accountant?tab=audit&from=${year}-01-01&to=${year}-12-31`);
-    await loaded(page);
-    test.skip((await driverRows(page).count()) === 0, `No driver with trackers in ${year}.`);
-    const row = driverRows(page).first();
-    const name = (await row.locator("td").nth(0).innerText()).trim();
-    const distance = (await row.locator("td").nth(1).innerText()).trim();
-    const time = (await row.locator("td").nth(2).innerText()).trim();
-    const trips = (await row.locator("td").nth(3).innerText()).trim();
-    const pay = (await row.locator("td").nth(4).innerText()).trim();
-
-    await page.goto(`/driver-scorecard?year=${year}`);
-    const scoreRow = page.locator("tbody tr").filter({ hasText: name }).first();
-    await expect(scoreRow).toBeVisible({ timeout: 60_000 });
-
-    const km = /^([\d,]+\.\d) km/.exec(distance)?.[1];
-    await expect(scoreRow.locator("td").nth(2)).toContainText(`${km} km`);
-    await expect(scoreRow.locator("td").nth(3)).toHaveText(time);
-    await expect(scoreRow.locator("td").nth(4)).toHaveText(trips);
-    await expect(scoreRow.locator("td").nth(5)).toHaveText(pay.replace(/ (USD|CAD)$/, ""));
-  });
-
   test("S12: a driver id that does not exist is removed from the URL", async ({ page }) => {
     await page.goto(`${NO_LIMIT}&driver=00000000-0000-0000-0000-000000000000`);
 
@@ -296,7 +267,7 @@ test.describe("Audit drivers table (accountant)", () => {
     await loaded(page);
   });
 
-  test("S15: a click on a header sorts, flips, and Pay brings back the opening order", async ({
+  test("S15: a click on a header sorts, flips, and Trips Subtotal brings back the opening order", async ({
     page,
   }) => {
     await page.goto(NO_LIMIT);
@@ -322,7 +293,7 @@ test.describe("Audit drivers table (accountant)", () => {
     const trips = (await column(page, 3).allInnerTexts()).map(Number);
     expect(trips).toEqual([...trips].sort((a, b) => b - a));
 
-    await page.getByTestId("audit-sort-pay").click();
+    await page.getByTestId("audit-sort-subtotal").click();
     await expect.poll(() => params(page).has("asort")).toBe(false);
     expect(params(page).has("adir")).toBe(false);
   });
@@ -336,14 +307,14 @@ test.describe("Audit drivers table (accountant)", () => {
     await page.getByTestId("audit-sort-driver").click();
     await expect.poll(() => params(page).get("asort")).toBe("driver");
 
-    await driverRows(page).first().getByRole("link").click();
+    await openDriver(page, driverRows(page).first());
     await expect(page.getByTestId("audit-back")).toBeVisible({ timeout: 60_000 });
     await page.goBack();
     await loaded(page);
     expect(params(page).get("asort")).toBe("driver");
     expect(params(page).get("adir")).toBe("asc");
 
-    await driverRows(page).first().getByRole("link").click();
+    await openDriver(page, driverRows(page).first());
     await expect(page.getByTestId("audit-back")).toBeVisible({ timeout: 60_000 });
     await page.getByTestId("audit-back").click();
     await loaded(page);
@@ -362,15 +333,17 @@ test.describe("Audit drivers table (accountant)", () => {
     for (const text of await column(page, 2).allInnerTexts()) {
       expect(text.trim()).toMatch(/^(—|\d+m|\d+h( \d+m)?)$/);
     }
-    for (const text of await column(page, 4).allInnerTexts()) {
-      expect(text.trim()).toMatch(/^\$[\d,]+\.\d{2} (USD|CAD)$/);
+    for (const n of [4, 5]) {
+      for (const text of await column(page, n).allInnerTexts()) {
+        expect(text.trim()).toMatch(/^\$[\d,]+\.\d{2} (USD|CAD)$/);
+      }
     }
   });
 
-  test("S18: Pay sorts on the plain number, whatever the currency", async ({ page }) => {
+  test("S18: Trips Subtotal sorts on the plain number, whatever the currency", async ({ page }) => {
     await page.goto(NO_LIMIT);
     await loaded(page);
-    const pays = await column(page, 4).allInnerTexts();
+    const pays = await column(page, 4).allInnerTexts(); // Trips Subtotal
     test.skip(
       !(pays.some((t) => t.endsWith("USD")) && pays.some((t) => t.endsWith("CAD"))),
       "The seed has no USD driver and CAD driver together.",

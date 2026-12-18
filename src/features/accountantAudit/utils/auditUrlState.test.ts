@@ -195,8 +195,8 @@ describe("parseAuditSort (R21)", () => {
     expect(AUDIT_SORT_PARAM).toBe("asort");
     expect(AUDIT_DIR_PARAM).toBe("adir");
   });
-  it("is Pay, largest first when both are missing", () => {
-    expect(p("tab=audit")).toEqual({ key: "pay", direction: "desc" });
+  it("is Trips Subtotal, largest first when both are missing", () => {
+    expect(p("tab=audit")).toEqual({ key: "subtotal", direction: "desc" });
   });
   it("reads both", () => {
     expect(p("asort=driver&adir=asc")).toEqual({ key: "driver", direction: "asc" });
@@ -204,12 +204,16 @@ describe("parseAuditSort (R21)", () => {
   });
   it("reads each parameter on its own, the missing one as the opening value", () => {
     expect(p("asort=distance")).toEqual({ key: "distance", direction: "desc" });
-    expect(p("adir=asc")).toEqual({ key: "pay", direction: "asc" });
+    expect(p("adir=asc")).toEqual({ key: "subtotal", direction: "asc" });
+  });
+  it("reads the retired value pay (before spec 06) as the opening sort", () => {
+    expect(p("asort=pay&adir=asc")).toEqual({ key: "subtotal", direction: "asc" });
+    expect(p("asort=paid")).toEqual({ key: "paid", direction: "desc" });
   });
   it("reads an unknown value as the opening value of that parameter", () => {
-    expect(p("asort=bogus&adir=asc")).toEqual({ key: "pay", direction: "asc" });
+    expect(p("asort=bogus&adir=asc")).toEqual({ key: "subtotal", direction: "asc" });
     expect(p("asort=driver&adir=sideways")).toEqual({ key: "driver", direction: "desc" });
-    expect(p("asort=&adir=")).toEqual({ key: "pay", direction: "desc" });
+    expect(p("asort=&adir=")).toEqual({ key: "subtotal", direction: "desc" });
   });
 });
 
@@ -217,7 +221,7 @@ describe("withAuditSort (D21, R21)", () => {
   const w = (q: string, sort: Parameters<typeof withAuditSort>[1]) =>
     new URLSearchParams(withAuditSort(new URLSearchParams(q), sort));
   it("leaves both out for the opening sort and removes earlier ones", () => {
-    const out = w("tab=audit&asort=driver&adir=asc", { key: "pay", direction: "desc" });
+    const out = w("tab=audit&asort=driver&adir=asc", { key: "subtotal", direction: "desc" });
     expect(out.has("asort")).toBe(false);
     expect(out.has("adir")).toBe(false);
     expect(out.get("tab")).toBe("audit");
@@ -228,7 +232,7 @@ describe("withAuditSort (D21, R21)", () => {
     expect(out.get("adir")).toBe("asc");
   });
   it("writes only the part that differs", () => {
-    const flipped = w("tab=audit", { key: "pay", direction: "asc" });
+    const flipped = w("tab=audit", { key: "subtotal", direction: "asc" });
     expect(flipped.has("asort")).toBe(false);
     expect(flipped.get("adir")).toBe("asc");
     const other = w("tab=audit", { key: "trips", direction: "desc" });
