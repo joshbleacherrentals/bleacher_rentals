@@ -3,13 +3,14 @@ import { buildFlakes, FLAKE_COUNT, isChristmasSeason } from "./christmasHeader.l
 
 describe("isChristmasSeason", () => {
   it.each([
-    ["2026-12-01T12:00:00", true],
-    ["2026-12-17T12:00:00", true],
+    ["2026-12-19T23:59:00", false],
+    ["2026-12-20T00:00:00", true],
+    ["2026-12-25T12:00:00", true],
     ["2026-12-31T23:59:00", true],
     ["2027-01-01T00:00:00", true],
-    ["2027-01-06T23:59:00", true],
-    ["2027-01-07T00:00:00", false],
-    ["2026-11-30T23:59:00", false],
+    ["2027-01-14T23:59:00", true],
+    ["2027-01-15T00:00:00", false],
+    ["2026-12-01T12:00:00", false],
     ["2026-07-04T12:00:00", false],
   ])("%s -> %s", (iso, expected) => {
     expect(isChristmasSeason(new Date(iso))).toBe(expected);

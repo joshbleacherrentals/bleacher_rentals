@@ -3,10 +3,11 @@
  * The numbers are fixed (no Math.random) so the header looks the same on the server and the client.
  */
 
-/** The festive header runs from 1 December to 6 January (local time). */
+/** The festive header runs from 20 December to 14 January, both days included (local time). */
 export function isChristmasSeason(date: Date): boolean {
   const month = date.getMonth(); // 0 = January
-  return month === 11 || (month === 0 && date.getDate() <= 6);
+  const day = date.getDate();
+  return (month === 11 && day >= 20) || (month === 0 && day <= 14);
 }
 
 export type Flake = {

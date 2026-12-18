@@ -4,7 +4,7 @@ import { buildFlakes } from "../christmasHeader.logic";
 const FLAKES = buildFlakes();
 
 /**
- * Everything festive that lives on the header itself: a snow drift on the top edge, falling
+ * Everything festive that lives on the header itself: a snow drift lying on the bottom edge, falling
  * flakes and the greeting. It is purely
  * decorative: no pointer events, hidden from screen readers. The parent `<header>` must be
  * `relative`.
@@ -40,12 +40,12 @@ export function ChristmasHeaderDecor() {
         ))}
       </div>
 
-      {/* Snow drift lying on the top edge, thicker at the corners. */}
+      {/* Snow drift lying on the bottom edge (the top-edge shape turned 180°), thicker at the corners. */}
       <svg
         aria-hidden="true"
         viewBox="0 0 1440 18"
         preserveAspectRatio="none"
-        className="pointer-events-none absolute left-0 top-0 h-[8px] w-full drop-shadow-[0_1px_1px_rgba(5,20,40,0.35)]"
+        className="pointer-events-none absolute bottom-0 left-0 h-[8px] w-full rotate-180 drop-shadow-[0_1px_1px_rgba(5,20,40,0.35)]"
       >
         <path
           d="M0 0 V15 C40 19 70 10 110 12 S180 17 230 10 S300 6 360 9 S440 4 520 5 S640 3 720 4 S840 3 920 4 S1040 4 1120 5 S1200 8 1260 9 S1340 17 1390 13 S1430 16 1440 14 V0 Z"
