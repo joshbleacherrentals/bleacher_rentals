@@ -1,4 +1,5 @@
 import { sql, type Kysely } from "kysely";
+import { CodeXml } from "lucide-react";
 import type { PowerSyncDB } from "@/lib/powersync/AppSchema";
 import type { ConversationRef } from "../types";
 import type { ConversationKindAdapter, NewMessageNotification } from "./types";
@@ -61,7 +62,9 @@ function notifyNewMessage(conversationUuid: string, notification: NewMessageNoti
 
 export const backlogKind: ConversationKindAdapter<"backlog"> = {
   kind: "backlog",
-  label: "Backlog",
+  topic: "Backlog",
+  // The same icon as the developer roadmap in the header's product menu.
+  icon: CodeXml,
   untitled: "Untitled ticket",
   description: "Chat for this ticket. Every subscriber gets an email for each message.",
   // The ticket modal opens any ticket by id, a sprint task included.

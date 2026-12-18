@@ -1,4 +1,5 @@
 import type { Kysely, SelectQueryBuilder } from "kysely";
+import type { LucideIcon } from "lucide-react";
 import type { PowerSyncDB } from "@/lib/powersync/AppSchema";
 import type { ConversationKind } from "../types";
 
@@ -33,8 +34,10 @@ export type MentionNotification = {
  */
 export type ConversationKindAdapter<K extends ConversationKind = ConversationKind> = {
   kind: K;
-  /** The tag next to the title in the conversation list; none for the event chat. */
-  label?: string;
+  /** The topic's name: the rail's tooltip and the list's heading on Messages → Internal. */
+  topic: string;
+  /** The topic's icon: on the rail, the list's heading, and each row of the All list. */
+  icon: LucideIcon;
   /** Shown when the parent has no title. */
   untitled: string;
   /** The line under the chat's heading. */

@@ -486,7 +486,7 @@ export function ConversationChat({
         className,
       )}
     >
-      <div className="px-4 py-3 border-b bg-gray-50 flex-shrink-0 flex items-start justify-between gap-3">
+      <div className="px-4 py-3 border-b bg-white flex-shrink-0 flex items-start justify-between gap-3">
         <div>
           <h3 className="text-sm font-semibold text-gray-800">Internal discussion</h3>
           <p className="text-xs text-gray-500 mt-0.5">{kind.description}</p>
@@ -716,7 +716,7 @@ export function ConversationChat({
           />
         </>
       ) : (
-        <div className="px-4 py-3 border-t bg-gray-50 text-xs text-gray-500 text-center flex-shrink-0">
+        <div className="px-4 py-3 border-t bg-white text-xs text-gray-500 text-center flex-shrink-0">
           Join the chat to send messages.
         </div>
       )}

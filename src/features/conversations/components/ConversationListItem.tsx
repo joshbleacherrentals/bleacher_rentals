@@ -8,6 +8,8 @@ import { ConversationContextMenu } from "./ConversationContextMenu";
 
 type Props = {
   conversation: ChatConversation;
+  /** In the All list, each row shows its kind's icon. */
+  showKindIcon?: boolean;
   isActive: boolean;
   canManageMembers: boolean;
   actionsDisabled?: boolean;
@@ -18,6 +20,7 @@ type Props = {
 
 export function ConversationListItem({
   conversation,
+  showKindIcon = false,
   isActive,
   canManageMembers,
   actionsDisabled = false,
@@ -25,7 +28,8 @@ export function ConversationListItem({
   onChatMembers,
   onMarkUnread,
 }: Props) {
-  const kindLabel = conversationKinds[conversation.kind].label;
+  const kind = conversationKinds[conversation.kind];
+  const KindIcon = kind.icon;
   const timeLabel = DateTime.fromISO(conversation.latestMessageAt).toRelative() ?? "";
 
   return (
@@ -44,7 +48,7 @@ export function ConversationListItem({
             : conversation.hasUnreadMention
               ? "bg-amber-50 hover:bg-amber-100 border-l-2 border-l-amber-400"
               : conversation.hasUnread
-                ? "bg-gray-50 hover:bg-gray-100 border-l-2 border-l-blue-300"
+                ? "hover:bg-gray-50 border-l-2 border-l-blue-300"
                 : "hover:bg-gray-50 border-l-2 border-l-transparent",
         ].join(" ")}
       >
@@ -55,10 +59,11 @@ export function ConversationListItem({
               : "font-medium text-gray-800"
           }`}
         >
-          {kindLabel && (
-            <span className="mr-1.5 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-gray-600">
-              {kindLabel}
-            </span>
+          {showKindIcon && (
+            <KindIcon
+              aria-label={kind.topic}
+              className="mr-1.5 inline-block size-3.5 -translate-y-px text-gray-400"
+            />
           )}
           {conversation.title}
         </p>

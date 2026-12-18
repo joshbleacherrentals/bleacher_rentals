@@ -1,3 +1,4 @@
+import { FileText } from "lucide-react";
 import { sql, type Kysely } from "kysely";
 import type { PowerSyncDB } from "@/lib/powersync/AppSchema";
 import type { ConversationRef } from "../types";
@@ -66,6 +67,9 @@ function notifyMentions(conversationUuid: string, notification: MentionNotificat
 
 export const eventKind: ConversationKindAdapter<"event"> = {
   kind: "event",
+  topic: "Events",
+  // The same icon as Quotes & Bookings in the sidebar.
+  icon: FileText,
   untitled: "Untitled event",
   description: "Team-only chat for this event. Not visible to clients.",
   openLink: (conversationUuid) => ({
