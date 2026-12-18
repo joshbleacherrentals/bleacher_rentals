@@ -110,6 +110,11 @@ VALUES ('CV', 'Driver', 'cv_driver@test.com', 'clerk_cv_driver', false, false)
 RETURNING id AS user_driver \gset
 INSERT INTO public."Drivers" (user_uuid, is_active) VALUES (:'user_driver', true);
 
+-- CI runs these tests without the seed, so the Inactive status may not exist yet.
+INSERT INTO public."UserStatuses" (id, status)
+VALUES ('7b65d5a1-8ee0-4b7a-816d-d3ec1ed123c5', 'Inactive')
+ON CONFLICT (id) DO NOTHING;
+
 INSERT INTO public."Users" (first_name, last_name, email, clerk_user_id, is_admin, is_viewer, status_uuid)
 VALUES ('CV', 'Gone', 'cv_gone@test.com', 'clerk_cv_gone', true, false, '7b65d5a1-8ee0-4b7a-816d-d3ec1ed123c5')
 RETURNING id AS user_gone \gset
