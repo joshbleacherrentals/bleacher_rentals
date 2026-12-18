@@ -486,10 +486,11 @@ const ROLE_SIDEBAR_KEYS: Record<WebRole, string[]> = {
     "driver-calendar",
     "documentation",
   ],
-  developer: ["roadmap", "dev-tools", "blocked-emails"],
+  developer: ["roadmap", "messages", "dev-tools", "blocked-emails"],
   viewer: [
     "dashboard",
     "quotes-bookings",
+    "messages",
     "vendors",
     "blocked-emails",
     "sales-offices",
@@ -506,6 +507,7 @@ const ROLE_SIDEBAR_KEYS: Record<WebRole, string[]> = {
   // "configuration" holds only Maintenance Settings for them (its other buttons name admin).
   maintainer: [
     "dashboard",
+    "messages",
     "quality-assurance",
     "documentation",
     "assets",

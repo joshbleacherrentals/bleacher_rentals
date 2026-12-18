@@ -1,22 +1,47 @@
 "use client";
 
+import { useMemo } from "react";
+import { sql } from "kysely";
 import { MessageSquare } from "lucide-react";
-import { useMessagesForTask } from "../hooks/useMessages";
-import { useReadReceiptsForTask } from "../hooks/useReadReceipts";
+import { db } from "@/components/providers/SystemProvider";
+import { expect, useTypedQuery } from "@/lib/powersync/typedQuery";
+import { backlogConversationId } from "@/features/conversations/kinds/backlog";
 
 type Props = {
   taskId: string;
   userUuid: string | null;
 };
 
+/**
+ * The ticket's message count, or its unread count in red, from the ticket's conversation
+ * (docs/specs/conversations-01-internal-chat.md §10). Deleted messages and system lines ("X created a
+ * ticket.", "X joined") do not count, as the chat never shows a system line as unread.
+ */
 export function TaskMessageBadge({ taskId, userUuid }: Props) {
-  const { messages } = useMessagesForTask(taskId);
-  const { receiptsByMessage } = useReadReceiptsForTask(taskId);
+  const conversationUuid = backlogConversationId(taskId);
+  const reader = userUuid ?? "__none__";
 
-  const total = messages.length;
-  const unread = messages.filter(
-    (m) => !receiptsByMessage.get(m.id)?.includes(userUuid ?? ""),
-  ).length;
+  const compiled = useMemo(
+    () =>
+      db
+        .selectFrom("ConversationMessages as m")
+        .select([
+          sql<number>`count(*)`.as("total"),
+          sql<number>`coalesce(sum(case when exists (
+            select 1 from ConversationMessageReadReceipts rr
+            where rr.message_id = m.id and rr.user_uuid = ${reader}
+          ) then 0 else 1 end), 0)`.as("unread"),
+        ])
+        .where("m.conversation_uuid", "=", conversationUuid)
+        .where("m.deleted_at", "is", null)
+        .where("m.is_system", "=", 0)
+        .compile(),
+    [conversationUuid, reader],
+  );
+
+  const { data } = useTypedQuery(compiled, expect<{ total: number; unread: number }>());
+  const total = data?.[0]?.total ?? 0;
+  const unread = data?.[0]?.unread ?? 0;
 
   return (
     <div className="relative inline-flex items-center justify-center">

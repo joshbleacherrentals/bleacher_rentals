@@ -1,14 +1,4 @@
 /**
- * The conversation of an event always has the event's own id, so `Events.conversation_uuid`
- * equals `Events.id` (docs/specs/conversations-01-internal-chat.md, O2). Two offline devices that
- * open the chat on the same new event therefore create the same conversation, and PowerSync's
- * upserts merge them instead of one device's messages ending up in an unreachable conversation.
- */
-export function eventConversationId(eventUuid: string): string {
-  return eventUuid;
-}
-
-/**
  * The id of a user's typing-indicator row in a conversation: derived from the two ids, so every
  * device and tab writes the same row. `ConversationTypingIndicators` is unique on
  * (conversation_uuid, user_uuid), and PowerSync uploads upsert on `id`, so a random id per device

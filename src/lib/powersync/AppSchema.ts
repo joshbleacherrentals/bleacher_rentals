@@ -1062,6 +1062,7 @@ const RoadmapTasksCols = {
   created_by_user_uuid: column.text,
   is_backlog: column.integer,
   developer_uuid: column.text,
+  conversation_uuid: column.text,
 } satisfies PowerSyncColsFor<"RoadmapTasks">;
 const RoadmapTasks = new Table(RoadmapTasksCols, {
   indexes: {

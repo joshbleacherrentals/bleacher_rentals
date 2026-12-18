@@ -57,11 +57,12 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // Fetch all subscribers for this task, excluding the sender
+  // Everyone in the ticket's chat but the sender. The chat is the conversation with the ticket's
+  // own id (docs/specs/conversations-01-internal-chat.md §10).
   const { data: subscriptions, error: subErr } = await supabase
-    .from("RoadmapTaskSubscriptions")
+    .from("ConversationSubscriptions")
     .select("user_uuid")
-    .eq("task_id", taskId)
+    .eq("conversation_uuid", taskId)
     .neq("user_uuid", senderUserUuid);
   if (subErr) console.log("[notify] subscriptions error:", subErr.message);
   console.log(

@@ -912,6 +912,7 @@ RoadmapTaskTypingIndicators.task_id
 RoadmapTaskTypingIndicators.updated_at
 RoadmapTaskTypingIndicators.user_uuid
 RoadmapTasks.completed_at
+RoadmapTasks.conversation_uuid
 RoadmapTasks.created_at
 RoadmapTasks.created_by_user_uuid
 RoadmapTasks.deleted_at
