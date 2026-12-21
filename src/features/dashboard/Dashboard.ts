@@ -121,6 +121,7 @@ export class Dashboard {
         zoneUuids: [],
         showUnassignedZone: false,
         hideAllSubrentals: false,
+        showDeletedBleachers: false,
       } satisfies DashboardFilterState);
 
     this.yAxis = this.filters.yAxis;

@@ -136,7 +136,7 @@ export class BleacherCell extends Container {
     this.bleacherUuid = b.bleacherUuid;
     // Include zoneUuid in the key so subrental rows (same bleacherUuid, different zone)
     // get their own texture rather than reusing the normal row's cached texture.
-    const key = `${b.bleacherUuid}:${b.zoneUuid ?? "nz"}:${(b.storageLocationName ?? "ns").slice(0, 15)}:${isAccessible ? "acc" : "noacc"}`;
+    const key = `${b.bleacherUuid}:${b.zoneUuid ?? "nz"}:${(b.storageLocationName ?? "ns").slice(0, 15)}:${isAccessible ? "acc" : "noacc"}${b.isDeleted ? ":del" : ""}`;
 
     this.bg.visible = !isAccessible;
 
@@ -251,8 +251,10 @@ export class BleacherCell extends Container {
       c.addChild(zoneLabel);
     } else {
       const zoneLabel = new Text({
-        text: b.zoneName ?? "",
-        style: { fill: 0x6b6b6b, fontSize: 11 },
+        text: b.isDeleted ? "Deleted" : (b.zoneName ?? ""),
+        style: b.isDeleted
+          ? { fill: 0xc0392b, fontSize: 11, fontWeight: "600" }
+          : { fill: 0x6b6b6b, fontSize: 11 },
       });
       zoneLabel.position.set(3, 31);
       c.addChild(zoneLabel);

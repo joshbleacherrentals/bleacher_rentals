@@ -393,6 +393,7 @@ const DashboardFilterSettingsCols = {
   zone_uuids: column.text,
   show_unassigned_zone: column.integer,
   hide_all_subrentals: column.integer,
+  show_deleted_bleachers: column.integer,
 } satisfies PowerSyncColsFor<"DashboardFilterSettings">;
 const DashboardFilterSettings = new Table(DashboardFilterSettingsCols, {
   indexes: {

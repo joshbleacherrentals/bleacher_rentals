@@ -27,4 +27,7 @@ export type DashboardFilterState = {
 
   // hide every subrental ("ghost") row on the grid, whatever the dates
   hideAllSubrentals: boolean;
+
+  // also draw deleted bleachers on the grid (read-only rows marked "Deleted")
+  showDeletedBleachers: boolean;
 };

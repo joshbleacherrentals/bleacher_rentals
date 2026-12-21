@@ -35,9 +35,11 @@ function toBool(v: number | null | boolean): boolean {
 export function useDashboardPowerSync(opts?: {
   onlyShowMyEvents?: boolean;
   clerkUserId?: string | null;
+  /** Also draw deleted bleachers, as read-only rows marked Deleted. */
+  showDeletedBleachers?: boolean;
 }) {
   // ── Individual reactive queries ──────────────────────────────────────
-  const allBleacherRows = usePsBleachers();
+  const allBleacherRows = usePsBleachers(opts?.showDeletedBleachers ?? false);
   const { isAdmin, isMaintainer, isAccountManager, accountManagerZoneIds } = usePermissionsStore();
   const homeBaseRows = usePsHomeBases();
   const bleacherEventRows = usePsBleacherEvents();
@@ -313,19 +315,24 @@ export function useDashboardPowerSync(opts?: {
         .filter((sr) => sr.status === "accepted")
         .map((sr) => ({ eventStart: sr.event_start ?? "", eventEnd: sr.event_end ?? "" }));
 
-      const isAccessible = canAccessBleacherRow({
-        isAdmin,
-        isMaintainer,
-        isAccountManager,
-        accountManagerZoneIds,
-        zoneUuid: b.zone_uuid,
-      });
+      const isDeleted = toBool(b.deleted);
+      // A deleted bleacher is for looking only: nobody can drop an event or a trip on it.
+      const isAccessible =
+        !isDeleted &&
+        canAccessBleacherRow({
+          isAdmin,
+          isMaintainer,
+          isAccountManager,
+          accountManagerZoneIds,
+          zoneUuid: b.zone_uuid,
+        });
 
       return {
         bleacherUuid: b.id,
         bleacherNumber: b.bleacher_number ?? 0,
         bleacherRows: b.bleacher_rows ?? 0,
         bleacherSeats: b.bleacher_seats ?? 0,
+        isDeleted,
         linxupDeviceId: b.linxup_device_id,
         summerAccountManagerUuid: b.summer_account_manager_uuid,
         winterAccountManagerUuid: b.winter_account_manager_uuid,
@@ -354,6 +361,8 @@ export function useDashboardPowerSync(opts?: {
     // ── Subrental rows: one virtual row per bleacher per borrowing zone ──────
     const subrentalRows: Bleacher[] = [];
     for (const b of allBleacherRows) {
+      // A deleted bleacher is not subrented any more: it gets no ghost rows.
+      if (toBool(b.deleted)) continue;
       const relatedSRs = srsByBleacher.get(b.id) ?? [];
       if (!relatedSRs.length) continue;
 

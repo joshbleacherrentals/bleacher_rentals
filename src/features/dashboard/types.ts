@@ -45,6 +45,8 @@ export type Bleacher = {
   originalZoneName?: string | null;
   /** Pre-computed once during data assembly — avoids per-cell store lookups */
   isAccessible: boolean;
+  /** True for a deleted bleacher, shown only when "Show deleted bleachers" is on. Read-only. */
+  isDeleted?: boolean;
   /** True for virtual rows representing a bleacher borrowed into another zone via subrental */
   isSubrentalRow?: boolean;
   /**
