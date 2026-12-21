@@ -46,7 +46,7 @@ export class PinnableSection extends Container {
       isAccessible,
       innerHeight,
     });
-    this.labelText = new LabelText(eventInfo, labelWidth, isAccessible);
+    this.labelText = new LabelText(eventInfo, labelWidth, isAccessible, innerHeight);
     const labelDimensions = this.labelText.getNameLabelDimensions();
     let nextX = labelDimensions.width + 4;
 

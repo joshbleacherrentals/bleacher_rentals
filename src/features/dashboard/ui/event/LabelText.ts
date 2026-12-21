@@ -1,7 +1,8 @@
-import { Container, Text } from "pixi.js";
+import { CanvasTextMetrics, Container, Text, TextStyle } from "pixi.js";
 import { EventSpanType } from "../../util/Events";
 import { loadEventForModal } from "@/features/eventConfiguration/functions/loadEventForModal";
 import { loadSubrentalEventById } from "../../db/client/loadSubrentalEventById";
+import { maxLinesThatFit, truncateLinesWithEllipsis } from "../../util/truncateLines";
 
 /**
  * Static event label component without any interactive elements
@@ -12,7 +13,17 @@ export class LabelText extends Container {
   private addressLabel?: Text;
   private eventInfo: EventSpanType;
 
-  constructor(eventInfo: EventSpanType, availableWidth?: number, isAccessible: boolean = true) {
+  /**
+   * @param innerHeight The height of the event's stripe inside the section's margins. A name too
+   *   tall for it is cut to the lines that fit and ends in three dots. Leave it out to get the
+   *   name in full (to measure it).
+   */
+  constructor(
+    eventInfo: EventSpanType,
+    availableWidth?: number,
+    isAccessible: boolean = true,
+    innerHeight?: number,
+  ) {
     super();
 
     this.eventInfo = eventInfo;
@@ -33,19 +44,48 @@ export class LabelText extends Container {
     const textColor = isBooked && !isSubrental ? 0x000000 : isSubrental ? 0x000000 : eventColor;
 
     // Event name (main label)
-    this.nameLabel = new Text({
-      text: isSubrental ? "SUB-RENTAL" : `${eventInfo.ev.eventName}`,
-      style: {
-        fontFamily: "Helvetica",
-        fontSize: 13,
-        fontWeight: "500",
-        align: "left",
-        fill: textColor,
-        ...(availableWidth != null && { wordWrap: true, wordWrapWidth: availableWidth }),
-      },
+    const style = new TextStyle({
+      fontFamily: "Helvetica",
+      fontSize: 13,
+      fontWeight: "500",
+      align: "left",
+      fill: textColor,
+      ...(availableWidth != null && { wordWrap: true, wordWrapWidth: availableWidth }),
     });
+    const name = isSubrental ? "SUB-RENTAL" : `${eventInfo.ev.eventName}`;
+    let text = name;
+    if (innerHeight !== undefined) {
+      text = this.fitToHeight(name, style, availableWidth, innerHeight);
+      // The cut name is already broken into lines that fit. Pixi would wrap it a second time, and
+      // a word wider than the label (it is never broken) then gets an empty line after it, which
+      // pushes the last visible line, the one with the dots, out of the event.
+      if (text !== name) style.wordWrap = false;
+    }
+    this.nameLabel = new Text({ text, style });
     this.nameLabel.position.set(-2, -3);
     this.addChild(this.nameLabel);
+  }
+
+  /**
+   * The name as it fits the event's stripe: the lines that fit, the last one ending in three dots
+   * when the name goes on below the stripe.
+   */
+  private fitToHeight(
+    name: string,
+    style: TextStyle,
+    availableWidth: number | undefined,
+    innerHeight: number,
+  ): string {
+    const metrics = CanvasTextMetrics.measureText(name, style);
+    const maxLines = maxLinesThatFit(innerHeight, metrics.lineHeight);
+    if (metrics.lines.length <= maxLines) return name;
+
+    return truncateLinesWithEllipsis({
+      lines: metrics.lines,
+      maxLines,
+      maxWidth: availableWidth,
+      measure: (text) => CanvasTextMetrics.measureText(text, style, undefined, false).width,
+    }).join("\n");
   }
 
   private async handleClick(e: any) {
