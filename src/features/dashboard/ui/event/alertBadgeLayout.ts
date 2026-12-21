@@ -2,12 +2,13 @@ import { EventSpanType } from "../../util/Events";
 import { CELL_HEIGHT } from "../../values/constants";
 import { ALERT_BADGE_SIZE, alertBadgeX, stripeInnerHeight } from "../../util/depositCoinPlacement";
 import type { Box } from "../../util/unionHitArea";
-import { layoutDepositCoin, measureLabel } from "./depositCoinLayout";
+import { iconTopY } from "../../util/iconFit";
+import { layoutLabelIcons, measureLabel } from "./labelIconsLayout";
 
 /**
  * Where the alert badge of an event sits in its label section (the section's own pixels), or null
- * when the event has no alert. It follows the name as the tile shows it: narrower when the deposit
- * coin takes the corner, cut when the name is too tall.
+ * when the event has no alert. It follows the name as the tile shows it (narrowed to leave room for
+ * the icons, cut when the name is too tall), and is shrunk and centred in a thin stripe.
  *
  * `FirstCellNotPinned` needs it before anything is drawn, to make the badge part of the area that
  * wakes the tile up: a badge after a long name lies beyond the first cell.
@@ -25,13 +26,19 @@ export function layoutAlertBadge({
 }): Box | null {
   if ((span.ev.alertCount ?? 0) <= 0) return null;
 
-  const { labelWidth } = layoutDepositCoin({ span, availableWidth, isAccessible, innerHeight });
+  const { labelWidth, scale } = layoutLabelIcons({
+    span,
+    availableWidth,
+    isAccessible,
+    innerHeight,
+  });
   const dims = measureLabel(span, labelWidth, isAccessible, innerHeight);
+  const size = ALERT_BADGE_SIZE * scale;
 
   return {
     x: alertBadgeX({ labelWidth: dims.width, hasGoodshuffle: !!span.ev.goodshuffleUrl }),
-    y: 0,
-    width: ALERT_BADGE_SIZE,
-    height: ALERT_BADGE_SIZE,
+    y: iconTopY(size, innerHeight),
+    width: size,
+    height: size,
   };
 }

@@ -3,11 +3,15 @@ import { EventSpanType } from "../../util/Events";
 import { LabelText } from "./LabelText";
 import { GoodShuffleIcon } from "./GoodShuffleIcon";
 import { AlertBadge } from "./AlertBadge";
-import { alertBadgeX, stripeInnerHeight } from "../../util/depositCoinPlacement";
-import { layoutDepositCoin } from "./depositCoinLayout";
+import { ALERT_BADGE_SIZE, alertBadgeX, stripeInnerHeight } from "../../util/depositCoinPlacement";
+import { layoutLabelIcons } from "./labelIconsLayout";
+import { iconTopY } from "../../util/iconFit";
 import { CELL_HEIGHT } from "../../values/constants";
 import { Baker } from "../../util/Baker";
 import { loadEventForModal } from "@/features/eventConfiguration/functions/loadEventForModal";
+
+/** The GoodShuffle icon is drawn 16 px square (see GoodShuffleIcon). */
+const GOODSHUFFLE_ICON_SIZE = 16;
 
 /**
  * Event cell label that can render in different modes for optimal caching
@@ -38,9 +42,10 @@ export class PinnableSection extends Container {
     this.cursor = "pointer";
     this.on("pointerdown", this.handleClick.bind(this));
 
-    // Always create the static label. An event with an overdue deposit may get a narrower name, so
-    // that it ends before the coin in the corner of the event instead of running under it.
-    const { labelWidth } = layoutDepositCoin({
+    // Always create the static label. An event with icons may get a narrower name, so that the
+    // icons after it stay inside the event, and one with an overdue deposit, so that it ends before
+    // the coin in the corner. In a thin stripe the icons are shrunk (`scale`) to fit it.
+    const { labelWidth, scale } = layoutLabelIcons({
       span: eventInfo,
       availableWidth,
       isAccessible,
@@ -52,8 +57,20 @@ export class PinnableSection extends Container {
 
     if (eventInfo.ev.goodshuffleUrl) {
       const gsLogo = new GoodShuffleIcon(baker, eventInfo.ev.goodshuffleUrl);
-      gsLogo.position.set(labelDimensions.width + 4, 0);
-      this.addChild(gsLogo);
+      if (scale === 1) {
+        gsLogo.position.set(labelDimensions.width + 4, 0);
+        this.addChild(gsLogo);
+      } else {
+        // The icon animates its own scale on hover, so the shrinking is done on a holder around it.
+        const holder = new Container();
+        holder.addChild(gsLogo);
+        holder.scale.set(scale);
+        holder.position.set(
+          labelDimensions.width + 4,
+          iconTopY(GOODSHUFFLE_ICON_SIZE * scale, innerHeight),
+        );
+        this.addChild(holder);
+      }
     }
 
     // Damage is shown by the red cell overlay (damageOverlayRanges), not by this badge: a damaged
@@ -63,11 +80,19 @@ export class PinnableSection extends Container {
     if (alertCount > 0) {
       // Hovering the badge says what is wrong. Its alerts are those of the event and of its place
       // on this bleacher, the same the badge counted (the open event's place is `alertBleacher…`).
-      const badge = new AlertBadge(baker, alertCount, {
-        eventUuid: eventInfo.ev.eventUuid,
-        bleacherEventUuid: eventInfo.ev.alertBleacherEventUuid ?? eventInfo.ev.bleacherEventUuid,
-      });
-      badge.position.set(alertBadgeX({ labelWidth: labelDimensions.width, hasGoodshuffle }), 0);
+      const badge = new AlertBadge(
+        baker,
+        alertCount,
+        {
+          eventUuid: eventInfo.ev.eventUuid,
+          bleacherEventUuid: eventInfo.ev.alertBleacherEventUuid ?? eventInfo.ev.bleacherEventUuid,
+        },
+        scale,
+      );
+      badge.position.set(
+        alertBadgeX({ labelWidth: labelDimensions.width, hasGoodshuffle }),
+        iconTopY(ALERT_BADGE_SIZE * scale, innerHeight),
+      );
       this.addChild(badge);
     }
 

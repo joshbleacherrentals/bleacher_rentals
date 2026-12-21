@@ -21,8 +21,11 @@ export class AlertBadge extends Sprite {
     baker: Baker,
     alertCount: number,
     private readonly target?: AlertTarget,
+    /** How much the badge is shrunk to fit the thin stripe of an event that shares its cell. */
+    scale: number = 1,
   ) {
     super();
+    this.scale.set(scale);
 
     const size = ALERT_BADGE_SIZE;
     const radius = (size - 2) / 2;

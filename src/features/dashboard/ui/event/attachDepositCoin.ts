@@ -4,7 +4,7 @@ import { EventSpanType } from "../../util/Events";
 import { CELL_HEIGHT } from "../../values/constants";
 import { stripeInnerHeight, DEPOSIT_COIN_SIZE } from "../../util/depositCoinPlacement";
 import type { Box } from "../../util/unionHitArea";
-import { layoutDepositCoin } from "./depositCoinLayout";
+import { layoutLabelIcons } from "./labelIconsLayout";
 import { DepositOverdueIcon } from "./DepositOverdueIcon";
 
 /** Above the baked picture and the live content of the event, which sit at zIndex 0. */
@@ -53,10 +53,16 @@ export function attachDepositCoin({
   if (days === undefined) return null;
 
   // The same layout `PinnableSection` takes the width of the name from, so the two agree.
-  const { coin: pos } = layoutDepositCoin({ span, availableWidth, isAccessible, innerHeight });
+  const { coin: pos, scale } = layoutLabelIcons({
+    span,
+    availableWidth,
+    isAccessible,
+    innerHeight,
+  });
   if (!pos) return null;
 
   const coin = new DepositOverdueIcon(baker, span.ev.eventUuid, days);
+  coin.scale.set(scale);
   coin.position.set(origin.x + pos.x, origin.y + pos.y);
   coin.zIndex = zIndex;
   owner.sortableChildren = true;
@@ -65,7 +71,7 @@ export function attachDepositCoin({
   return {
     x: origin.x + pos.x,
     y: origin.y + pos.y,
-    width: DEPOSIT_COIN_SIZE,
-    height: DEPOSIT_COIN_SIZE,
+    width: DEPOSIT_COIN_SIZE * scale,
+    height: DEPOSIT_COIN_SIZE * scale,
   };
 }
