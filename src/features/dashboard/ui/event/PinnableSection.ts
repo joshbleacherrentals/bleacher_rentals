@@ -3,7 +3,9 @@ import { EventSpanType } from "../../util/Events";
 import { LabelText } from "./LabelText";
 import { GoodShuffleIcon } from "./GoodShuffleIcon";
 import { AlertBadge } from "./AlertBadge";
-import { ICON_STEP } from "../../util/depositCoinPlacement";
+import { ICON_STEP, stripeInnerHeight } from "../../util/depositCoinPlacement";
+import { layoutDepositCoin } from "./depositCoinLayout";
+import { CELL_HEIGHT } from "../../values/constants";
 import { Baker } from "../../util/Baker";
 import { loadEventForModal } from "@/features/eventConfiguration/functions/loadEventForModal";
 
@@ -23,6 +25,8 @@ export class PinnableSection extends Container {
     baker: Baker,
     availableWidth?: number,
     isAccessible: boolean = true,
+    /** The height of the event's stripe inside the section's margins (see `stripeInnerHeight`). */
+    innerHeight: number = stripeInnerHeight(CELL_HEIGHT),
   ) {
     super();
     this.position.set(4, 4);
@@ -34,8 +38,15 @@ export class PinnableSection extends Container {
     this.cursor = "pointer";
     this.on("pointerdown", this.handleClick.bind(this));
 
-    // Always create the static label
-    this.labelText = new LabelText(eventInfo, availableWidth, isAccessible);
+    // Always create the static label. An event with an overdue deposit may get a narrower name, so
+    // that it ends before the coin in the corner of the event instead of running under it.
+    const { labelWidth } = layoutDepositCoin({
+      span: eventInfo,
+      availableWidth,
+      isAccessible,
+      innerHeight,
+    });
+    this.labelText = new LabelText(eventInfo, labelWidth, isAccessible);
     const labelDimensions = this.labelText.getNameLabelDimensions();
     let nextX = labelDimensions.width + 4;
 

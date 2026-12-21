@@ -1,8 +1,7 @@
 import { DateTime } from "luxon";
 import { Bleacher, BleacherEvent } from "../types";
 import { CELL_HEIGHT } from "../values/constants";
-import { useAlertCountsStore } from "../state/useAlertCountsStore";
-import { useDepositOverdueStore } from "../state/useDepositOverdueStore";
+import { eventBadges } from "./eventBadges";
 
 export type EventSpanType = {
   start: number;
@@ -166,18 +165,7 @@ export class EventsUtil {
             // skip this original span; it will be injected below as selected
             continue;
           }
-          const alertState = useAlertCountsStore.getState();
-          const eventAlerts = alertState.byEventUuid.get(ev.eventUuid) ?? 0;
-          const beAlerts = alertState.byBleacherEventUuid.get(ev.bleacherEventUuid) ?? 0;
-          const totalAlerts = eventAlerts + beAlerts;
-          const depositOverdueDays = useDepositOverdueStore
-            .getState()
-            .byEventUuid.get(ev.eventUuid);
-          const enrichedEv = {
-            ...ev,
-            ...(totalAlerts > 0 && { alertCount: totalAlerts }),
-            ...(depositOverdueDays !== undefined && { depositOverdueDays }),
-          };
+          const enrichedEv = { ...ev, ...eventBadges(ev.eventUuid, ev.bleacherEventUuid) };
           spans.push({
             start: startCol,
             end: endCol,
@@ -258,6 +246,17 @@ export class EventsUtil {
         selectedStartCol !== undefined &&
         selectedEndCol !== undefined
       ) {
+        // An event that is already saved keeps its alert badge and deposit coin while it is open:
+        // its saved span is skipped above, and this one takes its place. A new, unsaved event
+        // (no uuid yet) has none. The alerts of its place on this bleacher come from the saved span.
+        const savedSpan =
+          selected.eventUuid != null
+            ? bleacher.bleacherEvents?.find((e) => e.eventUuid === selected.eventUuid)
+            : undefined;
+        const badges =
+          selected.eventUuid != null
+            ? eventBadges(selected.eventUuid, savedSpan?.bleacherEventUuid ?? "-1")
+            : {};
         const ev = {
           eventUuid: selected.eventUuid ?? "-1",
           bleacherEventUuid: "-1",
@@ -268,6 +267,7 @@ export class EventsUtil {
           hslHue: selected.hslHue ?? 220,
           booked: ["booked", "unsigned_changes"].includes(selected.selectedStatus ?? "quoted"),
           goodshuffleUrl: selected.goodshuffleUrl ?? null,
+          ...badges,
           isSelected: true,
         } as any; // BleacherEvent compatible
         spans.push({ start: selectedStartCol, end: selectedEndCol, ev, rowIndex });

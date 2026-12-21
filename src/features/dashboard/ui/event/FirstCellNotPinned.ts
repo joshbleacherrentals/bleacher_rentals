@@ -4,6 +4,7 @@ import { EventBody } from "./EventBody";
 import { Baker } from "../../util/Baker";
 import { PinnableSection } from "./PinnableSection";
 import { attachDepositCoin } from "./attachDepositCoin";
+import { stripeInnerHeight } from "../../util/depositCoinPlacement";
 import { unionHitArea } from "../../util/unionHitArea";
 import { HoverableBakedSprite } from "../../util/HoverableBakedSprite";
 import { CELL_WIDTH } from "../../values/constants";
@@ -30,7 +31,7 @@ export class FirstCellNotPinned extends HoverableBakedSprite {
 
     super(
       baker,
-      `FirstCellNotPinned:${eventInfo.span?.ev.eventUuid}:top${topOffset}:sh${stripeHeight}:a${eventInfo.span?.ev.alertCount ?? 0}:${isAccessible ? "acc" : "noacc"}`,
+      `FirstCellNotPinned:${eventInfo.span?.ev.eventUuid}:top${topOffset}:sh${stripeHeight}:a${eventInfo.span?.ev.alertCount ?? 0}:d${eventInfo.span?.ev.depositOverdueDays !== undefined ? 1 : 0}:${isAccessible ? "acc" : "noacc"}`,
       (container) => {
         // Build the event content (unmasked — full event body visible)
         const eventCell = new EventBody(eventInfo, baker, dimensions, topOffset, isAccessible);
@@ -45,6 +46,7 @@ export class FirstCellNotPinned extends HoverableBakedSprite {
           baker,
           spanWidth,
           isAccessible,
+          stripeInnerHeight(stripeHeight),
         );
         eventCellLabel.position.y = topOffset + 4;
 
@@ -78,6 +80,7 @@ export class FirstCellNotPinned extends HoverableBakedSprite {
         availableWidth: spanWidth,
         isAccessible,
         origin: { x: 4, y: topOffset + 4 },
+        innerHeight: stripeInnerHeight(stripeHeight),
       });
       if (coinBox) {
         this.hitArea = unionHitArea([
