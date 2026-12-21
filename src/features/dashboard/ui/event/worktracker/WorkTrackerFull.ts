@@ -6,6 +6,7 @@ import type { BleacherWorkTracker } from "../../../types";
 import { STATUS_TINT } from "./statusTint";
 import { drawUnavailableOverlay } from "./unavailableOverlay";
 import { AlertBadge } from "../AlertBadge";
+import { trackerAlertBox } from "./alertBox";
 
 /**
  * Full-cell work tracker display (1 tracker, no event overlap).
@@ -13,7 +14,12 @@ import { AlertBadge } from "../AlertBadge";
  * Uses bleed pattern: texture is CELL_WIDTH+2 × CELL_HEIGHT+2, positioned at (-1,-1).
  */
 export class WorkTrackerFull extends Sprite {
-  constructor(baker: Baker, tracker: BleacherWorkTracker, isUnavailable: boolean = false, alertCount: number = 0) {
+  constructor(
+    baker: Baker,
+    tracker: BleacherWorkTracker,
+    isUnavailable: boolean = false,
+    alertCount: number = 0,
+  ) {
     super();
 
     const W = CELL_WIDTH + 1;
@@ -98,7 +104,8 @@ export class WorkTrackerFull extends Sprite {
       // Alert badge (top-right)
       if (alertCount > 0) {
         const badge = new AlertBadge(baker, alertCount);
-        badge.position.set(W - 18, 1);
+        const box = trackerAlertBox("full");
+        badge.position.set(box.x, box.y);
         c.addChild(badge);
       }
     });

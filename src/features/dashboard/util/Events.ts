@@ -268,6 +268,7 @@ export class EventsUtil {
           booked: ["booked", "unsigned_changes"].includes(selected.selectedStatus ?? "quoted"),
           goodshuffleUrl: selected.goodshuffleUrl ?? null,
           ...badges,
+          ...(savedSpan && { alertBleacherEventUuid: savedSpan.bleacherEventUuid }),
           isSelected: true,
         } as any; // BleacherEvent compatible
         spans.push({ start: selectedStartCol, end: selectedEndCol, ev, rowIndex });

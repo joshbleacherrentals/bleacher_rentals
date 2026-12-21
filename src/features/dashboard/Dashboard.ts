@@ -26,7 +26,7 @@ import {
 import { useCurrentEventStore } from "../eventConfiguration/state/useCurrentEventStore";
 import { useSubrentalEventStore } from "../subrentals/state/useSubrentalEventStore";
 import { WorkTrackerDragManager } from "./util/WorkTrackerDragManager";
-import { useTooltipStore } from "./state/useTooltipStore";
+import { useTooltipStore, isIconTooltip } from "./state/useTooltipStore";
 import { resolveAddress } from "../../utils/resolveAddress";
 import { useScrollToDateStore } from "./state/useScrollToDateStore";
 import { useAlertCountsStore } from "./state/useAlertCountsStore";
@@ -251,9 +251,9 @@ export class Dashboard {
         : null;
 
     const store = useTooltipStore.getState();
-    // An icon (the deposit coin) owns its tooltip while the pointer is over it: it shows and hides
-    // it itself, so here the mode and the cell under the cursor are not looked at.
-    if (store.content?.kind === "text") return;
+    // An icon (the deposit coin, the alert badge) owns its tooltip while the pointer is over it: it
+    // shows and hides it itself, so here the mode and the cell under the cursor are not looked at.
+    if (isIconTooltip(store.content)) return;
     const hideIfShown = () => {
       if (store.content !== null) store.hide();
     };
@@ -369,7 +369,7 @@ export class Dashboard {
     // The grid is about to be rebuilt, which destroys an icon under the pointer without a
     // pointerleave: its tooltip would stay on screen.
     const tooltip = useTooltipStore.getState();
-    if (tooltip.content?.kind === "text") tooltip.hide();
+    if (isIconTooltip(tooltip.content)) tooltip.hide();
     this.rebuildGrids(); // rebuild grids no matter what for now. Removes any animations for displaying new components.
   }
 

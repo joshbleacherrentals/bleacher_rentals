@@ -3,7 +3,7 @@ import { EventSpanType } from "../../util/Events";
 import { LabelText } from "./LabelText";
 import { GoodShuffleIcon } from "./GoodShuffleIcon";
 import { AlertBadge } from "./AlertBadge";
-import { ICON_STEP, stripeInnerHeight } from "../../util/depositCoinPlacement";
+import { alertBadgeX, stripeInnerHeight } from "../../util/depositCoinPlacement";
 import { layoutDepositCoin } from "./depositCoinLayout";
 import { CELL_HEIGHT } from "../../values/constants";
 import { Baker } from "../../util/Baker";
@@ -48,13 +48,12 @@ export class PinnableSection extends Container {
     });
     this.labelText = new LabelText(eventInfo, labelWidth, isAccessible, innerHeight);
     const labelDimensions = this.labelText.getNameLabelDimensions();
-    let nextX = labelDimensions.width + 4;
+    const hasGoodshuffle = !!eventInfo.ev.goodshuffleUrl;
 
     if (eventInfo.ev.goodshuffleUrl) {
       const gsLogo = new GoodShuffleIcon(baker, eventInfo.ev.goodshuffleUrl);
-      gsLogo.position.set(nextX, 0);
+      gsLogo.position.set(labelDimensions.width + 4, 0);
       this.addChild(gsLogo);
-      nextX += ICON_STEP;
     }
 
     // Damage is shown by the red cell overlay (damageOverlayRanges), not by this badge: a damaged
@@ -62,8 +61,13 @@ export class PinnableSection extends Container {
     // nothing to open in the event form.
     const alertCount = eventInfo.ev.alertCount ?? 0;
     if (alertCount > 0) {
-      const badge = new AlertBadge(baker, alertCount);
-      badge.position.set(nextX, 0);
+      // Hovering the badge says what is wrong. Its alerts are those of the event and of its place
+      // on this bleacher, the same the badge counted (the open event's place is `alertBleacher…`).
+      const badge = new AlertBadge(baker, alertCount, {
+        eventUuid: eventInfo.ev.eventUuid,
+        bleacherEventUuid: eventInfo.ev.alertBleacherEventUuid ?? eventInfo.ev.bleacherEventUuid,
+      });
+      badge.position.set(alertBadgeX({ labelWidth: labelDimensions.width, hasGoodshuffle }), 0);
       this.addChild(badge);
     }
 
@@ -80,7 +84,12 @@ export class PinnableSection extends Container {
     // Check if the target or any parent is an interactive element
     let target = e.target;
     while (target && target !== this) {
-      if (target.eventMode === "static" && target !== this.labelText) {
+      // The alert badge is only hoverable (it shows a tooltip): a click on it opens the event.
+      if (
+        target.eventMode === "static" &&
+        target !== this.labelText &&
+        !(target instanceof AlertBadge)
+      ) {
         return; // Let the child handle it
       }
       target = target.parent;

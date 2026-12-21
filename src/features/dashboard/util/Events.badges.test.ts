@@ -165,3 +165,25 @@ describe("badges on the selected event (the one open in the event form)", () => 
     expect(span.ev.depositOverdueDays).toBe(5);
   });
 });
+
+describe("which alerts the badge of the selected event looks up", () => {
+  it("are the alerts of the event and of its saved place on the bleacher", () => {
+    const [span] = spansOf(bleacher([persistedEvent()]), selectedFor("event-1"));
+
+    // The preview itself has no place of its own ("-1"); the badge counts the saved one.
+    expect(span.ev.bleacherEventUuid).toBe("-1");
+    expect(span.ev.alertBleacherEventUuid).toBe("be-1");
+  });
+
+  it("are only those of the event when it has no saved place on this bleacher yet", () => {
+    const [span] = spansOf(bleacher([]), selectedFor("event-1"));
+
+    expect(span.ev.alertBleacherEventUuid).toBeUndefined();
+  });
+
+  it("are none for a new, unsaved event", () => {
+    const [span] = spansOf(bleacher([]), selectedFor(null));
+
+    expect(span.ev.alertBleacherEventUuid).toBeUndefined();
+  });
+});

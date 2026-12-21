@@ -79,6 +79,11 @@ export type BleacherEvent = {
    * when the event is in the Deposits list of Collections. Absent: no coin.
    */
   depositOverdueDays?: number;
+  /**
+   * Set on the preview of the open event: the saved place of the event on this bleacher, whose
+   * alerts the badge counts and its tooltip lists. The preview's own `bleacherEventUuid` is "-1".
+   */
+  alertBleacherEventUuid?: string;
   // Mark spans injected from current selection (not yet persisted)
   isSelected?: boolean;
 };

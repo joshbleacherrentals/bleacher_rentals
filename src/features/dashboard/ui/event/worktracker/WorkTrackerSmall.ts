@@ -4,13 +4,19 @@ import { CELL_HEIGHT } from "../../../values/constants";
 import type { BleacherWorkTracker } from "../../../types";
 import { STATUS_TINT } from "./statusTint";
 import { drawUnavailableOverlay } from "./unavailableOverlay";
+import { trackerAlertBox } from "./alertBox";
 
 /**
  * Small work tracker thumbnail (CELL_HEIGHT/2 square).
  * Shows driver initials only (12pt). Used when events overlap or >2 trackers.
  */
 export class WorkTrackerSmall extends Sprite {
-  constructor(baker: Baker, tracker: BleacherWorkTracker, isUnavailable: boolean = false, alertCount: number = 0) {
+  constructor(
+    baker: Baker,
+    tracker: BleacherWorkTracker,
+    isUnavailable: boolean = false,
+    alertCount: number = 0,
+  ) {
     super();
 
     const size = Math.floor(CELL_HEIGHT / 2);
@@ -55,7 +61,8 @@ export class WorkTrackerSmall extends Sprite {
       // Alert dot (top-right) — too small for a numbered badge
       if (alertCount > 0) {
         const dot = new Graphics();
-        dot.circle(size - 5, 5, 4).fill(0xff0000);
+        const box = trackerAlertBox("small");
+        dot.circle(box.x + box.width / 2, box.y + box.height / 2, box.width / 2).fill(0xff0000);
         c.addChild(dot);
       }
     });

@@ -1,7 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
+  ALERT_BADGE_SIZE,
   DEPOSIT_COIN_SIZE,
   ICON_STEP,
+  alertBadgeX,
   iconsEndX,
   labelWidthBesideCoin,
   placeDepositCoin,
@@ -93,7 +95,6 @@ describe("placeDepositCoin", () => {
 
 // The alert badge is 18 px wide and the GoodShuffle icon 16; both sit on the first line, at y = 0,
 // from the end of the label (see PinnableSection). The coin must never land on top of them.
-const ALERT_BADGE_SIZE = 18;
 const GOODSHUFFLE_ICON_SIZE = 16;
 
 type Box = { x: number; y: number; width: number; height: number };
@@ -239,5 +240,27 @@ describe("labelWidthBesideCoin", () => {
 
   it("never gives the text more room than it had", () => {
     expect(labelWidthBesideCoin(30)).toBe(30);
+  });
+});
+
+describe("alertBadgeX", () => {
+  it("is the label width plus the 4 px gap when the event has no GoodShuffle icon", () => {
+    expect(alertBadgeX({ labelWidth: 70, hasGoodshuffle: false })).toBe(74);
+  });
+
+  it("moves right by one step for the GoodShuffle icon, which comes first", () => {
+    expect(alertBadgeX({ labelWidth: 70, hasGoodshuffle: true })).toBe(74 + ICON_STEP);
+  });
+
+  it("is where the other icons end when the event has an alert and nothing after it", () => {
+    for (const hasGoodshuffle of [false, true]) {
+      expect(iconsEndX({ labelWidth: 70, hasGoodshuffle, alertCount: 1 })).toBe(
+        alertBadgeX({ labelWidth: 70, hasGoodshuffle }) + ICON_STEP,
+      );
+    }
+  });
+
+  it("knows the badge is 18 px, the size AlertBadge draws", () => {
+    expect(ALERT_BADGE_SIZE).toBe(18);
   });
 });

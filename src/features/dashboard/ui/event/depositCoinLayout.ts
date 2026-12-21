@@ -15,9 +15,17 @@ export type DepositCoinLayout = {
   coin: { x: number; y: number } | null;
 };
 
-/** The size of the name at `width`, measured on a label that is thrown away. */
-function measureLabel(span: EventSpanType, width: number | undefined, isAccessible: boolean) {
-  const label = new LabelText(span, width, isAccessible);
+/**
+ * The size of the name at `width`, measured on a label that is thrown away. Give `innerHeight` to
+ * measure it as the tile shows it (cut to the stripe, with the dots); leave it out for the whole name.
+ */
+export function measureLabel(
+  span: EventSpanType,
+  width: number | undefined,
+  isAccessible: boolean,
+  innerHeight?: number,
+) {
+  const label = new LabelText(span, width, isAccessible, innerHeight);
   const dims = label.getNameLabelDimensions();
   label.destroy({ children: true });
   return dims;

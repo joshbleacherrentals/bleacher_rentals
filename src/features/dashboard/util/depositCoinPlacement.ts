@@ -24,6 +24,23 @@ export function stripeInnerHeight(stripeHeight: number): number {
   return Math.max(0, stripeHeight - SECTION_TOP_MARGIN);
 }
 
+/** Width and height of the alert badge, in grid pixels (the circle `AlertBadge` draws). */
+export const ALERT_BADGE_SIZE = 18;
+
+/**
+ * Where the alert badge starts, in section pixels: after the label and a 4 px gap, and after the
+ * GoodShuffle icon when the event has one. The GoodShuffle icon comes first.
+ */
+export function alertBadgeX({
+  labelWidth,
+  hasGoodshuffle,
+}: {
+  labelWidth: number;
+  hasGoodshuffle: boolean;
+}): number {
+  return labelWidth + 4 + (hasGoodshuffle ? ICON_STEP : 0);
+}
+
 /**
  * Where the icons that follow the label end, in section pixels: the label, a 4 px gap, then one
  * step for the GoodShuffle icon and one for the alert badge when the event has them. This is the
@@ -38,7 +55,7 @@ export function iconsEndX({
   hasGoodshuffle: boolean;
   alertCount: number;
 }): number {
-  return labelWidth + 4 + (hasGoodshuffle ? ICON_STEP : 0) + (alertCount > 0 ? ICON_STEP : 0);
+  return alertBadgeX({ labelWidth, hasGoodshuffle }) + (alertCount > 0 ? ICON_STEP : 0);
 }
 
 /**
