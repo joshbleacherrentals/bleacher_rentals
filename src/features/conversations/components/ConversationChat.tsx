@@ -10,6 +10,7 @@ import { displayName, initials, useRoadmapUsers } from "@/app/roadmap/_lib/hooks
 import { usePermissionsStore } from "@/features/userAccess/state/usePermissionsStore";
 import { sendMessage, updateMessage } from "../db/messages";
 import { markMessagesRead } from "../db/readReceipts";
+import { toggleMessageReaction } from "../db/reactions";
 import { leaveConversation, markConversationUnread } from "../db/membership";
 import { subscribeToConversation } from "../db/subscriptions";
 import { useConversationMessages } from "../hooks/useConversationMessages";
@@ -18,6 +19,7 @@ import { useTypingEmitter, useTypingIndicators } from "../hooks/useTypingIndicat
 import { useConversationMemberAccess } from "../hooks/useConversationMemberAccess";
 import { useMentionableChatMembers } from "../hooks/useMentionableChatMembers";
 import { useConversationMentions } from "../hooks/useConversationMentions";
+import { useConversationReactions } from "../hooks/useConversationReactions";
 import { parseMentionedUserIds } from "../utils/mentions";
 import { truncateReplyPreview, type ChatReplyTarget } from "../utils/replyPreview";
 import {
@@ -29,6 +31,7 @@ import {
   shouldShowNewMessagesDivider,
 } from "../utils/unreadMessages";
 import { MessageContextMenu } from "./MessageContextMenu";
+import { MessageReactions } from "./MessageReactions";
 import { MessageReadReceiptsDialog } from "./MessageReadReceiptsDialog";
 import { ChatMembersModal } from "./ChatMembersModal";
 import { ChatMenuDropdown } from "./ChatMenuDropdown";
@@ -37,6 +40,7 @@ import { ChatReplyPreview } from "./ChatReplyPreview";
 import { MessageBody } from "./MessageBody";
 import { MessageReplyQuote, replyQuotePreview } from "./MessageReplyQuote";
 import { NewMessagesDivider } from "./NewMessagesDivider";
+import { ReactionPicker } from "./ReactionPicker";
 import { ScrollToBottomButton } from "./ScrollToBottomButton";
 
 import { cn } from "@/lib/utils";
@@ -72,6 +76,7 @@ export function ConversationChat({
     useConversationMemberAccess(conversationUuid);
   const { members: mentionableMembers } = useMentionableChatMembers(conversationUuid, userUuid);
   const { mentionsByMessage } = useConversationMentions(conversationUuid);
+  const { reactionsByMessage } = useConversationReactions(conversationUuid);
   const { typingUserUuids } = useTypingIndicators(conversationUuid, userUuid);
   const { emitTyping, stopTyping } = useTypingEmitter(conversationUuid, userUuid);
 
@@ -269,6 +274,46 @@ export function ConversationChat({
 
     prevCountRef.current = messages.length;
   }, [conversationUuid, isNearBottom, messages.length, userUuid]);
+
+  // A new pill makes its message taller: someone reading the bottom stays there.
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (container && initialScrollDoneRef.current && wasNearBottomRef.current) {
+      scrollContainerToBottom(container);
+    }
+  }, [reactionsByMessage]);
+
+  // A reaction to my message flags this chat unread; at the bottom of the open chat I have seen it,
+  // as with a new message.
+  const reactionsToMeCount = useMemo(
+    () =>
+      messages
+        .filter((message) => message.user_uuid === userUuid)
+        .flatMap((message) => reactionsByMessage.get(message.id) ?? [])
+        .reduce((n, { userUuids }) => n + userUuids.filter((uuid) => uuid !== userUuid).length, 0),
+    [messages, reactionsByMessage, userUuid],
+  );
+  const prevReactionsToMeRef = useRef(0);
+  useEffect(() => {
+    const added = reactionsToMeCount > prevReactionsToMeRef.current;
+    prevReactionsToMeRef.current = reactionsToMeCount;
+    if (added && initialScrollDoneRef.current && wasNearBottomRef.current && userUuid) {
+      void markMessagesRead(conversationUuid, userUuid);
+    }
+  }, [conversationUuid, reactionsToMeCount, userUuid]);
+
+  const handleToggleReaction = useCallback(
+    async (messageId: string, emoji: string) => {
+      if (!userUuid || !canWrite) return;
+      try {
+        await toggleMessageReaction(messageId, userUuid, emoji);
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        createErrorToast(["Reaction failed", message]);
+      }
+    },
+    [canWrite, userUuid],
+  );
 
   const typingNames = typingUserUuids.map((uuid) => displayName(userMap.get(uuid))).filter(Boolean);
 
@@ -597,17 +642,34 @@ export function ConversationChat({
                       isHighlighted ? "ring-2 ring-amber-400 transition-shadow duration-300" : ""
                     }`}
                     wrapBubble={(bubble) => (
-                      <MessageContextMenu
-                        isOwnMessage={isMe}
-                        messageBody={msg.body}
-                        onReply={() => startReply(msg.id, msg.user_uuid, msg.body)}
-                        onEdit={isMe ? () => startEdit(msg.id, msg.body) : undefined}
-                        onViewReadReceipts={
-                          isMe ? () => setReadReceiptsDialog(readReceipts) : undefined
-                        }
-                      >
-                        {bubble}
-                      </MessageContextMenu>
+                      <div className="group/message relative max-w-full">
+                        <MessageContextMenu
+                          isOwnMessage={isMe}
+                          messageBody={msg.body}
+                          onReply={() => startReply(msg.id, msg.user_uuid, msg.body)}
+                          onEdit={isMe ? () => startEdit(msg.id, msg.body) : undefined}
+                          onViewReadReceipts={
+                            isMe ? () => setReadReceiptsDialog(readReceipts) : undefined
+                          }
+                        >
+                          {bubble}
+                        </MessageContextMenu>
+                        {canWrite && (
+                          <ReactionPicker
+                            onPick={(emoji) => void handleToggleReaction(msg.id, emoji)}
+                          />
+                        )}
+                        <MessageReactions
+                          reactions={reactionsByMessage.get(msg.id) ?? []}
+                          userUuid={userUuid}
+                          nameOf={(uuid) => displayName(userMap.get(uuid))}
+                          onToggle={
+                            canWrite
+                              ? (emoji) => void handleToggleReaction(msg.id, emoji)
+                              : undefined
+                          }
+                        />
+                      </div>
                     )}
                     footer={
                       isMe && (

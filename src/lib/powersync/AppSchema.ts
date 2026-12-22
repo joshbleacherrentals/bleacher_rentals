@@ -1435,6 +1435,17 @@ const ConversationMessageMentions = new Table(ConversationMessageMentionsCols, {
   indexes: { message_id: ["message_id"], mentioned_user_uuid: ["mentioned_user_uuid"] },
 });
 
+const ConversationMessageReactionsCols = {
+  created_at: column.text,
+  deleted_at: column.text,
+  emoji: column.text,
+  message_id: column.text,
+  user_uuid: column.text,
+} satisfies PowerSyncColsFor<"ConversationMessageReactions">;
+const ConversationMessageReactions = new Table(ConversationMessageReactionsCols, {
+  indexes: { message_id: ["message_id"] },
+});
+
 const ConversationMessageReadReceiptsCols = {
   message_id: column.text,
   read_at: column.text,
@@ -1852,6 +1863,7 @@ export const AppSchema = new Schema({
   Conversations,
   ConversationMessages,
   ConversationMessageMentions,
+  ConversationMessageReactions,
   ConversationMessageReadReceipts,
   ConversationSubscriptions,
   ConversationTypingIndicators,

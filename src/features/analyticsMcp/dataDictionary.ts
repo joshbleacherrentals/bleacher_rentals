@@ -758,11 +758,15 @@ export const DATA_DICTIONARY: DataDictionary = {
       "Messages of a conversation (is_system = automatic message, e.g. 'X joined', or a ticket's 'X created a ticket.' / 'X made changes to the ticket.'; leave is_system rows out when counting what people wrote). Soft-deleted only: exclude deleted_at IS NOT NULL. Join to the event with Events.conversation_uuid = conversation_uuid, or to the ticket with RoadmapTasks.conversation_uuid = conversation_uuid (Conversations.kind says which).",
   },
   ConversationMessageMentions: { purpose: "@mentions in a conversation's messages." },
+  ConversationMessageReactions: {
+    purpose:
+      "Emoji reactions on a conversation's messages: one row per message, person and emoji. Exclude rows with deleted_at set (the person took the reaction back).",
+  },
   ConversationMessageReadReceipts: { purpose: INTERNAL },
   ConversationTypingIndicators: { purpose: INTERNAL },
   ConversationSubscriptions: {
     purpose:
-      "Which staff follow a conversation (inbox, unread badge, notifications; in a ticket's chat, every message emails the others). Not an access list: every account can read every conversation. unread is always false for a ticket's chat copied from the old tables.",
+      "Which staff follow a conversation (inbox, unread badge, notifications; in a ticket's chat, every message emails the others). Not an access list: every account can read every conversation. unread is a flag on top of unread messages: set by Mark as unread, or when someone reacts to that person's message, and cleared when they open the chat.",
   },
   EventMessages: {
     purpose: "DEPRECATED 2026-12: replaced by ConversationMessages; do not query.",

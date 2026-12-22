@@ -18,12 +18,14 @@ import {
   type ReceiptPart,
   type SubscriptionPart,
 } from "../utils/chatConversationsData";
+import { latestActivityAt, reactionsToMineQuery, type ReactionToMine } from "../utils/reactions";
 import { sortConversationsByLatestMessage } from "../utils/sortConversations";
 
 export type ChatConversation = {
   conversationUuid: string;
   kind: ConversationKind;
   title: string;
+  /** The newest message, or the newest reaction to one of the reader's own messages. */
   latestMessageAt: string;
   hasUnread: boolean;
   hasUnreadMention: boolean;
@@ -34,7 +36,8 @@ const NO_CONVERSATION_IDS: ReadonlySet<string> = new Set();
 
 /**
  * Subscribed conversations with at least one message — for /messages/internal sidebar.
- * Sorted: unread @mentions → other unread → read (by latest activity).
+ * Newest activity first. A reaction to one of my messages counts as activity, and the server flags
+ * the chat unread for it (`flag_reacted_conversation_unread`).
  *
  * Five small queries, one per table, and the rules in `chatConversationsData.ts`, instead of three
  * queries with up to five JOINs each (docs/specs/slow-local-db-step1-split-watchers.md).
@@ -50,6 +53,10 @@ export function useConversationList() {
   const messagesPart = useTypedQuery(queries.messages, expect<MessagePart>());
   const receiptsPart = useTypedQuery(queries.receipts, expect<ReceiptPart>());
   const mentionsPart = useTypedQuery(queries.mentions, expect<MentionPart>());
+
+  // Only moves chats up the list, so the list never waits for it.
+  const reactionsQuery = useMemo(() => reactionsToMineQuery(db, safeUuid), [safeUuid]);
+  const { data: reactionsToMine } = useTypedQuery(reactionsQuery, expect<ReactionToMine>());
 
   // Nothing is returned until every part has loaded, and when any part fails, as while the old
   // queries loaded or failed: a half-loaded set is never read.
@@ -97,14 +104,18 @@ export function useConversationList() {
         conversationUuid: row.conversationUuid,
         kind: row.kind,
         title: row.title?.trim() || conversationKinds[row.kind].untitled,
-        latestMessageAt: row.latestMessageAt as string,
+        latestMessageAt: latestActivityAt(
+          row.conversationUuid,
+          row.latestMessageAt as string,
+          reactionsToMine ?? [],
+        ),
         hasUnread: unreadIds.has(row.conversationUuid),
         hasUnreadMention: mentionIds.has(row.conversationUuid),
       }));
 
     // Newest message first; unread chats stay where they are, in bold (Messenger's order).
     return sortConversationsByLatestMessage(items);
-  }, [rows, unreadIds, mentionIds]);
+  }, [rows, unreadIds, mentionIds, reactionsToMine]);
 
   return { conversations };
 }

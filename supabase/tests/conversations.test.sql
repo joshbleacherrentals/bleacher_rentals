@@ -25,7 +25,7 @@ BEGIN;
 SET search_path TO extensions, public, "$user";
 -- ar_sync_tasks_on_events is deferred; ALTER TABLE "Events" is refused while it has pending events.
 SET CONSTRAINTS ALL IMMEDIATE;
-SELECT plan(88);
+SELECT plan(107);
 
 CREATE FUNCTION public.test_rows(q text) RETURNS int
 LANGUAGE plpgsql AS $$
@@ -539,6 +539,83 @@ SELECT is((SELECT count(*)::int FROM public."ConversationMessageReadReceipts"
 SELECT is((SELECT count(*)::int FROM public."ConversationMessageReadReceipts" WHERE message_id = :'n_real'), 0,
   'a real message is not marked read');
 SELECT lives_ok($$SELECT public.conversations_backlog_notices_to_system()$$, 'the notice backfill can run twice');
+
+-- ═══ Part 7: emoji reactions (20261222120000) ═════════════════════════════════
+RESET ROLE;
+SELECT public.test_as('clerk_cv_dev');
+SELECT is(public.test_rows(format(
+  'INSERT INTO public."ConversationMessageReactions" (message_id, user_uuid, emoji) VALUES (%L, %L, %L)',
+  :'n_real', :'user_dev', '👍')), 1, 'any account reacts to a message');
+SELECT is(public.test_rows(format(
+  'INSERT INTO public."ConversationMessageReactions" (message_id, user_uuid, emoji) VALUES (%L, %L, %L)',
+  :'n_real', :'user_dev', '👨‍👩‍👧‍👦')), 1, 'the same person adds a second, multi-part emoji');
+SELECT throws_ok(format(
+  'INSERT INTO public."ConversationMessageReactions" (message_id, user_uuid, emoji) VALUES (%L, %L, %L)',
+  :'n_real', :'user_dev', '👍'), '23505', NULL, 'one of each emoji per person and message');
+SELECT throws_ok(format(
+  'INSERT INTO public."ConversationMessageReactions" (message_id, user_uuid, emoji) VALUES (%L, %L, %L)',
+  :'n_real', :'user_dev', ''), '23514', NULL, 'an empty emoji is refused');
+SELECT is(public.test_rows(format(
+  'INSERT INTO public."ConversationMessageReactions" (message_id, user_uuid, emoji) VALUES (%L, %L, %L)',
+  :'n_real', :'user_am', '👍')), -1, 'nobody reacts in someone else''s name');
+
+SELECT public.test_as('clerk_cv_admin');
+SELECT is((SELECT count(*)::int FROM public."ConversationMessageReactions" WHERE message_id = :'n_real'), 2,
+  'another account sees the reactions');
+SELECT is(public.test_rows(format(
+  'UPDATE public."ConversationMessageReactions" SET deleted_at = now() WHERE user_uuid = %L', :'user_dev')), 0,
+  'an admin cannot take back someone else''s reaction');
+
+SELECT public.test_as('clerk_cv_dev');
+SELECT is(public.test_rows(format(
+  'UPDATE public."ConversationMessageReactions" SET deleted_at = now() WHERE message_id = %L AND emoji = %L',
+  :'n_real', '👍')), 1, 'you take back your own reaction');
+SELECT is(public.test_rows(format(
+  'UPDATE public."ConversationMessageReactions" SET deleted_at = NULL WHERE message_id = %L AND emoji = %L',
+  :'n_real', '👍')), 1, 'and add it again on the same row');
+SELECT is(public.test_rows(format(
+  'DELETE FROM public."ConversationMessageReactions" WHERE message_id = %L', :'n_real')), 0,
+  'nobody hard-deletes a reaction');
+
+SELECT public.test_as('clerk_cv_gone');
+SELECT is((SELECT count(*)::int FROM public."ConversationMessageReactions"), 0,
+  'a deactivated user sees no reaction');
+SELECT is(public.test_rows(format(
+  'INSERT INTO public."ConversationMessageReactions" (message_id, user_uuid, emoji) VALUES (%L, %L, %L)',
+  :'n_real', :'user_gone', '👍')), -1, 'a deactivated user cannot react');
+
+-- A reaction shows the chat as unread to the message's author only.
+RESET ROLE;
+CREATE FUNCTION public.test_unread(p_conversation uuid, p_user uuid) RETURNS boolean
+LANGUAGE sql SECURITY DEFINER AS $$
+  SELECT unread FROM public."ConversationSubscriptions"
+  WHERE conversation_uuid = p_conversation AND user_uuid = p_user;
+$$;
+SELECT ok(public.test_unread(:'ntask', :'user_am'), 'a reaction marks the chat unread for the message''s author');
+SELECT ok(NOT public.test_unread(:'ntask', :'user_admin'), 'and not for the others in the chat');
+
+UPDATE public."ConversationSubscriptions" SET unread = false WHERE conversation_uuid = :'ntask';
+SELECT public.test_as('clerk_cv_dev');
+UPDATE public."ConversationMessageReactions" SET deleted_at = now() WHERE message_id = :'n_real' AND emoji = '👍';
+SELECT ok(NOT public.test_unread(:'ntask', :'user_am'), 'taking a reaction back marks nothing unread');
+UPDATE public."ConversationMessageReactions" SET deleted_at = NULL WHERE message_id = :'n_real' AND emoji = '👍';
+SELECT ok(public.test_unread(:'ntask', :'user_am'), 'adding it again does');
+
+RESET ROLE;
+UPDATE public."ConversationSubscriptions" SET unread = false WHERE conversation_uuid = :'ntask';
+SELECT public.test_as('clerk_cv_dev');
+UPDATE public."ConversationMessageReactions" SET created_at = now(), deleted_at = NULL
+WHERE message_id = :'n_real' AND emoji = '👍';
+SELECT ok(NOT public.test_unread(:'ntask', :'user_am'), 'uploading the same reaction twice marks nothing unread');
+
+RESET ROLE;
+INSERT INTO public."ConversationMessageReactions" (message_id, user_uuid, emoji) VALUES (:'n_real', :'user_am', '😂');
+SELECT ok(NOT public.test_unread(:'ntask', :'user_am'), 'your own reaction marks nothing unread');
+DELETE FROM public."ConversationSubscriptions" WHERE conversation_uuid = :'ntask' AND user_uuid = :'user_am';
+INSERT INTO public."ConversationMessageReactions" (message_id, user_uuid, emoji) VALUES (:'n_real', :'user_admin', '🎉');
+SELECT is((SELECT count(*)::int FROM public."ConversationSubscriptions"
+           WHERE conversation_uuid = :'ntask' AND user_uuid = :'user_am'), 0,
+  'a reaction does not bring an author who left back into the chat');
 
 SELECT * FROM finish();
 ROLLBACK;

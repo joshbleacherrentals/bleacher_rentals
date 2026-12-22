@@ -751,6 +751,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"ConversationMessageReactions": {
+                  Row: {
+                    "created_at": string,"deleted_at": string | null,"emoji": string,"id": string,"message_id": string,"user_uuid": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"deleted_at"?: string | null,"emoji": string,"id"?: string,"message_id": string,"user_uuid": string
+                  }
+                  Update: {
+                    "created_at"?: string,"deleted_at"?: string | null,"emoji"?: string,"id"?: string,"message_id"?: string,"user_uuid"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ConversationMessageReactions_message_id_fkey"
+      columns: ["message_id"]
+isOneToOne: false
+      referencedRelation: "ConversationMessages"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ConversationMessageReactions_user_uuid_fkey"
+      columns: ["user_uuid"]
+isOneToOne: false
+      referencedRelation: "Users"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"ConversationMessageReadReceipts": {
                   Row: {
                     "id": string,"message_id": string,"read_at": string,"user_uuid": string
