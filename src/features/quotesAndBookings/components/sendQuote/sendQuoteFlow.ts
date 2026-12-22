@@ -13,9 +13,14 @@ export function canSend(params: {
   preview: { ok: boolean } | null;
   /** False while the message is over a Postmark limit (D9). Defaults to within limits. */
   withinLimits?: boolean;
+  /** True while another office's template is loading or waiting for a yes. */
+  choosingTemplate?: boolean;
 }): boolean {
   return (
-    params.recipients.length > 0 && params.preview?.ok === true && params.withinLimits !== false
+    params.recipients.length > 0 &&
+    params.preview?.ok === true &&
+    params.withinLimits !== false &&
+    !params.choosingTemplate
   );
 }
 

@@ -29,6 +29,7 @@ vi.mock("@/features/automaticEmails/server/sendTriggerEmail", () => ({
         subject: "S",
         htmlBody: "<p/>",
         docData: { quoteNumber: "Q-1" },
+        templateOffices: { options: [{ id: "o1", name: "Main" }], selectedId: "o1" },
         storedAttachmentRows: [
           { id: "row-1", file_name: "faq.pdf", storage_path: "t/faq.pdf", file_size_bytes: 500 },
           { id: "row-2", file_name: "coi.pdf", storage_path: "t/coi.pdf" },
@@ -73,6 +74,21 @@ describe("GET /api/quotes/[id]/send-preview", () => {
     );
     expect(resolveTriggerEmail.mock.calls[0][0]).toMatchObject({
       sender: { name: "Sender of u", email: "pat@bleacherrentals.com" },
+    });
+  });
+
+  it("passes the picked template office on and returns the choices", async () => {
+    resolveTriggerEmail.mockClear();
+    const res = await GET(
+      new NextRequest(
+        "http://localhost:3000/api/quotes/evt-1/send-preview?recipients=a@x.com&kind=rejection&templateOffice=o1",
+      ),
+      { params: Promise.resolve({ id: "evt-1" }) },
+    );
+    expect(resolveTriggerEmail.mock.calls[0][0]).toMatchObject({ templateOfficeId: "o1" });
+    expect((await res.json()).templateOffices).toEqual({
+      options: [{ id: "o1", name: "Main" }],
+      selectedId: "o1",
     });
   });
 

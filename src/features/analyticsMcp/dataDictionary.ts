@@ -779,7 +779,7 @@ export const DATA_DICTIONARY: DataDictionary = {
   EventFiles: { purpose: "Files uploaded to a quote or booking (files, not data)." },
   EventEmailLog: {
     purpose:
-      "Each automatic email sent (or failed) for an event. trigger 'quote_sent_client' = the quote emailed to the client; 'quote_lost_client' = the rejection email after the quote was marked Lost.",
+      "Each automatic email sent (or failed) for an event. trigger 'quote_sent_client' = the quote emailed to the client; 'quote_lost_client' = the rejection email after the quote was marked Lost (its template can come from an office other than the event's: a quote with no sales office can be sent one, and stays without an office).",
   },
   EmailMessages: {
     purpose:

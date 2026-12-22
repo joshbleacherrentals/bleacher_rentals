@@ -42,8 +42,14 @@ import {
   type PendingFile,
   type SendPhase,
 } from "./sendQuoteFlow";
-import { attachmentRows, attachmentSizes, openingRecipients } from "./sendDialogModel";
+import {
+  attachmentRows,
+  attachmentSizes,
+  hasEmailEdits,
+  openingRecipients,
+} from "./sendDialogModel";
 import { SendQuoteReviewForm } from "./SendQuoteReviewForm";
+import { TemplateOfficePicker } from "./TemplateOfficePicker";
 import { EditableEmailPreview } from "./EditableEmailPreview";
 import { hasEditableRegion, removeEditableMarkers } from "./editableEmail";
 import successAnimation from "../../../../../public/animations/Success.json";
@@ -108,6 +114,13 @@ export function SendQuoteDialog({
   // screen depends on it.
   const editedHtml = useRef<string | null>(null);
   const recipientKey = recipients.join(",");
+  // "Template from" (a rejection of a quote with no sales office). `pendingOffice` waits for a yes
+  // because picking it would replace what the person typed.
+  const [pendingOffice, setPendingOffice] = useState<string | null>(null);
+  const [switchingOffice, setSwitchingOffice] = useState(false);
+  const [officeError, setOfficeError] = useState<string | null>(null);
+  // Goes up with each preview asked for and each opening or closing, so a late answer is dropped.
+  const officeRequest = useRef(0);
 
   const supabase = useClerkSupabaseClient();
   const supabaseRef = useRef(supabase);
@@ -144,6 +157,9 @@ export function SendQuoteDialog({
       setAdded([]);
       setFileError(null);
       setSentInput(null);
+      setPendingOffice(null);
+      setSwitchingOffice(false);
+      setOfficeError(null);
     }
   }
   // An opening that started with no contacts yet picks them up once, before anything is done.
@@ -162,6 +178,7 @@ export function SendQuoteDialog({
     // Closing, switching quote or unmounting without a successful send: the files uploaded for it
     // must not stay in storage. Not mid-send: the request may be about to record them.
     return () => {
+      officeRequest.current++;
       if (phaseRef.current !== "sending") void discardUploads(mine, removeObjects);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -189,6 +206,36 @@ export function SendQuoteDialog({
       setSubject(preview.subject);
     }
   }, [preview]);
+
+  // Loads another office's template into the preview. The one on screen stays the chosen one until
+  // the new one has arrived, so a failure loses nothing.
+  const loadOfficeTemplate = async (officeId: string) => {
+    const request = ++officeRequest.current;
+    setPendingOffice(null);
+    setOfficeError(null);
+    setSwitchingOffice(true);
+    const next = await fetchSendPreview(eventId, recipients, kind, officeId);
+    if (request !== officeRequest.current) return;
+    setSwitchingOffice(false);
+    if (!next.ok) {
+      setOfficeError(`Could not load that office's email: ${next.reason}`);
+      return;
+    }
+    editedHtml.current = null;
+    setRemovedKeys(new Set());
+    setSubject(next.subject);
+    setPreview(next);
+    setPreviewSeq((n) => n + 1);
+  };
+
+  const pickOffice = (officeId: string) => {
+    if (!preview?.ok) return;
+    setOfficeError(null);
+    if (officeId === preview.templateOffices?.selectedId) setPendingOffice(null);
+    else if (hasEmailEdits({ subject, editedHtml: editedHtml.current, preview }))
+      setPendingOffice(officeId);
+    else void loadOfficeTemplate(officeId);
+  };
 
   const rows = useMemo(
     () => (preview?.ok ? attachmentRows(preview.attachments, removedKeys, added) : []),
@@ -244,7 +291,9 @@ export function SendQuoteDialog({
       uploaded: uploaded.current,
       upload: (file) => uploadEventFileObject({ supabase, eventId, file }),
       onBeforeSend,
-      post: (id, input) => postSendQuote(id, input, kind),
+      post: (id, input) =>
+        // The office on screen, so what goes out is what was previewed.
+        postSendQuote(id, input, kind, preview.templateOffices?.selectedId),
       onSent: (input, addedFiles) => {
         setSentInput(input);
         return onSent(input, addedFiles);
@@ -268,6 +317,7 @@ export function SendQuoteDialog({
     recipients: fields.to,
     preview,
     withinLimits: limits.ok,
+    choosingTemplate: switchingOffice || pendingOffice !== null,
   });
 
   return (
@@ -301,6 +351,19 @@ export function SendQuoteDialog({
                 title={copy.title}
                 description={copy.description}
                 cancelLabel={copy.cancelLabel}
+                templateOffice={
+                  preview.templateOffices && (
+                    <TemplateOfficePicker
+                      choice={preview.templateOffices}
+                      pendingId={pendingOffice}
+                      loading={switchingOffice}
+                      error={officeError}
+                      onPick={pickOffice}
+                      onConfirm={() => pendingOffice && void loadOfficeTemplate(pendingOffice)}
+                      onKeep={() => setPendingOffice(null)}
+                    />
+                  )
+                }
               />
             ) : (
               <div className="flex min-h-0 min-w-0 flex-col gap-4">
@@ -332,7 +395,7 @@ export function SendQuoteDialog({
                 <p role="alert" className="rounded bg-red-50 px-3 py-2 text-sm text-red-700">
                   No contact email found. Add a contact with an email address before sending.
                 </p>
-              ) : !preview ? (
+              ) : !preview || switchingOffice ? (
                 <div className="flex items-center gap-2 py-10 text-sm text-gray-500">
                   <Loader2 className="h-5 w-5 animate-spin" /> Loading preview…
                 </div>
