@@ -29,6 +29,7 @@ import {
 } from "@/features/workTrackers/util/createWorkTrackerDraft";
 import { usePermissionsStore } from "@/features/userAccess/state/usePermissionsStore";
 import { createErrorToast } from "@/components/toasts/ErrorToast";
+import { DELETED_ROW_MESSAGE, isReadOnlyRow } from "../util/deletedRow";
 
 /**
  * CellRenderer for the main scrollable grid area
@@ -765,7 +766,8 @@ export class MainGridCellRenderer implements ICellRenderer {
     const bleacher = this.latestBleachersByUuid.get(bleacherUuid) ?? this.bleachers[rowIndex];
     const date = this.dates[columnIndex];
 
-    if (!bleacher || !date) return false;
+    // A deleted row is refused by handleLoadBlock, which the caller falls back to.
+    if (!bleacher || !date || isReadOnlyRow(bleacher)) return false;
 
     // Empty means "no work tracker on this date". A cell that only holds an event is still
     // empty — that is the main case, since the event is where the POC gets copied from.
@@ -807,6 +809,11 @@ export class MainGridCellRenderer implements ICellRenderer {
     const date = this.dates[columnIndex];
 
     if (!bleacher || !date) return;
+
+    if (isReadOnlyRow(bleacher)) {
+      createErrorToast([DELETED_ROW_MESSAGE]);
+      return;
+    }
 
     // Find existing block for this date (exact match)
     const existingBlock = bleacher.blocks.find((b) => b.date === date);

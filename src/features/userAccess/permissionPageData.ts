@@ -558,6 +558,21 @@ export const PERMISSIONS: PermissionEntry[] = [
     },
   },
   {
+    label: "Deleted Bleachers on the Dashboard",
+    description:
+      "The Show deleted bleachers switch in the Dashboard's options, off until somebody turns it on. A deleted bleacher's row is greyed and read-only for everyone: it has no +/- or Swap button, no cell of it can be opened to write a note, no work tracker can be started on it with Ctrl/Cmd+click, and none can be dragged onto it. What is already on the row can still be opened.",
+    category: "Day to Day Operations",
+    roles: {
+      admin: read("Can show deleted bleachers. Their rows are read-only for administrators too."),
+      account_manager: read("Can show deleted bleachers. Their rows are read-only."),
+      developer: none("Has no Dashboard."),
+      viewer: read("Can show deleted bleachers."),
+      driver: none("Drivers only have access to the Driver Mobile App."),
+      maintainer: read("Can show deleted bleachers. Their rows are read-only."),
+      accountant: none(ACCOUNTANT_NO_ACCESS_NOTE),
+    },
+  },
+  {
     label: "Companies & Contacts",
     description:
       'This applies to the Companies & Contacts page, and to the contact, company and venue forms reached from the quote builder and the work tracker. Venues (named addresses like "Lincoln High School Stadium", picked or created from the quote form and the dashboard event modal) follow the exact same rule as contacts and companies.',
