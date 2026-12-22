@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import { AudioCard } from "@/components/media/AudioCard";
 import { FileCard } from "@/components/media/FileCard";
 import { MediaViewer, isViewable, type MediaItem } from "@/components/media/MediaViewer";
 import { fileKind } from "@/lib/files/files";
 import { attachmentUrl, canPreview, type EmailAttachmentView } from "../logic/emailAttachments";
 
 // An email's files as Gmail shows them: a row of cards under the body. Clicking one opens pictures
-// and PDFs in the media viewer over the page, and downloads anything else.
+// and PDFs in the media viewer over the page, and downloads anything else. Audio plays in its card.
 
 type Source = { mailbox: string; googleId: string };
 
@@ -63,6 +64,18 @@ export function EmailAttachments({
       <div className="flex flex-wrap gap-3">
         {files.map((file) => {
           const kind = fileKind(file.contentType, file.fileName);
+          if (kind === "audio") {
+            return (
+              <AudioCard
+                key={file.id}
+                name={file.fileName}
+                contentType={file.contentType}
+                url={urlOf(source, file)}
+                downloadUrl={urlOf(source, file, true)}
+                fetchOnPlay
+              />
+            );
+          }
           return (
             <FileCard
               key={file.id}

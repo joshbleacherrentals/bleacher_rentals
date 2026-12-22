@@ -26,6 +26,7 @@ of the app already does, so older screens still break some of it (see "Known exc
 | An image, video or PDF, full screen | `media/MediaViewer`                                  | A new lightbox, a `Dialog` around an `<img>` |
 | A small picture of a file           | `media/MediaThumbnail`                               | Your own `<video>`                           |
 | A file in a list or a message       | `media/FileCard`, icons from `media/fileKindIcon`    | Your own icon and color per file type        |
+| An audio file                       | `media/AudioCard`                                    | Your own `<audio>`                           |
 | Files dropped on an area            | `media/useFileDrop` with `FileDropOverlay`           | Your own drag counters                       |
 | The main action                     | `PrimaryButton`                                      | A `<button>` painted dark blue               |
 | Any other button                    | `ui/button` (`outline`, `ghost`)                     |                                              |
@@ -56,6 +57,7 @@ Paths are under `src/components`. Watch out: `createErrorToast` also **throws**.
   download button, previous and next, the keyboard, and sits above every window.
 - An iPhone's **HEIC and HEIF** photos show like any other image: `MediaThumbnail` and `MediaViewer`
   convert them where the browser cannot (`src/lib/files/heic.ts`). A plain `<img>` does not.
+- **Audio files play in their `AudioCard`**, not in the viewer. One plays at a time.
 - What a file is, its size in words and its storage name come from `src/lib/files/files.ts`. A type
   the viewer cannot show downloads when it is clicked.
 - Wherever files are added, offer all three: the file picker, drag and drop, and, where there is a
@@ -121,6 +123,7 @@ To be moved over when their screen is next worked on:
 
 - **Own image pop-ups instead of `MediaViewer`:** a quote's Files tab, damage reports, the
   inspection details.
+- **Call recordings** (Allô) use the browser's own audio player.
 - **`ConfirmDialog`** (roadmap) is a second "Are you sure?". New work uses `ui/alert-dialog`.
 - Hex colors, `title` tooltips and `confirm()` in older screens: counted file by file in
   `src/styleGuide.baseline.json`.

@@ -363,8 +363,8 @@ removed, and blocks Send. Files not sent are lost on leaving the chat, like unse
 
 **In the chat:** images show in the bubble; images, videos and PDFs open in the app's shared
 `MediaViewer` ([style guide](../STYLE_GUIDE.md)), with previous and next. An iPhone's HEIC
-and HEIF photos show like any other; the stored file stays the original. Other
-files are cards that download. Reply quotes and activity lists show "Photo" or the file's name when
+and HEIF photos show like any other; the stored file stays the original.
+Audio files (mp3, wav, m4a...) are cards with a small player. Other files are cards that download. Reply quotes and activity lists show "Photo" or the file's name when
 there is no text. Deleting a message hides its files. Editing changes the text only.
 
 **Limits:** 50 MB a file, 10 files a message, any type.

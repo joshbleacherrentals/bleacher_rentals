@@ -17,7 +17,7 @@ const RULES = {
   nativeTitle: "Hover text: use AppTooltip, not the title attribute",
   nativeDialog: "Use ui/alert-dialog or a toast, not confirm(), alert() or prompt()",
   hexColor: "Use a named color (darkBlue, gray-500...), not a hex value in a class",
-  ownVideo: "Show videos with media/MediaViewer or media/MediaThumbnail, not your own <video>",
+  ownVideo: "Use media/MediaViewer or media/AudioCard, not your own <video> or <audio>",
   ownLightbox: "Open images with media/MediaViewer, not your own lightbox",
 } as const;
 type Rule = keyof typeof RULES;
@@ -42,7 +42,8 @@ function check(fileName: string, text: string): Counts {
         (p) => ts.isJsxAttribute(p) && p.name.getText() === "title",
       );
       if (native && hasTitle && !TITLE_IS_NAME.has(tag)) add("nativeTitle");
-      if (tag === "video" && !fileName.startsWith("components/media/")) add("ownVideo");
+      if ((tag === "video" || tag === "audio") && !fileName.startsWith("components/media/"))
+        add("ownVideo");
     }
     if (ts.isCallExpression(node)) {
       if (/^(window\.)?(confirm|alert|prompt)$/.test(node.expression.getText())) {

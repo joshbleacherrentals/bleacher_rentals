@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { AudioCard } from "@/components/media/AudioCard";
 import { FileCard } from "@/components/media/FileCard";
 import { MediaThumbnail } from "@/components/media/MediaThumbnail";
 import { MediaViewer, isViewable, type MediaItem } from "@/components/media/MediaViewer";
@@ -17,7 +18,7 @@ const ONE_OF_SEVERAL = { width: 136, height: 136 };
 
 /**
  * The files of a message, in its bubble. Images, videos and PDFs open in the media viewer, where the
- * arrows go through the message's own files; anything else downloads.
+ * arrows go through the message's own files; audio plays in its card; anything else downloads.
  */
 export function MessageAttachments({
   supabase,
@@ -78,6 +79,17 @@ export function MessageAttachments({
             >
               <MediaThumbnail kind="image" url={url} alt={file.fileName} />
             </button>
+          );
+        }
+        if (kind === "audio") {
+          return (
+            <AudioCard
+              key={file.id}
+              name={file.fileName}
+              contentType={file.contentType}
+              url={url}
+              downloadUrl={url && signedDownloadUrl(url, file.fileName)}
+            />
           );
         }
         return (

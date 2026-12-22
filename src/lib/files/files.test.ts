@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { fileKind, formatFileSize, safeStorageName, signedDownloadUrl } from "./files";
+import {
+  fileKind,
+  formatFileSize,
+  formatPlayTime,
+  safeStorageName,
+  signedDownloadUrl,
+} from "./files";
 
 describe("fileKind", () => {
   it.each([
@@ -8,6 +14,11 @@ describe("fileKind", () => {
     ["video/mp4", "clip", "video"],
     ["video/quicktime", "a.mov", "video"],
     [null, "a.webm", "video"],
+    ["audio/mpeg", "song", "audio"],
+    ["", "a.MP3", "audio"],
+    ["audio/x-m4a", "memo.m4a", "audio"],
+    ["application/octet-stream", "a.wav", "audio"],
+    ["audio/webm", "note.webm", "audio"],
     ["application/pdf", "a.pdf", "pdf"],
     ["text/csv", "a.csv", "sheet"],
     ["text/plain", "a.txt", "doc"],
@@ -31,6 +42,19 @@ describe("formatFileSize", () => {
     [undefined, ""],
   ])("%s is %s", (bytes, text) => {
     expect(formatFileSize(bytes)).toBe(text);
+  });
+});
+
+describe("formatPlayTime", () => {
+  it.each([
+    [0, "0:00"],
+    [7.9, "0:07"],
+    [750, "12:30"],
+    [3723, "1:02:03"],
+    [NaN, "0:00"],
+    [Infinity, "0:00"],
+  ])("%s is %s", (seconds, text) => {
+    expect(formatPlayTime(seconds)).toBe(text);
   });
 });
 

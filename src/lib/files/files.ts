@@ -1,10 +1,11 @@
 // What the app knows about a file, whatever feature it belongs to: its kind, its size in words, a
 // safe name to store it under. docs/STYLE_GUIDE.md, "Files, images and videos".
 
-export type FileKind = "image" | "video" | "pdf" | "sheet" | "doc" | "other";
+export type FileKind = "image" | "video" | "audio" | "pdf" | "sheet" | "doc" | "other";
 
 // HEIC and HEIF are an iPhone's photos; heic.ts makes them show in every browser.
 const IMAGE = /^image\/(png|jpe?g|gif|webp|bmp|hei[cf])$/i;
+const AUDIO_EXTENSIONS = "mp3 wav m4a aac ogg oga opus flac weba aif aiff amr wma".split(" ");
 const VIDEO = /^video\/(mp4|webm|quicktime|x-m4v)$/i;
 
 /** What kind of file it is, for its icon and whether the media viewer can show it. */
@@ -17,6 +18,8 @@ export function fileKind(contentType: string | null | undefined, fileName: strin
   ) {
     return "image";
   }
+  // Before video: a recording can be audio in an .mp4 or a .webm.
+  if (/^audio\//i.test(type) || AUDIO_EXTENSIONS.includes(ext)) return "audio";
   if (VIDEO.test(type) || ["mp4", "webm", "mov", "m4v"].includes(ext)) return "video";
   if (type === "application/pdf" || ext === "pdf") return "pdf";
   if (/sheet|excel|csv/i.test(type) || ["xls", "xlsx", "csv"].includes(ext)) return "sheet";
@@ -36,6 +39,15 @@ export function formatFileSize(bytes: number | null | undefined): string {
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   const mb = bytes / (1024 * 1024);
   return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`;
+}
+
+/** A position in a recording: "0:07", "12:30", "1:02:03". */
+export function formatPlayTime(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
+  const whole = Math.floor(seconds);
+  const [h, m, s] = [Math.floor(whole / 3600), Math.floor(whole / 60) % 60, whole % 60];
+  const two = (n: number) => String(n).padStart(2, "0");
+  return h > 0 ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
 }
 
 /**

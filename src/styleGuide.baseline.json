@@ -97,6 +97,9 @@
   "features/alerts/components/AlertDropDownListItem.tsx": {
     "nativeTitle": 3
   },
+  "features/allo/components/CallsList.tsx": {
+    "ownVideo": 1
+  },
   "features/annualInspections/components/AnnualInspectionsPage.tsx": {
     "nativeTitle": 1
   },
