@@ -44,14 +44,14 @@ export function ChatAlertSettings() {
           permission === "denied"
             ? "Your browser blocks notifications from Dash. Click to see how to allow them."
             : popUpsOn
-              ? "Notifications for mentions and replies are on"
-              : "Notifications for mentions and replies are off"
+              ? "Notifications are on"
+              : "Notifications are off"
         }
         side="bottom"
       >
         <button
           type="button"
-          aria-label="Notifications for mentions and replies"
+          aria-label="Notifications for new messages"
           aria-pressed={popUpsOn}
           onClick={() => void togglePopUps()}
           className={BUTTON}

@@ -31,11 +31,11 @@ import {
 
 const REMINDERS: Record<PopUpReminder, { text: string; button: string }> = {
   allow: {
-    text: "Notifications are off, so you can miss it when someone mentions you.",
+    text: "Notifications are off, so you can miss new messages.",
     button: "Turn on notifications",
   },
   blocked: {
-    text: "Your browser blocks notifications from Dash, so you can miss it when someone mentions you.",
+    text: "Your browser blocks notifications from Dash, so you can miss new messages.",
     button: "Show me how to fix it",
   },
   test: {
@@ -113,7 +113,7 @@ function SetupSteps({ computer }: { computer: Computer }) {
   const sendTest = () => {
     try {
       new Notification("Notifications from Dash work", {
-        body: "You get one when someone mentions you or replies to you.",
+        body: "You get one for new messages in your chats.",
         // A new tag each time: a second one with the same tag would replace the first without showing.
         tag: `dash-test-${Date.now()}`,
         icon: "/favicon.png",
@@ -130,8 +130,8 @@ function SetupSteps({ computer }: { computer: Computer }) {
       <DialogHeader>
         <DialogTitle>Turn on notifications</DialogTitle>
         <DialogDescription>
-          See it at once when someone mentions you or replies to you, even in another window. Dash
-          must be open in a tab.
+          See new messages in your chats at once, even in another window. Dash must be open in a
+          tab.
         </DialogDescription>
       </DialogHeader>
 

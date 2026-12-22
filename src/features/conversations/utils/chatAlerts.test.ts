@@ -111,9 +111,9 @@ describe("newAlerts", () => {
     return [sound, popUps.map((r) => r.id)];
   };
 
-  it("has a sound for a message, and a pop-up too for a mention or a reply", () => {
-    expect(run([row("a")])).toEqual(["message", []]);
-    expect(run([row("a", { mentions_me: 1 }), row("b")])).toEqual(["direct", ["a"]]);
+  it("has a sound and a pop-up for every message, and another sound for a mention or a reply", () => {
+    expect(run([row("a")])).toEqual(["message", ["a"]]);
+    expect(run([row("a", { mentions_me: 1 }), row("b")])).toEqual(["direct", ["a", "b"]]);
     expect(run([row("a", { replies_to_me: 1 })])).toEqual(["direct", ["a"]]);
   });
 
@@ -121,7 +121,7 @@ describe("newAlerts", () => {
     expect(run([row("a", { notify: "mentions" })])).toEqual([null, []]);
     expect(run([row("a", { notify: "mentions", mentions_me: 1 })])).toEqual(["direct", ["a"]]);
     expect(run([row("a", { notify: "mute", mentions_me: 1 })])).toEqual([null, []]);
-    expect(run([row("a", { notify: null })])).toEqual(["message", []]);
+    expect(run([row("a", { notify: null })])).toEqual(["message", ["a"]]);
   });
 
   it("speaks once, and again when the mention arrives after the message", () => {
@@ -160,6 +160,16 @@ describe("popUpsOf", () => {
         body: "Ticket: Fix the login\nSent a GIF",
       },
     ]);
+  });
+
+  it("names only the sender of an ordinary message, and puts a mention before newer ones", () => {
+    const old = { created_at: "2026-12-22 11:00:00.000Z" };
+    expect(popUpsOf([row("a")], names)[0].title).toBe("Ann Lee");
+    expect(popUpsOf([row("a"), row("b", old)], names)[0].title).toBe("Ann Lee (+1 more)");
+    expect(popUpsOf([row("a"), row("b", { ...old, mentions_me: 1 })], names)[0]).toMatchObject({
+      tag: "b",
+      title: "Ann Lee mentioned you (+1 more)",
+    });
   });
 
   it("leaves out a chat whose event or ticket is gone", () => {

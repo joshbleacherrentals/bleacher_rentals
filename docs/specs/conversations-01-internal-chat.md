@@ -470,12 +470,14 @@ and §12 say about emails: chat messages no longer send one as they are written.
 | ------ | -------------------------------------- | -------------------------------- |
 | Badge  | red (a mention)                        | yellow                           |
 | Sound  | a whoosh that ends on two rising notes | a softer whoosh that ends on one |
-| Pop-up | yes                                    | no                               |
+| Pop-up | yes, "Ann Lee mentioned you"           | yes, "Ann Lee"                   |
 | Email  | once, when unread for an hour          | never                            |
 
 - **Per chat** (`ConversationSubscriptions.notify`, in the chat's menu and on right click): all messages,
   mentions and replies only, or mute. Mute also stops the email; the chat still shows unread in the
   list, and counts on the header's badge only for a mention.
+- **One pop-up per chat at a time:** messages that arrive together make one, about the newest mention or
+  reply, or else the newest message, with "(+2 more)".
 - **A pop-up and the email name the chat with its type:** "Ticket: Fix the login", "Event: Spring Fair". The word is
   `parentLabel` of the kind (`kinds/types.ts`), required for every kind of chat added later; without it the
   code does not compile. Use `chatName(kind, title)` wherever a title stands alone.

@@ -101,7 +101,7 @@ export function newAlerts(
 
     const setting = notifySetting(row.notify);
     if (setting === "mute" || (setting === "mentions" && level === "message")) continue;
-    if (level === "direct") popUps.push(row);
+    popUps.push(row);
     if (sound !== "direct") sound = level;
   }
   return { sound, popUps };
@@ -109,7 +109,10 @@ export function newAlerts(
 
 export type PopUp = { conversationUuid: string; tag: string; title: string; body: string };
 
-/** One pop-up per chat, about its newest message: a computer that wakes up does not show twenty. */
+/**
+ * One pop-up per chat: a computer that wakes up does not show twenty. It is about the newest mention or
+ * reply, or else the newest message.
+ */
 export function popUpsOf(
   rows: readonly AlertRow[],
   nameOfChat: (conversationUuid: string) => string | undefined,
@@ -125,13 +128,20 @@ export function popUpsOf(
     const chat = nameOfChat(conversationUuid);
     // Its event or ticket was deleted.
     if (chat === undefined) return [];
-    const newest = chatRows.reduce((a, b) => (time(b) >= time(a) ? b : a));
+    const direct = chatRows.filter((row) => alertLevel(row) === "direct");
+    const newest = (direct.length > 0 ? direct : chatRows).reduce((a, b) =>
+      time(b) >= time(a) ? b : a,
+    );
     const sender =
       [newest.sender_first_name, newest.sender_last_name]
         .map((name) => name?.trim())
         .filter(Boolean)
         .join(" ") || "Someone";
-    const did = newest.mentions_me ? "mentioned you" : "replied to you";
+    const did = newest.mentions_me
+      ? " mentioned you"
+      : newest.replies_to_me
+        ? " replied to you"
+        : "";
     const more = chatRows.length > 1 ? ` (+${chatRows.length - 1} more)` : "";
     const text =
       truncateReplyPreview(newest.body ?? "") || (newest.gif_url ? "Sent a GIF" : "Sent a file");
@@ -139,7 +149,7 @@ export function popUpsOf(
       {
         conversationUuid,
         tag: newest.id,
-        title: `${sender} ${did}${more}`,
+        title: `${sender}${did}${more}`,
         body: `${chat}\n${text}`,
       },
     ];
