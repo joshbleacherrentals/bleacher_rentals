@@ -75,7 +75,13 @@ describe("messageSummary", () => {
     ["", [photo, pdf], "2 files"],
     ["", [], ""],
   ])("%j with %j is %j", (body, files, text) => {
-    expect(messageSummary(body, files)).toBe(text);
+    expect(messageSummary(body, files, null)).toBe(text);
+  });
+
+  it("calls a GIF a GIF, unless it has words", () => {
+    const gif = { url: "u", slug: "s", title: "Hi", width: 1, height: 1 };
+    expect(messageSummary("", [], gif)).toBe("GIF");
+    expect(messageSummary("look", [], gif)).toBe("look");
   });
 });
 

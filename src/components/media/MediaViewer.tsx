@@ -23,8 +23,8 @@ export type MediaItem = {
   kind: ViewableKind;
   /** A link the browser can show. */
   url: string;
-  /** A link that saves the file, under its real name. */
-  downloadUrl: string;
+  /** A link that saves the file, under its real name. None when it may not be saved (a KLIPY GIF). */
+  downloadUrl?: string;
 };
 
 const ROUND_BUTTON =
@@ -95,16 +95,18 @@ export function MediaViewer({
                 {index + 1} of {items.length}
               </span>
             )}
-            <AppTooltip content="Download" side="bottom">
-              <a
-                href={item.downloadUrl}
-                download={item.name}
-                aria-label="Download"
-                className={ROUND_BUTTON}
-              >
-                <Download className="size-5" />
-              </a>
-            </AppTooltip>
+            {item.downloadUrl && (
+              <AppTooltip content="Download" side="bottom">
+                <a
+                  href={item.downloadUrl}
+                  download={item.name}
+                  aria-label="Download"
+                  className={ROUND_BUTTON}
+                >
+                  <Download className="size-5" />
+                </a>
+              </AppTooltip>
+            )}
             <AppTooltip content="Close" side="bottom">
               <button type="button" onClick={onClose} aria-label="Close" className={ROUND_BUTTON}>
                 <X className="size-5" />

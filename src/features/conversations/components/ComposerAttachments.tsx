@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef } from "react";
-import { AtSign, Loader2, Paperclip, Plus, X } from "lucide-react";
+import { AtSign, ImagePlay, Loader2, Paperclip, Plus, X } from "lucide-react";
 import { AppTooltip } from "@/components/AppTooltip";
 import { FILE_KIND_ICON } from "@/components/media/fileKindIcon";
 import { MediaThumbnail } from "@/components/media/MediaThumbnail";
@@ -85,17 +85,19 @@ function PendingFile({ file, onRemove }: { file: PendingAttachment; onRemove: ()
   );
 }
 
-/** The "+" of the message box: files from the computer's picker (`onAdd`), or an @mention. */
+/** The "+" of the message box: files from the computer's picker (`onAdd`), a GIF, or an @mention. */
 export function AddToMessageMenu({
   onAdd,
+  onGif,
   onMention,
 }: {
   onAdd?: (files: File[]) => void;
-  /** Called once the menu has closed, so that it can put the focus in the text. */
+  // These two are called once the menu has closed, so that they can move the focus.
+  onGif?: () => void;
   onMention: () => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
-  const mentionPicked = useRef(false);
+  const afterClose = useRef<(() => void) | null>(null);
 
   return (
     <>
@@ -126,11 +128,12 @@ export function AddToMessageMenu({
           side="top"
           className="w-52"
           onCloseAutoFocus={(event) => {
-            if (!mentionPicked.current) return;
-            mentionPicked.current = false;
-            // The focus goes to the text, not back to the "+".
+            const next = afterClose.current;
+            if (!next) return;
+            afterClose.current = null;
+            // The focus goes to the text or the GIF search, not back to the "+".
             event.preventDefault();
-            onMention();
+            next();
           }}
         >
           {onAdd && (
@@ -139,9 +142,19 @@ export function AddToMessageMenu({
               Add files or photos
             </DropdownMenuItem>
           )}
+          {onGif && (
+            <DropdownMenuItem
+              onSelect={() => {
+                afterClose.current = onGif;
+              }}
+            >
+              <ImagePlay />
+              Send a GIF
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem
             onSelect={() => {
-              mentionPicked.current = true;
+              afterClose.current = onMention;
             }}
           >
             <AtSign />

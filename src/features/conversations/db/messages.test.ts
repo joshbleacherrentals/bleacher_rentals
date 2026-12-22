@@ -48,7 +48,8 @@ beforeEach(() => {
   sqlite = new DatabaseSync(":memory:");
   sqlite.exec(`
     create table "ConversationMessages" (id text primary key, conversation_uuid text, user_uuid text,
-      body text not null, is_system integer, reply_to_message_id text, created_at text);
+      body text not null, is_system integer, reply_to_message_id text, created_at text, gif_url text,
+      gif_slug text, gif_title text, gif_width integer, gif_height integer);
     create table "ConversationMessageAttachments" (id text primary key, message_id text, user_uuid text,
       storage_path text unique, file_name text, content_type text, size_bytes integer, width integer,
       height integer, created_at text, deleted_at text);
@@ -97,5 +98,29 @@ describe("sendMessage with files", () => {
   it("still sends text alone, under an id of its own", async () => {
     const id = await sendMessage({ conversation, userUuid: "me", body: "hi" });
     expect(all(`select id, body from "ConversationMessages"`)).toMatchObject([{ id, body: "hi" }]);
+  });
+});
+
+describe("sendMessage with a GIF", () => {
+  it("keeps the link and its size on the message, whose text may be empty", async () => {
+    const gif = {
+      url: "https://static.klipy.com/a.webp",
+      slug: "hi-1",
+      title: "Hi",
+      width: 498,
+      height: 280,
+    };
+    const id = await sendMessage({ conversation, userUuid: "me", body: "", gif });
+    expect(all(`select * from "ConversationMessages"`)).toMatchObject([
+      {
+        id,
+        body: "",
+        gif_url: gif.url,
+        gif_slug: "hi-1",
+        gif_title: "Hi",
+        gif_width: 498,
+        gif_height: 280,
+      },
+    ]);
   });
 });

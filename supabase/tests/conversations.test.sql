@@ -25,7 +25,7 @@ BEGIN;
 SET search_path TO extensions, public, "$user";
 -- ar_sync_tasks_on_events is deferred; ALTER TABLE "Events" is refused while it has pending events.
 SET CONSTRAINTS ALL IMMEDIATE;
-SELECT plan(123);
+SELECT plan(126);
 
 CREATE FUNCTION public.test_rows(q text) RETURNS int
 LANGUAGE plpgsql AS $$
@@ -670,6 +670,21 @@ SELECT public.test_as('clerk_cv_gone');
 SELECT is((SELECT count(*)::int FROM storage.objects WHERE bucket_id = 'conversation-attachments')
         + (SELECT count(*)::int FROM public."ConversationMessageAttachments"), 0,
   'a deactivated user reads no file and no attachment');
+RESET ROLE;
+
+-- ═══ Part 9: GIFs (20261222140000) ═══════════════════════════════════════════
+-- Every reader's browser loads the link, so it may only lead to KLIPY.
+SELECT public.test_as('clerk_cv_dev');
+CREATE FUNCTION pg_temp.send_gif(p_conversation uuid, p_user uuid, p_url text) RETURNS void LANGUAGE sql AS $$
+  INSERT INTO public."ConversationMessages" (conversation_uuid, user_uuid, body, gif_url, gif_slug, gif_width, gif_height)
+  VALUES (p_conversation, p_user, '', p_url, 'hi-1', 498, 280);
+$$;
+SELECT lives_ok(format('SELECT pg_temp.send_gif(%L, %L, %L)', :'ntask', :'user_dev', 'https://static.klipy.com/ii/a/b.webp'),
+  'a message can be a GIF from KLIPY');
+SELECT throws_ok(format('SELECT pg_temp.send_gif(%L, %L, %L)', :'ntask', :'user_dev', 'https://example.com/klipy.com/b.webp'),
+  '23514', NULL, 'not one from another site');
+SELECT throws_ok(format('SELECT pg_temp.send_gif(%L, %L, %L)', :'ntask', :'user_dev', 'https://evilklipy.com/b.webp'),
+  '23514', NULL, 'nor from a name that only ends like it');
 RESET ROLE;
 
 SELECT * FROM finish();

@@ -1,4 +1,5 @@
 import { fileKind, safeStorageName } from "@/lib/files/files";
+import type { MessageGif } from "./gifs";
 
 // Files and photos on a conversation's message (docs/specs/conversations-01-internal-chat.md §11).
 
@@ -76,7 +77,12 @@ export function pastedFiles(clipboard: {
 type NamedFile = Pick<MessageAttachment, "fileName" | "contentType">;
 
 /** What a message says in one line, where its files are not drawn: a quote, a list of activity. */
-export function messageSummary(body: string, files: readonly NamedFile[]): string {
+export function messageSummary(
+  body: string,
+  files: readonly NamedFile[],
+  gif: MessageGif | null,
+): string {
+  if (!body.trim() && gif) return "GIF";
   if (body.trim() || files.length === 0) return body;
   if (files.length === 1) {
     const kind = fileKind(files[0].contentType, files[0].fileName);

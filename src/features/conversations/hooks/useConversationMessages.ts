@@ -3,6 +3,7 @@
 import { db } from "@/components/providers/SystemProvider";
 import { expect, useTypedQuery } from "@/lib/powersync/typedQuery";
 import { useMemo } from "react";
+import type { MessageGif } from "../utils/gifs";
 
 /** Raw row shape from PowerSync (booleans stored as 0/1 integers). */
 type Row = {
@@ -14,6 +15,11 @@ type Row = {
   edited_at: string | null;
   reply_to_message_id: string | null;
   is_system: number | null;
+  gif_url: string | null;
+  gif_slug: string | null;
+  gif_title: string | null;
+  gif_width: number | null;
+  gif_height: number | null;
 };
 
 /** One message of a conversation, in the shape the chat components use. */
@@ -26,6 +32,7 @@ export type ChatMessage = {
   edited_at: string | null;
   reply_to_message_id: string | null;
   is_system: boolean;
+  gif: MessageGif | null;
 };
 
 /** Normalizes PowerSync integers/nulls into app-friendly types. */
@@ -39,6 +46,15 @@ function toMessage(row: Row): ChatMessage {
     edited_at: row.edited_at ?? null,
     reply_to_message_id: row.reply_to_message_id ?? null,
     is_system: row.is_system === 1,
+    gif: row.gif_url
+      ? {
+          url: row.gif_url,
+          slug: row.gif_slug ?? "",
+          title: row.gif_title ?? "GIF",
+          width: row.gif_width,
+          height: row.gif_height,
+        }
+      : null,
   };
 }
 
@@ -60,6 +76,11 @@ export function useConversationMessages(conversationUuid: string) {
           "edited_at",
           "reply_to_message_id",
           "is_system",
+          "gif_url",
+          "gif_slug",
+          "gif_title",
+          "gif_width",
+          "gif_height",
         ])
         .where("conversation_uuid", "=", conversationUuid)
         .where("deleted_at", "is", null)

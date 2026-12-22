@@ -287,6 +287,11 @@ ConversationMessages.conversation_uuid
 ConversationMessages.created_at
 ConversationMessages.deleted_at
 ConversationMessages.edited_at
+ConversationMessages.gif_height
+ConversationMessages.gif_slug
+ConversationMessages.gif_title
+ConversationMessages.gif_url
+ConversationMessages.gif_width
 ConversationMessages.id
 ConversationMessages.is_system
 ConversationMessages.reply_to_message_id

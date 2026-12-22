@@ -2,6 +2,7 @@ import { db } from "@/components/providers/SystemProvider";
 import { typedExecute, typedWriteTransaction } from "@/lib/powersync/typedQuery";
 import type { ConversationRef } from "../types";
 import type { NewAttachment } from "../utils/attachments";
+import type { MessageGif } from "../utils/gifs";
 import { ensureConversation } from "./ensureConversation";
 import { insertMessageMentions, replaceMessageMentions } from "./mentions";
 
@@ -20,6 +21,8 @@ export type SendMessageInput = {
   replyToMessageId?: string | null;
   /** Files already uploaded. With at least one, `body` may be empty. */
   attachments?: NewAttachment[];
+  /** A GIF from KLIPY. With one, `body` may be empty. */
+  gif?: MessageGif;
 };
 
 /**
@@ -44,6 +47,11 @@ export async function sendMessage(input: SendMessageInput): Promise<string> {
         is_system: input.isSystem ? 1 : 0,
         reply_to_message_id: input.replyToMessageId ?? null,
         created_at: new Date(now).toISOString(),
+        gif_url: input.gif?.url ?? null,
+        gif_slug: input.gif?.slug ?? null,
+        gif_title: input.gif?.title ?? null,
+        gif_width: input.gif?.width ?? null,
+        gif_height: input.gif?.height ?? null,
       })
       .compile();
     await tx.execute(insert.sql, [...insert.parameters]);

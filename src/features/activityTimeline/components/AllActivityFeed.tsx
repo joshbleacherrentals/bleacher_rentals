@@ -59,7 +59,7 @@ export function AllActivityFeed({
             .map((m) => ({
               id: m.id,
               author: displayName(userMap.get(m.user_uuid ?? "")),
-              body: messageSummary(m.body, files.attachmentsByMessage.get(m.id) ?? []),
+              body: messageSummary(m.body, files.attachmentsByMessage.get(m.id) ?? [], m.gif),
               createdAt: m.created_at ?? "",
             }))
         : [],

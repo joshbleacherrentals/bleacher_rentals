@@ -831,14 +831,14 @@ isOneToOne: false
                   ]
                 },"ConversationMessages": {
                   Row: {
-                    "body": string,"conversation_uuid": string,"created_at": string,"deleted_at": string | null,"edited_at": string | null,"id": string,"is_system": boolean,"reply_to_message_id": string | null,"user_uuid": string
+                    "body": string,"conversation_uuid": string,"created_at": string,"deleted_at": string | null,"edited_at": string | null,"gif_height": number | null,"gif_slug": string | null,"gif_title": string | null,"gif_url": string | null,"gif_width": number | null,"id": string,"is_system": boolean,"reply_to_message_id": string | null,"user_uuid": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "body": string,"conversation_uuid": string,"created_at"?: string,"deleted_at"?: string | null,"edited_at"?: string | null,"id"?: string,"is_system"?: boolean,"reply_to_message_id"?: string | null,"user_uuid": string
+                    "body": string,"conversation_uuid": string,"created_at"?: string,"deleted_at"?: string | null,"edited_at"?: string | null,"gif_height"?: number | null,"gif_slug"?: string | null,"gif_title"?: string | null,"gif_url"?: string | null,"gif_width"?: number | null,"id"?: string,"is_system"?: boolean,"reply_to_message_id"?: string | null,"user_uuid": string
                   }
                   Update: {
-                    "body"?: string,"conversation_uuid"?: string,"created_at"?: string,"deleted_at"?: string | null,"edited_at"?: string | null,"id"?: string,"is_system"?: boolean,"reply_to_message_id"?: string | null,"user_uuid"?: string
+                    "body"?: string,"conversation_uuid"?: string,"created_at"?: string,"deleted_at"?: string | null,"edited_at"?: string | null,"gif_height"?: number | null,"gif_slug"?: string | null,"gif_title"?: string | null,"gif_url"?: string | null,"gif_width"?: number | null,"id"?: string,"is_system"?: boolean,"reply_to_message_id"?: string | null,"user_uuid"?: string
                   }
                   Relationships: [
                     {

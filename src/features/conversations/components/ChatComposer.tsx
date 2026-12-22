@@ -23,6 +23,8 @@ import { MentionAutocomplete } from "./MentionAutocomplete";
 import { pastedFiles } from "../utils/attachments";
 import type { PendingAttachment } from "../hooks/usePendingAttachments";
 import { AddToMessageMenu, ComposerAttachments } from "./ComposerAttachments";
+import { GifPopover } from "./GifPopover";
+import { KLIPY_API_KEY, type MessageGif } from "../utils/gifs";
 import type { ConversationRef } from "../types";
 
 type Props = {
@@ -43,7 +45,9 @@ type Props = {
     onAdd: (files: File[]) => void;
     onRemove: (id: string) => void;
   };
-  /** The message being edited has files, so its text may be emptied. */
+  /** Sends a GIF at once, as a message of its own: what is typed stays. Left out while editing. */
+  onSendGif?: (gif: MessageGif) => void;
+  /** The message being edited has files or a GIF, so its text may be emptied. */
   allowEmpty?: boolean;
 };
 
@@ -59,6 +63,7 @@ export function ChatComposer({
   editing = false,
   onCancelEdit,
   attachments,
+  onSendGif,
   allowEmpty = false,
 }: Props) {
   const editorRef = useRef<HTMLDivElement>(null);
@@ -70,6 +75,7 @@ export function ChatComposer({
   // Where the caret was last seen, for the "+" menu, which takes the focus. Null: not in this text.
   const caretRef = useRef<number | null>(null);
   const [highlightIndex, setHighlightIndex] = useState(0);
+  const [gifsOpen, setGifsOpen] = useState(false);
 
   const activeMention = useMemo(() => getActiveMention(value, cursor), [value, cursor]);
 
@@ -151,6 +157,15 @@ export function ChatComposer({
     const { text, cursor: next } = insertMentionTrigger(plain, caretRef.current ?? plain.length);
     applyText(text, next);
     onTyping();
+  };
+
+  const focusAtCaret = () => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    // Read first: the focus itself moves the caret.
+    const caret = caretRef.current ?? serializeEditor(editor).length;
+    editor.focus();
+    setSelectionOffset(editor, caret);
   };
 
   const toBeAdded = useMemo(
@@ -279,7 +294,19 @@ export function ChatComposer({
             ].join(" ")}
           />
           <div className="flex items-center justify-between px-2 pb-2">
-            <AddToMessageMenu onAdd={attachments?.onAdd} onMention={startMention} />
+            <GifPopover
+              apiKey={KLIPY_API_KEY}
+              open={gifsOpen}
+              onOpenChange={setGifsOpen}
+              onPick={(gif) => onSendGif?.(gif)}
+              onClosed={focusAtCaret}
+            >
+              <AddToMessageMenu
+                onAdd={attachments?.onAdd}
+                onGif={onSendGif && KLIPY_API_KEY ? () => setGifsOpen(true) : undefined}
+                onMention={startMention}
+              />
+            </GifPopover>
             <PrimaryButton
               onClick={onSend}
               loading={sending}

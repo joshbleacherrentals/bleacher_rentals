@@ -24,6 +24,7 @@ import { useConversationReactions } from "../hooks/useConversationReactions";
 import { useConversationAttachments } from "../hooks/useConversationAttachments";
 import { usePendingAttachments } from "../hooks/usePendingAttachments";
 import { messageTextForEmail, type MessageAttachment } from "../utils/attachments";
+import type { MessageGif } from "../utils/gifs";
 import { mentionedOutsideChat, parseMentionedUserIds } from "../utils/mentions";
 import { type ChatReplyTarget } from "../utils/replyPreview";
 import {
@@ -43,6 +44,7 @@ import { ChatComposer } from "./ChatComposer";
 import { ChatReplyPreview } from "./ChatReplyPreview";
 import { MessageAttachments } from "./MessageAttachments";
 import { MessageBody } from "./MessageBody";
+import { MessageGifImage } from "./MessageGifImage";
 import { MessageReplyQuote, replyQuotePreview } from "./MessageReplyQuote";
 import { NewMessagesDivider } from "./NewMessagesDivider";
 import { ReactionPicker } from "./ReactionPicker";
@@ -423,6 +425,37 @@ export function ConversationChat({
     userUuid,
   ]);
 
+  /** Sends a GIF at once, on its own: the text and files in the box stay there. */
+  const handleSendGif = useCallback(
+    async (gif: MessageGif) => {
+      if (!userUuid || !canWrite) return;
+      try {
+        await sendMessage({
+          conversation,
+          userUuid,
+          body: "",
+          replyToMessageId: replyTarget?.messageId ?? null,
+          gif,
+        });
+        setReplyTarget(null);
+        requestAnimationFrame(() => {
+          const container = scrollContainerRef.current;
+          if (container) scrollContainerToBottom(container);
+        });
+        kind.notifyNewMessage?.(conversationUuid, {
+          senderUserUuid: userUuid,
+          senderName: displayName(userMap.get(userUuid)),
+          messageBody: `GIF: ${gif.title}`,
+          addedUserUuids: [],
+        });
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        createErrorToastNoThrow(["The GIF was not sent", message]);
+      }
+    },
+    [canWrite, conversation, conversationUuid, kind, replyTarget, userMap, userUuid],
+  );
+
   const jumpToMessage = useCallback((messageId: string) => {
     const container = scrollContainerRef.current;
     if (!container) return;
@@ -454,20 +487,27 @@ export function ConversationChat({
   }, []);
 
   const startReply = useCallback(
-    (messageId: string, authorUuid: string, messageBody: string) => {
+    (messageId: string, authorUuid: string, messageBody: string, gif: MessageGif | null) => {
       cancelEdit();
       setReplyTarget({
         messageId,
         authorName: authorUuid === userUuid ? "You" : displayName(userMap.get(authorUuid)),
-        bodyPreview: replyQuotePreview(messageBody, attachmentsByMessage.get(messageId)),
+        bodyPreview: replyQuotePreview(messageBody, attachmentsByMessage.get(messageId), gif),
       });
     },
     [attachmentsByMessage, cancelEdit, userMap, userUuid],
   );
 
+  /** A message with files or a GIF needs no text. */
+  const mayBeEmpty = useCallback(
+    (messageId: string) =>
+      attachmentsByMessage.has(messageId) || Boolean(messagesById.get(messageId)?.gif),
+    [attachmentsByMessage, messagesById],
+  );
+
   const handleSaveEdit = useCallback(async () => {
     if (!editingMessageId || !userUuid || !canWrite) return;
-    if (!editBody.trim() && !attachmentsByMessage.has(editingMessageId)) return;
+    if (!editBody.trim() && !mayBeEmpty(editingMessageId)) return;
 
     setSavingEdit(true);
     stopTyping();
@@ -510,7 +550,6 @@ export function ConversationChat({
     }
   }, [
     addToChat,
-    attachmentsByMessage,
     cancelEdit,
     canWrite,
     editBody,
@@ -519,6 +558,7 @@ export function ConversationChat({
     kind,
     inChat,
     mentionable,
+    mayBeEmpty,
     mentionsByMessage,
     stopTyping,
     userMap,
@@ -713,7 +753,7 @@ export function ConversationChat({
                         <MessageContextMenu
                           isOwnMessage={isMe}
                           messageBody={msg.body}
-                          onReply={() => startReply(msg.id, msg.user_uuid, msg.body)}
+                          onReply={() => startReply(msg.id, msg.user_uuid, msg.body, msg.gif)}
                           onEdit={isMe ? () => startEdit(msg.id, msg.body) : undefined}
                           onViewReadReceipts={
                             isMe ? () => setReadReceiptsDialog(readReceipts) : undefined
@@ -770,6 +810,7 @@ export function ConversationChat({
                             ? replyQuotePreview(
                                 parentMessage.body,
                                 attachmentsByMessage.get(parentMessage.id),
+                                parentMessage.gif,
                               )
                             : ""
                         }
@@ -786,6 +827,7 @@ export function ConversationChat({
                       files={files}
                       hasText={msg.body.trim() !== ""}
                     />
+                    {msg.gif && <MessageGifImage gif={msg.gif} hasText={msg.body.trim() !== ""} />}
                     <MessageBody body={msg.body} members={everyone} currentUserUuid={userUuid} />
                   </MessageBubble>
                 </div>
@@ -832,7 +874,7 @@ export function ConversationChat({
           onCancelEdit={cancelEdit}
           onTyping={emitTyping}
           sending={savingEdit}
-          allowEmpty={attachmentsByMessage.has(editingMessageId)}
+          allowEmpty={mayBeEmpty(editingMessageId)}
         />
       ) : canWrite ? (
         <>
@@ -851,6 +893,7 @@ export function ConversationChat({
             onSend={() => void handleSend()}
             onTyping={emitTyping}
             sending={sending}
+            onSendGif={(gif) => void handleSendGif(gif)}
             attachments={{
               files: pending.files,
               onAdd: (files) => void pending.add(files),

@@ -410,3 +410,23 @@ pgTAP for the table's and bucket's policies; Playwright only with your OK.
   not have reached the server yet.
 - The "+" menu has "Mention someone", which types the "@" at the caret and opens the list.
 - No database, sync or permission change: every account may already add people.
+
+## 13. GIFs (2026-12-22)
+
+"Send a GIF" in the "+" menu opens a search over the message box: trending GIFs first, then what
+matches the words typed. A click sends the GIF at once as a message of its own, and what is typed in
+the box stays. It answers the message being replied to, if any.
+
+- **KLIPY** (klipy.com), as Tenor closed its API in June 2026 and GIPHY's live key has a price. Its
+  rules: the browser calls KLIPY itself, never through our server; links are used as given; no copy
+  is kept; results keep their order; the search box says "Search KLIPY".
+- **Database:** `gif_url`, `gif_slug`, `gif_title`, `gif_width`, `gif_height` on
+  `ConversationMessages`. The sync rules send every column of it, so they do not change. A check lets
+  `gif_url` lead only to klipy.com, as every reader's browser loads it.
+- **Key:** `NEXT_PUBLIC_KLIPY_API_KEY`, public by nature. Without it the menu leaves GIFs out. A test
+  key allows 100 requests an hour; production access is asked for in KLIPY's Partner Panel.
+- **Privacy:** KLIPY gets the words searched, the GIF sent and, as any site does, the IP address. No
+  name, email or user id is sent. The content filter is at its strictest level.
+- **Removed GIFs:** when KLIPY takes one down, it shows its own "Content no longer available" picture. A
+  GIF that cannot load at all says "This GIF is not available."
+- **Emails:** a ticket's email says "GIF: <title>". Quotes and lists of activity say "GIF".

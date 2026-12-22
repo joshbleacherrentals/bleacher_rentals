@@ -54,7 +54,7 @@ Paths are under `src/components`. Watch out: `createErrorToast` also **throws**.
 ## Files, images and videos
 
 - **Images, videos and PDFs always open in `MediaViewer`**, everywhere in the app. It has the
-  download button, click to zoom, previous and next, the keyboard, and sits above every window.
+  download button (left out when an item has no `downloadUrl`, as for a GIF), click to zoom, previous and next, the keyboard, and sits above every window.
 - An iPhone's **HEIC and HEIF** photos show like any other image: `MediaThumbnail` and `MediaViewer`
   convert them where the browser cannot (`src/lib/files/heic.ts`). A plain `<img>` does not.
 - **Audio files play in their `AudioCard`**, not in the viewer. One plays at a time.
