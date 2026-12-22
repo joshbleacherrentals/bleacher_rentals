@@ -5,6 +5,8 @@ import Link from "next/link";
 import { MessageCircle } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useConversationList } from "../hooks/useConversationList";
+import { useRemoveExpiredDrafts } from "../hooks/useDrafts";
+import { useClerkSupabaseClient } from "@/utils/supabase/useClerkSupabaseClient";
 import { ConversationRow } from "./ConversationRow";
 import { conversationsOfReadFilter, type ReadFilter } from "../utils/topics";
 
@@ -18,6 +20,8 @@ export function ChatNotificationsDropDown() {
   // All by default; kept while the page is open.
   const [readFilter, setReadFilter] = useState<ReadFilter>("all");
   const { conversations } = useConversationList();
+  // Here because the header is on every page.
+  useRemoveExpiredDrafts(useClerkSupabaseClient());
   const unreadChatCount = conversations.filter((c) => c.hasUnread).length;
   const unreadMentionCount = conversations.filter((c) => c.hasUnreadMention).length;
   const shown = conversationsOfReadFilter(conversations, readFilter);

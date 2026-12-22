@@ -110,6 +110,13 @@ export function ChatComposer({
     }
   }, [value, members, disabled]);
 
+  // A draft is there before the list of people is: its mentions get their color once it arrives.
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor || members.length === 0 || document.activeElement === editor) return;
+    if (lastSyncedValue.current) renderPlainTextToEditor(editor, lastSyncedValue.current, members);
+  }, [members]);
+
   const syncCursor = useCallback(() => {
     const editor = editorRef.current;
     if (!editor) return;

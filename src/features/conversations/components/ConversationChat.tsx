@@ -22,8 +22,9 @@ import { useMentionableChatMembers } from "../hooks/useMentionableChatMembers";
 import { useConversationMentions } from "../hooks/useConversationMentions";
 import { useConversationReactions } from "../hooks/useConversationReactions";
 import { useConversationAttachments } from "../hooks/useConversationAttachments";
-import { usePendingAttachments } from "../hooks/usePendingAttachments";
+import { toNewAttachment, usePendingAttachments } from "../hooks/usePendingAttachments";
 import { messageTextForEmail, type MessageAttachment } from "../utils/attachments";
+import { onDraftChangedElsewhere, readDraft, saveDraft } from "../utils/drafts";
 import type { MessageGif } from "../utils/gifs";
 import { mentionedOutsideChat, parseMentionedUserIds } from "../utils/mentions";
 import { feedDay, placeMessages } from "../utils/messageFeed";
@@ -58,6 +59,7 @@ import { conversationKinds } from "../kinds";
 import type { ConversationRef } from "../types";
 
 const NO_FILES: MessageAttachment[] = [];
+const EMPTY_DRAFT = { body: "", replyTarget: null, files: [] };
 
 type Props = {
   conversation: ConversationRef;
@@ -66,11 +68,13 @@ type Props = {
   showConversationActions?: boolean;
 };
 
-export function ConversationChat({
-  conversation,
-  className,
-  showConversationActions = false,
-}: Props) {
+/** A fresh chat for each conversation and account, so nothing of one shows in another. */
+export function ConversationChat(props: Props) {
+  const userUuid = usePermissionsStore((s) => s.userId);
+  return <Chat key={`${userUuid}:${props.conversation.id}`} {...props} />;
+}
+
+function Chat({ conversation, className, showConversationActions = false }: Props) {
   const router = useRouter();
   const conversationUuid = conversation.id;
   const kind = conversationKinds[conversation.kind];
@@ -90,7 +94,13 @@ export function ConversationChat({
   const { reactionsByMessage } = useConversationReactions(conversationUuid);
   const { attachmentsByMessage } = useConversationAttachments(conversationUuid);
   const supabase = useClerkSupabaseClient();
-  const pending = usePendingAttachments(supabase, userUuid);
+  // What was being written here before, if it was not sent.
+  const [draft] = useState(() => (userUuid ? readDraft(userUuid, conversationUuid) : null));
+  const pending = usePendingAttachments(supabase, userUuid, {
+    initial: draft?.files ?? NO_FILES,
+    isKept: (id) =>
+      Boolean(userUuid && readDraft(userUuid, conversationUuid)?.files.some((f) => f.id === id)),
+  });
   const { typingUserUuids } = useTypingIndicators(conversationUuid, userUuid);
   const { emitTyping, stopTyping } = useTypingEmitter(conversationUuid, userUuid);
 
@@ -107,9 +117,11 @@ export function ConversationChat({
   /** On a touch screen, which has no hover: the message whose buttons are shown. */
   const [tappedMessageId, setTappedMessageId] = useState<string | null>(null);
   const [editBody, setEditBody] = useState("");
-  const [replyTarget, setReplyTarget] = useState<ChatReplyTarget | null>(null);
+  const [replyTarget, setReplyTarget] = useState<ChatReplyTarget | null>(
+    draft?.replyTarget ?? null,
+  );
   const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null);
-  const [body, setBody] = useState("");
+  const [body, setBody] = useState(draft?.body ?? "");
   const [sending, setSending] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
   const [joining, setJoining] = useState(false);
@@ -135,25 +147,24 @@ export function ConversationChat({
     showDivider: boolean;
   } | null>(null);
 
+  // The draft follows every change, so there is nothing left to save when the page goes away.
+  const pendingFiles = pending.files;
   useEffect(() => {
-    setOpenUnreadUi(null);
-    initialScrollDoneRef.current = false;
-    setInitialScrollDone(false);
-    markReadScheduledRef.current = false;
-    initialMessageCountRef.current = null;
-    prevCountRef.current = 0;
-    setIsNearBottom(true);
-    wasNearBottomRef.current = true;
-    setReadReceiptsDialog(null);
-    setEditingMessageId(null);
-    setEditBody("");
-    setReplyTarget(null);
-    setHighlightedMessageId(null);
-    if (highlightTimeoutRef.current !== null) {
-      window.clearTimeout(highlightTimeoutRef.current);
-      highlightTimeoutRef.current = null;
-    }
-  }, [conversationUuid]);
+    if (!userUuid) return;
+    const files = pendingFiles.filter((f) => f.state === "ready").map(toNewAttachment);
+    saveDraft(userUuid, conversationUuid, { body, replyTarget, files });
+  }, [body, conversationUuid, pendingFiles, replyTarget, userUuid]);
+
+  // The same chat in another tab: what is typed or sent there shows here too.
+  const adoptFiles = pending.adopt;
+  useEffect(() => {
+    if (!userUuid) return;
+    return onDraftChangedElsewhere(userUuid, conversationUuid, (changed) => {
+      setBody(changed?.body ?? "");
+      setReplyTarget(changed?.replyTarget ?? null);
+      adoptFiles(changed?.files ?? NO_FILES);
+    });
+  }, [adoptFiles, conversationUuid, userUuid]);
 
   useEffect(() => {
     return () => {
@@ -374,6 +385,8 @@ export function ConversationChat({
           replyToMessageId: replyTarget?.messageId ?? null,
           attachments,
         });
+        // Here, and not only once the box is empty: the chat may be left while it is being sent.
+        saveDraft(userUuid, conversationUuid, EMPTY_DRAFT);
       });
       setBody("");
       setReplyTarget(null);

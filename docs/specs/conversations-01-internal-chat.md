@@ -443,3 +443,20 @@ about bubbles. Allô texts use the same `MessageRow`.
   a touch screen. "…" and a right-click offer the same list: reply, copy, edit, read receipts.
 - "Sent" and "Read by" stand under the last of your messages in a group; "View read receipts" still
   works on each one.
+
+## 15. Drafts (2026-12-22)
+
+A message that is written but not sent stays with its chat, in this browser (`utils/drafts.ts`).
+
+- **Kept:** the text with its mentions, the files already uploaded, and the message being replied to,
+  under `chat-draft:<user>:<conversation>` in `localStorage`, on every change. Not kept: a file still
+  uploading, and an edit of a sent message, which could overwrite a newer one.
+- **Gone** once it is sent or the box is emptied. After 30 days without a change it is removed, with its
+  files, the next time that account opens the app in that browser.
+- **Files** are no longer deleted from storage when the chat is left, if the draft has them. A draft
+  file that is no longer in storage is taken off, and a message says so.
+- **Two tabs** on one chat share the draft: what is typed or sent in one shows in the other, so nothing
+  is sent twice.
+- **Lists of chats** show "Draft: …" in place of the time, except on the open chat.
+- **Not synced** to other devices or people, and nothing changes in the database. A browser that blocks
+  its storage has no drafts; the chat works as before.
