@@ -4,26 +4,27 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Check, CheckCheck, UserPlus, X, ExternalLink } from "lucide-react";
-import { createErrorToast } from "@/components/toasts/ErrorToast";
+import { createErrorToast, createErrorToastNoThrow } from "@/components/toasts/ErrorToast";
 import { createSuccessToast } from "@/components/toasts/SuccessToast";
 import { displayName, initials, useRoadmapUsers } from "@/app/roadmap/_lib/hooks/useRoadmapUsers";
 import { usePermissionsStore } from "@/features/userAccess/state/usePermissionsStore";
 import { sendMessage, updateMessage } from "../db/messages";
 import { markMessagesRead } from "../db/readReceipts";
 import { toggleMessageReaction } from "../db/reactions";
-import { leaveConversation, markConversationUnread } from "../db/membership";
+import { addMentionedMembers, leaveConversation, markConversationUnread } from "../db/membership";
 import { subscribeToConversation } from "../db/subscriptions";
 import { useConversationMessages } from "../hooks/useConversationMessages";
 import { useConversationReadReceipts, type ReadReceipt } from "../hooks/useReadReceipts";
 import { useTypingEmitter, useTypingIndicators } from "../hooks/useTypingIndicators";
 import { useConversationMemberAccess } from "../hooks/useConversationMemberAccess";
+import { chatUserDisplayName, type ChatEligibleUser } from "../hooks/useChatEligibleUsers";
 import { useMentionableChatMembers } from "../hooks/useMentionableChatMembers";
 import { useConversationMentions } from "../hooks/useConversationMentions";
 import { useConversationReactions } from "../hooks/useConversationReactions";
 import { useConversationAttachments } from "../hooks/useConversationAttachments";
 import { usePendingAttachments } from "../hooks/usePendingAttachments";
 import { messageTextForEmail, type MessageAttachment } from "../utils/attachments";
-import { parseMentionedUserIds } from "../utils/mentions";
+import { mentionedOutsideChat, parseMentionedUserIds } from "../utils/mentions";
 import { type ChatReplyTarget } from "../utils/replyPreview";
 import {
   countUnreadMessages,
@@ -83,7 +84,7 @@ export function ConversationChat({
   const userUuid = usePermissionsStore((s) => s.userId);
   const { canManageMembers, canWrite, isSubscribed } =
     useConversationMemberAccess(conversationUuid);
-  const { members: mentionableMembers } = useMentionableChatMembers(conversationUuid, userUuid);
+  const { mentionable, everyone, inChat } = useMentionableChatMembers(conversationUuid, userUuid);
   const { mentionsByMessage } = useConversationMentions(conversationUuid);
   const { reactionsByMessage } = useConversationReactions(conversationUuid);
   const { attachmentsByMessage } = useConversationAttachments(conversationUuid);
@@ -329,6 +330,25 @@ export function ConversationChat({
 
   const typingNames = typingUserUuids.map((uuid) => displayName(userMap.get(uuid))).filter(Boolean);
 
+  /** The people just mentioned join the chat. The message is already sent: a failure says only this. */
+  const addToChat = useCallback(
+    async (people: ChatEligibleUser[]) => {
+      if (!userUuid || people.length === 0) return;
+      const names = people.map((p) => ({ userUuid: p.userUuid, name: chatUserDisplayName(p) }));
+      try {
+        const actor = { userUuid, name: displayName(userMap.get(userUuid)) };
+        await addMentionedMembers(conversation, actor, names);
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        createErrorToastNoThrow([
+          `${names.map((n) => n.name).join(", ")} could not be added to the chat`,
+          message,
+        ]);
+      }
+    },
+    [conversation, userMap, userUuid],
+  );
+
   const handleSend = useCallback(async () => {
     const { files, allReady, sendWith } = pending;
     if ((!body.trim() && files.length === 0) || !allReady) return;
@@ -337,7 +357,8 @@ export function ConversationChat({
     stopTyping();
     try {
       const trimmedBody = body.trim();
-      const mentionedUserUuids = parseMentionedUserIds(trimmedBody, mentionableMembers);
+      const mentionedUserUuids = parseMentionedUserIds(trimmedBody, mentionable);
+      const toAdd = mentionedOutsideChat(trimmedBody, mentionable, inChat);
       // What the emails quote: the text, and the names of the files.
       const messageBody = messageTextForEmail(trimmedBody, files);
       await sendWith(async (id, attachments) => {
@@ -353,6 +374,7 @@ export function ConversationChat({
       });
       setBody("");
       setReplyTarget(null);
+      await addToChat(toAdd);
       requestAnimationFrame(() => {
         const container = scrollContainerRef.current;
         if (container) scrollContainerToBottom(container);
@@ -365,6 +387,7 @@ export function ConversationChat({
           senderUserUuid: userUuid,
           senderName: displayName(userMap.get(userUuid)),
           messageBody,
+          addedUserUuids: toAdd.map((p) => p.userUuid),
         });
       }
 
@@ -384,12 +407,14 @@ export function ConversationChat({
       setSending(false);
     }
   }, [
+    addToChat,
     body,
     canWrite,
     conversation,
     conversationUuid,
     kind,
-    mentionableMembers,
+    inChat,
+    mentionable,
     pending,
     replyTarget,
     sending,
@@ -449,7 +474,7 @@ export function ConversationChat({
     try {
       const trimmedBody = editBody.trim();
       const previousMentions = mentionsByMessage.get(editingMessageId) ?? [];
-      const mentionedUserUuids = parseMentionedUserIds(trimmedBody, mentionableMembers);
+      const mentionedUserUuids = parseMentionedUserIds(trimmedBody, mentionable);
 
       await updateMessage({
         messageId: editingMessageId,
@@ -461,6 +486,12 @@ export function ConversationChat({
         (uuid) => uuid !== userUuid && !previousMentions.includes(uuid),
       );
       if (newlyMentioned.length > 0) {
+        // Only the new ones: fixing a typo does not bring back someone who has left.
+        await addToChat(
+          mentionedOutsideChat(trimmedBody, mentionable, inChat).filter((p) =>
+            newlyMentioned.includes(p.userUuid),
+          ),
+        );
         kind.notifyMentions(conversationUuid, {
           senderUserUuid: userUuid,
           senderName: displayName(userMap.get(userUuid)),
@@ -478,6 +509,7 @@ export function ConversationChat({
       setSavingEdit(false);
     }
   }, [
+    addToChat,
     attachmentsByMessage,
     cancelEdit,
     canWrite,
@@ -485,7 +517,8 @@ export function ConversationChat({
     editingMessageId,
     conversationUuid,
     kind,
-    mentionableMembers,
+    inChat,
+    mentionable,
     mentionsByMessage,
     stopTyping,
     userMap,
@@ -753,11 +786,7 @@ export function ConversationChat({
                       files={files}
                       hasText={msg.body.trim() !== ""}
                     />
-                    <MessageBody
-                      body={msg.body}
-                      members={mentionableMembers}
-                      currentUserUuid={userUuid}
-                    />
+                    <MessageBody body={msg.body} members={everyone} currentUserUuid={userUuid} />
                   </MessageBubble>
                 </div>
               );

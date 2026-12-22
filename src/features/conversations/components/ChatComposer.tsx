@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Send } from "lucide-react";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { useMentionableChatMembers } from "../hooks/useMentionableChatMembers";
-import { type ChatEligibleUser } from "../hooks/useChatEligibleUsers";
+import { chatUserDisplayName, type ChatEligibleUser } from "../hooks/useChatEligibleUsers";
 import {
   getSelectionOffset,
   renderPlainTextToEditor,
@@ -15,6 +15,8 @@ import {
   filterUsersForMention,
   getActiveMention,
   insertMentionIntoText,
+  insertMentionTrigger,
+  mentionedOutsideChat,
   type ActiveMention,
 } from "../utils/mentions";
 import { MentionAutocomplete } from "./MentionAutocomplete";
@@ -62,9 +64,11 @@ export function ChatComposer({
   const editorRef = useRef<HTMLDivElement>(null);
   // Empty on mount so the first external value (e.g. edit body) is always synced in.
   const lastSyncedValue = useRef("");
-  const { members } = useMentionableChatMembers(conversation.id, userUuid);
+  const { mentionable: members, inChat } = useMentionableChatMembers(conversation.id, userUuid);
 
   const [cursor, setCursor] = useState(0);
+  // Where the caret was last seen, for the "+" menu, which takes the focus. Null: not in this text.
+  const caretRef = useRef<number | null>(null);
   const [highlightIndex, setHighlightIndex] = useState(0);
 
   const activeMention = useMemo(() => getActiveMention(value, cursor), [value, cursor]);
@@ -85,6 +89,7 @@ export function ChatComposer({
     if (value === lastSyncedValue.current) return;
 
     lastSyncedValue.current = value;
+    caretRef.current = null;
     const editor = editorRef.current;
     if (!editor) return;
 
@@ -101,8 +106,29 @@ export function ChatComposer({
 
   const syncCursor = useCallback(() => {
     const editor = editorRef.current;
-    if (editor) setCursor(getSelectionOffset(editor));
+    if (!editor) return;
+    caretRef.current = getSelectionOffset(editor);
+    setCursor(caretRef.current);
   }, []);
+
+  const applyText = useCallback(
+    (text: string, nextCursor: number) => {
+      const editor = editorRef.current;
+      if (!editor) return;
+
+      renderPlainTextToEditor(editor, text, members);
+      lastSyncedValue.current = text;
+      onChange(text);
+
+      requestAnimationFrame(() => {
+        editor.focus();
+        setSelectionOffset(editor, nextCursor);
+        caretRef.current = nextCursor;
+        setCursor(nextCursor);
+      });
+    },
+    [members, onChange],
+  );
 
   const applyMention = useCallback(
     (user: ChatEligibleUser, mention: ActiveMention) => {
@@ -112,18 +138,24 @@ export function ChatComposer({
       const plain = serializeEditor(editor);
       const selection = getSelectionOffset(editor);
       const { text, cursor: nextCursor } = insertMentionIntoText(plain, mention, selection, user);
-
-      renderPlainTextToEditor(editor, text, members);
-      lastSyncedValue.current = text;
-      onChange(text);
-
-      requestAnimationFrame(() => {
-        editor.focus();
-        setSelectionOffset(editor, nextCursor);
-        setCursor(nextCursor);
-      });
+      applyText(text, nextCursor);
     },
-    [members, onChange],
+    [applyText],
+  );
+
+  /** The "+" menu's Mention: types the "@" where the caret was, which opens the list. */
+  const startMention = () => {
+    const editor = editorRef.current;
+    if (!editor || disabled) return;
+    const plain = serializeEditor(editor);
+    const { text, cursor: next } = insertMentionTrigger(plain, caretRef.current ?? plain.length);
+    applyText(text, next);
+    onTyping();
+  };
+
+  const toBeAdded = useMemo(
+    () => mentionedOutsideChat(value, members, inChat),
+    [value, members, inChat],
   );
 
   const selectHighlightedMention = useCallback(() => {
@@ -147,7 +179,7 @@ export function ChatComposer({
     lastSyncedValue.current = plain;
     onChange(plain);
     onTyping();
-    setCursor(getSelectionOffset(editor));
+    syncCursor();
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -200,6 +232,7 @@ export function ChatComposer({
         {mentionOpen && (
           <MentionAutocomplete
             users={mentionCandidates}
+            inChat={inChat}
             highlightIndex={highlightIndex}
             onHighlight={setHighlightIndex}
             onSelect={(user) => {
@@ -246,7 +279,7 @@ export function ChatComposer({
             ].join(" ")}
           />
           <div className="flex items-center justify-between px-2 pb-2">
-            {attachments ? <AddToMessageMenu onAdd={attachments.onAdd} /> : <span />}
+            <AddToMessageMenu onAdd={attachments?.onAdd} onMention={startMention} />
             <PrimaryButton
               onClick={onSend}
               loading={sending}
@@ -258,6 +291,16 @@ export function ChatComposer({
           </div>
         </div>
       </div>
+
+      {toBeAdded.length > 0 && (
+        <p className="text-xs text-gray-500">
+          {editing ? "Saving" : "Sending"} adds{" "}
+          <span className="font-medium text-gray-700">
+            {toBeAdded.map(chatUserDisplayName).join(", ")}
+          </span>{" "}
+          to this chat.
+        </p>
+      )}
     </div>
   );
 }

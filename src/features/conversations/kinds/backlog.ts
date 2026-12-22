@@ -56,6 +56,7 @@ function notifyNewMessage(conversationUuid: string, notification: NewMessageNoti
       senderUserUuid: notification.senderUserUuid,
       senderName: notification.senderName,
       messageBody: notification.messageBody,
+      addedUserUuids: notification.addedUserUuids,
     }),
   }).catch(() => {});
 }

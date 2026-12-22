@@ -1,6 +1,6 @@
 import type { Transaction } from "@powersync/web";
 import { db } from "@/components/providers/SystemProvider";
-import { typedWriteTransaction } from "@/lib/powersync/typedQuery";
+import { expect, typedGetAll, typedWriteTransaction } from "@/lib/powersync/typedQuery";
 import type { ConversationRef } from "../types";
 import { ensureConversation } from "./ensureConversation";
 
@@ -109,4 +109,35 @@ export async function leaveConversation(
     userUuid,
     body: `${actorName} left the chat.`,
   });
+}
+
+/**
+ * Adds the people a message mentioned who are not in the conversation yet, each with the usual
+ * "X added Y" line. Call it after the message is written. Each person is a write transaction of
+ * their own, apart from the message's: when someone else has just added the same person, the server
+ * refuses the second subscription, and what is refused takes the rest of its transaction with it.
+ */
+export async function addMentionedMembers(
+  conversation: ConversationRef,
+  actor: { userUuid: string; name: string },
+  people: { userUuid: string; name: string }[],
+): Promise<void> {
+  if (people.length === 0) return;
+  const subscribed = await typedGetAll(
+    db
+      .selectFrom("ConversationSubscriptions")
+      .select(["user_uuid"])
+      .where("conversation_uuid", "=", conversation.id)
+      .compile(),
+    expect<{ user_uuid: string | null }>(),
+  );
+  const inChat = new Set(subscribed.map((row) => row.user_uuid));
+
+  for (const person of people) {
+    if (inChat.has(person.userUuid)) continue;
+    await addConversationMember(conversation, person.userUuid, {
+      userUuid: actor.userUuid,
+      body: `${actor.name} added ${person.name} to the conversation.`,
+    });
+  }
 }

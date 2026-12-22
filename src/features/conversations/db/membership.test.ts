@@ -31,7 +31,12 @@ vi.mock("@/components/providers/SystemProvider", async () => {
 });
 
 import { eventConversation } from "../kinds/event";
-import { addConversationMember, leaveConversation, removeConversationMember } from "./membership";
+import {
+  addConversationMember,
+  addMentionedMembers,
+  leaveConversation,
+  removeConversationMember,
+} from "./membership";
 
 const ACTOR = "actor";
 const TARGET = "target";
@@ -231,5 +236,37 @@ describe("leaveConversation", () => {
       { conversation_uuid: "ev1", user_uuid: ACTOR, body: "Alex left the chat.", is_system: 1 },
     ]);
     expect(fake.stats.writeTransactions).toBe(1);
+  });
+});
+
+describe("addMentionedMembers", () => {
+  const actor = { userUuid: ACTOR, name: "Ann Lee" };
+  const bob = { userUuid: "bob", name: "Bob Ray" };
+  const cat = { userUuid: "cat", name: "Cat Fox" };
+
+  it("adds who is missing, each in a transaction of their own, and leaves members alone", async () => {
+    subscribe("ev1", "bob", 1);
+
+    await addMentionedMembers(eventConversation("ev1"), actor, [
+      bob,
+      cat,
+      { userUuid: "dan", name: "Dan Poe" },
+    ]);
+
+    expect(subscriptions().map((s) => [s.user_uuid, s.unread])).toEqual([
+      ["bob", 1],
+      ["cat", 0],
+      ["dan", 0],
+    ]);
+    expect(messages().map((m) => [m.user_uuid, m.body, m.is_system])).toEqual([
+      [ACTOR, "Ann Lee added Cat Fox to the conversation.", 1],
+      [ACTOR, "Ann Lee added Dan Poe to the conversation.", 1],
+    ]);
+    expect(fake.stats.writeTransactions).toBe(2);
+  });
+
+  it("writes nothing when nobody is missing", async () => {
+    await addMentionedMembers(eventConversation("ev1"), actor, []);
+    expect(fake.stats.writeTransactions).toBe(0);
   });
 });

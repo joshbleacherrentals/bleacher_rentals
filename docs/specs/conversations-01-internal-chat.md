@@ -395,3 +395,18 @@ box's helpers for sizes, file kinds, safe names and the viewer are shared, not c
 
 **Tests:** Vitest for the paste rule, limits, paths, the send transaction and the text-less previews;
 pgTAP for the table's and bucket's policies; Playwright only with your OK.
+
+## 12. Mentions add people to the chat (2026-12-22)
+
+- The @ list shows everyone who may use the chat (`useChatEligibleUsers`), those in it first. The
+  others are marked "Will be added", and a line under the message box names who sending will add.
+- Sending adds each mentioned person who is not in the chat, with the usual "X added Y to the
+  conversation." line, after the message. Saving an edit does the same for new mentions only, so
+  fixing a typo does not bring back someone who has left.
+- The message and each addition are separate write transactions: the server refuses a second
+  subscription for the same person (someone else has just added them), and a refusal discards the rest
+  of its transaction. The message must not be in it.
+- A ticket's email goes to the people just added too (`addedUserUuids`), as their subscription may
+  not have reached the server yet.
+- The "+" menu has "Mention someone", which types the "@" at the caret and opens the list.
+- No database, sync or permission change: every account may already add people.

@@ -164,8 +164,33 @@ export function insertMentionIntoText(
   user: ChatEligibleUser,
 ): { text: string; cursor: number } {
   const before = text.slice(0, mention.atIndex);
-  const after = text.slice(cursor);
+  // The name brings its own space: mid-text, the one already there would make two.
+  const after = text.slice(cursor).replace(/^ /, "");
   const mentionText = `@${chatUserDisplayName(user)} `;
   const nextText = before + mentionText + after;
   return { text: nextText, cursor: before.length + mentionText.length };
+}
+
+/**
+ * Types an "@" at the caret, for the "+" menu. After a word it adds a space first: an "@" inside a
+ * word (an email address) starts no mention.
+ */
+export function insertMentionTrigger(
+  text: string,
+  caret: number,
+): { text: string; cursor: number } {
+  const before = text.slice(0, caret);
+  const trigger = before === "" || /\s$/.test(before) ? "@" : " @";
+  return { text: before + trigger + text.slice(caret), cursor: before.length + trigger.length };
+}
+
+/** The people mentioned in the text who are not in the chat: sending adds them. */
+export function mentionedOutsideChat(
+  body: string,
+  people: ChatEligibleUser[],
+  inChat: ReadonlySet<string>,
+): ChatEligibleUser[] {
+  if (!body.includes("@")) return [];
+  const mentioned = new Set(parseMentionedUserIds(body, people));
+  return people.filter((p) => mentioned.has(p.userUuid) && !inChat.has(p.userUuid));
 }

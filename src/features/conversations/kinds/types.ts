@@ -19,6 +19,8 @@ export type NewMessageNotification = {
   senderUserUuid: string;
   senderName: string;
   messageBody: string;
+  /** People this message has just added, whom the server may not know as members yet. */
+  addedUserUuids: string[];
 };
 
 export type MentionNotification = {

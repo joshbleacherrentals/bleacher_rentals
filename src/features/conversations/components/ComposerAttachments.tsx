@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef } from "react";
-import { Loader2, Paperclip, Plus, X } from "lucide-react";
+import { AtSign, Loader2, Paperclip, Plus, X } from "lucide-react";
 import { AppTooltip } from "@/components/AppTooltip";
 import { FILE_KIND_ICON } from "@/components/media/fileKindIcon";
 import { MediaThumbnail } from "@/components/media/MediaThumbnail";
@@ -85,9 +85,17 @@ function PendingFile({ file, onRemove }: { file: PendingAttachment; onRemove: ()
   );
 }
 
-/** The "+" of the message box: a menu whose one entry, so far, opens the computer's file picker. */
-export function AddToMessageMenu({ onAdd }: { onAdd: (files: File[]) => void }) {
+/** The "+" of the message box: files from the computer's picker (`onAdd`), or an @mention. */
+export function AddToMessageMenu({
+  onAdd,
+  onMention,
+}: {
+  onAdd?: (files: File[]) => void;
+  /** Called once the menu has closed, so that it can put the focus in the text. */
+  onMention: () => void;
+}) {
   const input = useRef<HTMLInputElement>(null);
+  const mentionPicked = useRef(false);
 
   return (
     <>
@@ -100,7 +108,7 @@ export function AddToMessageMenu({ onAdd }: { onAdd: (files: File[]) => void }) 
           const picked = Array.from(event.target.files ?? []);
           // Emptied so that the same file can be picked again.
           event.target.value = "";
-          onAdd(picked);
+          onAdd?.(picked);
         }}
       />
       <DropdownMenu>
@@ -113,10 +121,31 @@ export function AddToMessageMenu({ onAdd }: { onAdd: (files: File[]) => void }) 
             <Plus className="size-5" />
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" side="top" className="w-52">
-          <DropdownMenuItem onSelect={() => input.current?.click()}>
-            <Paperclip />
-            Add files or photos
+        <DropdownMenuContent
+          align="start"
+          side="top"
+          className="w-52"
+          onCloseAutoFocus={(event) => {
+            if (!mentionPicked.current) return;
+            mentionPicked.current = false;
+            // The focus goes to the text, not back to the "+".
+            event.preventDefault();
+            onMention();
+          }}
+        >
+          {onAdd && (
+            <DropdownMenuItem onSelect={() => input.current?.click()}>
+              <Paperclip />
+              Add files or photos
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem
+            onSelect={() => {
+              mentionPicked.current = true;
+            }}
+          >
+            <AtSign />
+            Mention someone
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

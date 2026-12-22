@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const { taskId, senderUserUuid, senderName, messageBody } = await req.json();
+  const { taskId, senderUserUuid, senderName, messageBody, addedUserUuids } = await req.json();
 
   if (!taskId || !senderUserUuid || !messageBody) {
     return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
@@ -71,11 +71,15 @@ export async function POST(req: NextRequest) {
     subscriptions?.map((s) => s.user_uuid),
   );
 
-  if (!subscriptions || subscriptions.length === 0) {
+  // Someone added by a mention in this very message may not have reached the server yet.
+  const added = Array.isArray(addedUserUuids) ? (addedUserUuids as string[]) : [];
+  const recipientUuids = [
+    ...new Set([...(subscriptions ?? []).map((s) => s.user_uuid as string | null), ...added]),
+  ].filter((uuid): uuid is string => Boolean(uuid) && uuid !== senderUserUuid);
+
+  if (recipientUuids.length === 0) {
     return NextResponse.json({ sent: 0, reason: "no_other_subscribers" });
   }
-
-  const recipientUuids = subscriptions.map((s) => s.user_uuid).filter(Boolean) as string[];
 
   // Fetch recipient emails from Users table
   const { data: users, error: usersErr } = await supabase
