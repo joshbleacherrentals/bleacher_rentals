@@ -218,3 +218,15 @@ describe("Sidebar: the highlight of Dashboard & Analytics", () => {
     expect(linkTo(draw(), "/dashboard-analytics")).toBeUndefined();
   });
 });
+
+describe("Sidebar: the theme switch", () => {
+  it("scrolls with the pages and comes after the last one, for every role", () => {
+    for (const roles of [["admin"], ["viewer"], ["accountant"], ["maintainer"]]) {
+      signInAs(...roles);
+      const html = draw();
+      const toggle = html.indexOf('aria-label="Appearance"');
+      expect(toggle, roles.join()).toBeGreaterThan(html.lastIndexOf("<a "));
+      expect(toggle, roles.join()).toBeLessThan(html.indexOf("</nav>"));
+    }
+  });
+});

@@ -362,3 +362,17 @@
     animation: none;
   }
 }
+
+/* Dark theme (src/features/theme): the whole page is inverted, so no component needs its own dark
+   colours. 0.91 keeps the background a very dark grey rather than black. Pictures, video and framed
+   pages are inverted back. On <html>, so dialogs and toasts are covered and position: fixed holds. */
+@media screen {
+  html[data-theme="dark"] {
+    filter: invert(0.91) hue-rotate(180deg);
+    background: white;
+  }
+
+  html[data-theme="dark"] :is(img, video, iframe) {
+    filter: invert(1) hue-rotate(180deg);
+  }
+}

@@ -635,6 +635,21 @@ export const PERMISSIONS: PermissionEntry[] = [
     },
   },
   {
+    label: "Appearance (light or dark theme)",
+    description:
+      "The System, Light and Dark switch at the bottom of the sidebar. The choice changes only how the app looks to you, and is remembered in that browser. System follows your computer's setting. Everyone starts on Light.",
+    category: "Day to Day Operations",
+    roles: {
+      admin: full("Can choose their own theme."),
+      account_manager: full("Can choose their own theme."),
+      developer: full("Can choose their own theme."),
+      viewer: full("Can choose their own theme."),
+      driver: none("The driver app has its own Appearance switch."),
+      maintainer: full("Can choose their own theme."),
+      accountant: full("Can choose their own theme."),
+    },
+  },
+  {
     label: "Send Emails",
     description:
       "Replying to a contact's email from their page (the Compose button on their Emails tab, also under Emails in a quote's Communication tab, and the Reply, Reply all and Forward buttons on an email, with their box). The email goes out from your own company mailbox, so it comes from you and nobody can send as someone else. It carries the signature you set in your own Gmail (Settings > Signature), shown under what you type, with an x to leave it off one email; to change it, change it in Gmail. Files can be attached with the paperclip or dropped on the box, up to 25 MB in all (Gmail's limit); each uploads at once and Send waits until they have. What you write is saved as a draft from the first character or file, so it is still there after a reload: the x closes the box and keeps it, the bin throws it away. Your drafts and their files are seen only by you, enforced in the database. That also means your account's email has to be a @bleacherrentals.com address, whatever your role: without one the buttons are dimmed and say so. Both rules are enforced on the server, not just by the page. In the development environment an email can only go to the addresses on the Allowed Emails list. This is separate from Send To Client, which sends a quote.",

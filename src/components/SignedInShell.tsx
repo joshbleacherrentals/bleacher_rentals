@@ -7,6 +7,7 @@ import { TanstackProvider } from "@/components/providers/TanstackProvider";
 import { DynamicSystemProvider } from "@/components/providers/DynamicSystemProvider";
 import { isEmbeddedQuotePage } from "@/features/quotesAndBookings/pdf/quoteEmbed";
 import { SignedInComponents } from "./SignedInComponents";
+import { ThemeApplier } from "@/features/theme/ThemeApplier";
 
 /**
  * What the root layout renders around a page for a signed-in user: the Google Maps script, the
@@ -33,6 +34,7 @@ export function SignedInShell({ children }: { children: React.ReactNode }) {
         src={`https://maps.googleapis.com/maps/api/js?key=${process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY}&libraries=places&loading=async`}
         strategy="afterInteractive"
       />
+      <ThemeApplier />
       <Toaster />
       <TanstackProvider>
         <DynamicSystemProvider>
