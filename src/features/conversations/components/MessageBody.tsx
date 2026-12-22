@@ -23,8 +23,8 @@ export function MessageBody({ body, members, currentUserUuid }: Props) {
         return (
           <span
             key={index}
-            className={`font-semibold rounded px-0.5 ${
-              isSelf ? "bg-amber-200 text-amber-950" : "bg-sky-200/80 text-sky-900"
+            className={`font-medium rounded px-1 py-px ${
+              isSelf ? "bg-amber-200 text-amber-950" : "bg-blue-50 text-lightBlue"
             }`}
           >
             @{part.name}

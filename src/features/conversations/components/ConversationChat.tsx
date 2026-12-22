@@ -26,6 +26,7 @@ import { usePendingAttachments } from "../hooks/usePendingAttachments";
 import { messageTextForEmail, type MessageAttachment } from "../utils/attachments";
 import type { MessageGif } from "../utils/gifs";
 import { mentionedOutsideChat, parseMentionedUserIds } from "../utils/mentions";
+import { feedDay, placeMessages } from "../utils/messageFeed";
 import { type ChatReplyTarget } from "../utils/replyPreview";
 import {
   countUnreadMessages,
@@ -35,7 +36,7 @@ import {
   scrollContainerToElement,
   shouldShowNewMessagesDivider,
 } from "../utils/unreadMessages";
-import { MessageContextMenu } from "./MessageContextMenu";
+import { MessageContextMenu, MessageToolbar, type MessageActions } from "./MessageContextMenu";
 import { MessageReactions } from "./MessageReactions";
 import { MessageReadReceiptsDialog } from "./MessageReadReceiptsDialog";
 import { ChatMembersModal } from "./ChatMembersModal";
@@ -46,14 +47,12 @@ import { MessageAttachments } from "./MessageAttachments";
 import { MessageBody } from "./MessageBody";
 import { MessageGifImage } from "./MessageGifImage";
 import { MessageReplyQuote, replyQuotePreview } from "./MessageReplyQuote";
-import { NewMessagesDivider } from "./NewMessagesDivider";
-import { ReactionPicker } from "./ReactionPicker";
 import { ScrollToBottomButton } from "./ScrollToBottomButton";
 
 import { cn } from "@/lib/utils";
 import { AppTooltip } from "@/components/AppTooltip";
 import { FileDropOverlay, useFileDrop } from "@/components/media/useFileDrop";
-import { MessageBubble } from "@/components/MessageBubble";
+import { MessageDivider, MessageRow } from "@/components/MessageRow";
 import { useClerkSupabaseClient } from "@/utils/supabase/useClerkSupabaseClient";
 import { conversationKinds } from "../kinds";
 import type { ConversationRef } from "../types";
@@ -105,6 +104,8 @@ export function ConversationChat({
   const [membersOpen, setMembersOpen] = useState(false);
   const [readReceiptsDialog, setReadReceiptsDialog] = useState<ReadReceipt[] | null>(null);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
+  /** On a touch screen, which has no hover: the message whose buttons are shown. */
+  const [tappedMessageId, setTappedMessageId] = useState<string | null>(null);
   const [editBody, setEditBody] = useState("");
   const [replyTarget, setReplyTarget] = useState<ChatReplyTarget | null>(null);
   const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null);
@@ -620,6 +621,9 @@ export function ConversationChat({
     }
   }, [conversation, isSubscribed, leaving, router, showConversationActions, userMap, userUuid]);
 
+  const dividerId = showDividerBefore ? unreadAnchorId : null;
+  const places = useMemo(() => placeMessages(messages, dividerId), [messages, dividerId]);
+
   // Files dropped anywhere on the chat, but not on an edit, which changes the text only.
   const { dragging, dropProps } = useFileDrop(
     (files) => void pending.add(files),
@@ -688,23 +692,30 @@ export function ConversationChat({
       </div>
 
       <div className="relative flex-1 min-h-0">
-        <div ref={scrollContainerRef} className="absolute inset-0 overflow-y-auto p-4 space-y-3">
+        <div ref={scrollContainerRef} className="absolute inset-0 overflow-y-auto py-3">
           {messages.length === 0 ? (
             <p className="text-sm text-gray-400 italic text-center py-8">
               No messages yet. Start the conversation.
             </p>
           ) : (
-            messages.map((msg) => {
-              const isUnreadAnchor = msg.id === unreadAnchorId;
-              const showDivider = isUnreadAnchor && showDividerBefore;
+            messages.map((msg, index) => {
+              const { newDay, continued, endsGroup } = places[index];
+              const lines = (
+                <>
+                  {newDay && <MessageDivider label={feedDay(msg.created_at, new Date())} />}
+                  {msg.id === dividerId && (
+                    <div data-new-messages-divider>
+                      <MessageDivider label="New messages" accent />
+                    </div>
+                  )}
+                </>
+              );
 
               if (msg.is_system) {
                 return (
                   <div key={msg.id}>
-                    {showDivider && <NewMessagesDivider />}
-                    <div className="flex justify-center py-0.5">
-                      <span className="text-[11px] text-gray-400 italic">{msg.body}</span>
-                    </div>
+                    {lines}
+                    <p className="px-4 py-1 text-center text-xs text-gray-500">{msg.body}</p>
                   </div>
                 );
               }
@@ -726,117 +737,110 @@ export function ConversationChat({
                 ? messagesById.get(msg.reply_to_message_id)
                 : undefined;
 
+              const actions: MessageActions = {
+                body: msg.body,
+                onReact: canWrite ? (emoji) => void handleToggleReaction(msg.id, emoji) : undefined,
+                onReply: canWrite
+                  ? () => startReply(msg.id, msg.user_uuid, msg.body, msg.gif)
+                  : undefined,
+                onEdit: isMe && canWrite ? () => startEdit(msg.id, msg.body) : undefined,
+                onViewReadReceipts: isMe ? () => setReadReceiptsDialog(readReceipts) : undefined,
+              };
+
               return (
                 <div key={msg.id} id={`chat-msg-${msg.id}`}>
-                  {showDivider && <NewMessagesDivider />}
-                  <MessageBubble
-                    mine={isMe}
-                    initials={initials(user)}
-                    name={isMe ? "You" : displayName(user)}
-                    time={new Date(msg.created_at).toLocaleString(undefined, {
-                      month: "short",
-                      day: "numeric",
-                      hour: "numeric",
-                      minute: "2-digit",
-                    })}
-                    meta={
-                      msg.edited_at && (
-                        <span className="text-[10px] text-gray-400 italic">edited</span>
-                      )
-                    }
-                    highlight={showMentionHighlight}
-                    bubbleClassName={`${editingMessageId === msg.id ? "ring-2 ring-blue-400" : ""} ${
-                      isHighlighted ? "ring-2 ring-amber-400 transition-shadow duration-300" : ""
-                    }`}
-                    wrapBubble={(bubble) => (
-                      <div className="group/message relative max-w-full">
-                        <MessageContextMenu
-                          isOwnMessage={isMe}
-                          messageBody={msg.body}
-                          onReply={() => startReply(msg.id, msg.user_uuid, msg.body, msg.gif)}
-                          onEdit={isMe ? () => startEdit(msg.id, msg.body) : undefined}
-                          onViewReadReceipts={
-                            isMe ? () => setReadReceiptsDialog(readReceipts) : undefined
-                          }
-                        >
-                          {bubble}
-                        </MessageContextMenu>
-                        {canWrite && (
-                          <ReactionPicker
-                            onPick={(emoji) => void handleToggleReaction(msg.id, emoji)}
+                  {lines}
+                  <MessageContextMenu actions={actions}>
+                    <MessageRow
+                      mine={isMe}
+                      initials={initials(user)}
+                      name={isMe ? "You" : displayName(user)}
+                      time={new Date(msg.created_at).toLocaleTimeString(undefined, {
+                        hour: "numeric",
+                        minute: "2-digit",
+                      })}
+                      continued={continued}
+                      className={cn(
+                        showMentionHighlight && "bg-amber-50 hover:bg-amber-50",
+                        editingMessageId === msg.id && "bg-blue-50 hover:bg-blue-50",
+                        isHighlighted && "bg-amber-100 duration-300 hover:bg-amber-100",
+                      )}
+                      onPointerUp={(event) => {
+                        if (event.pointerType === "touch") setTappedMessageId(msg.id);
+                      }}
+                      actions={
+                        <MessageToolbar actions={actions} shown={tappedMessageId === msg.id} />
+                      }
+                      footer={
+                        <>
+                          {msg.edited_at && <p className="text-xs text-gray-500">Edited</p>}
+                          <MessageReactions
+                            reactions={reactionsByMessage.get(msg.id) ?? []}
+                            userUuid={userUuid}
+                            nameOf={(uuid) => displayName(userMap.get(uuid))}
+                            onToggle={actions.onReact}
                           />
-                        )}
-                        <MessageReactions
-                          reactions={reactionsByMessage.get(msg.id) ?? []}
-                          userUuid={userUuid}
-                          nameOf={(uuid) => displayName(userMap.get(uuid))}
-                          onToggle={
-                            canWrite
-                              ? (emoji) => void handleToggleReaction(msg.id, emoji)
-                              : undefined
-                          }
-                        />
-                      </div>
-                    )}
-                    footer={
-                      isMe && (
-                        <div className="flex items-center gap-1 mt-0.5 justify-end">
-                          {readByOthers.length > 0 ? (
-                            <span className="text-[10px] text-blue-500 flex items-center gap-0.5">
-                              <CheckCheck className="size-3" />
-                              Read by {readByOthers.length}
-                            </span>
-                          ) : (
-                            <span className="text-[10px] text-gray-400 flex items-center gap-0.5">
-                              <Check className="size-3" />
-                              Sent
-                            </span>
+                          {isMe && endsGroup && (
+                            <p className="mt-0.5 flex items-center gap-1 text-xs text-gray-500">
+                              {readByOthers.length > 0 ? (
+                                <>
+                                  <CheckCheck className="size-3 text-lightBlue" />
+                                  Read by {readByOthers.length}
+                                </>
+                              ) : (
+                                <>
+                                  <Check className="size-3" />
+                                  Sent
+                                </>
+                              )}
+                            </p>
                           )}
-                        </div>
-                      )
-                    }
-                  >
-                    {msg.reply_to_message_id && (
-                      <MessageReplyQuote
-                        authorName={
-                          parentMessage
-                            ? parentMessage.user_uuid === userUuid
-                              ? "You"
-                              : displayName(userMap.get(parentMessage.user_uuid))
-                            : "Deleted message"
-                        }
-                        bodyPreview={
-                          parentMessage
-                            ? replyQuotePreview(
-                                parentMessage.body,
-                                attachmentsByMessage.get(parentMessage.id),
-                                parentMessage.gif,
-                              )
-                            : ""
-                        }
-                        isOwnBubble={isMe}
-                        onJump={() => {
-                          if (msg.reply_to_message_id) {
-                            jumpToMessage(msg.reply_to_message_id);
+                        </>
+                      }
+                    >
+                      {msg.reply_to_message_id && (
+                        <MessageReplyQuote
+                          authorName={
+                            parentMessage
+                              ? parentMessage.user_uuid === userUuid
+                                ? "You"
+                                : displayName(userMap.get(parentMessage.user_uuid))
+                              : "Deleted message"
                           }
-                        }}
+                          bodyPreview={
+                            parentMessage
+                              ? replyQuotePreview(
+                                  parentMessage.body,
+                                  attachmentsByMessage.get(parentMessage.id),
+                                  parentMessage.gif,
+                                )
+                              : ""
+                          }
+                          onJump={() => {
+                            if (msg.reply_to_message_id) {
+                              jumpToMessage(msg.reply_to_message_id);
+                            }
+                          }}
+                        />
+                      )}
+                      <MessageAttachments
+                        supabase={supabase}
+                        files={files}
+                        hasText={msg.body.trim() !== ""}
                       />
-                    )}
-                    <MessageAttachments
-                      supabase={supabase}
-                      files={files}
-                      hasText={msg.body.trim() !== ""}
-                    />
-                    {msg.gif && <MessageGifImage gif={msg.gif} hasText={msg.body.trim() !== ""} />}
-                    <MessageBody body={msg.body} members={everyone} currentUserUuid={userUuid} />
-                  </MessageBubble>
+                      {msg.gif && (
+                        <MessageGifImage gif={msg.gif} hasText={msg.body.trim() !== ""} />
+                      )}
+                      <MessageBody body={msg.body} members={everyone} currentUserUuid={userUuid} />
+                    </MessageRow>
+                  </MessageContextMenu>
                 </div>
               );
             })
           )}
 
           {typingNames.length > 0 && (
-            <div className="flex items-center gap-2 text-xs text-gray-500 italic">
+            <div className="flex items-center gap-2 px-4 pt-2 text-xs text-gray-500 italic">
               <div className="flex gap-0.5">
                 <span
                   className="animate-bounce size-1.5 rounded-full bg-gray-400"

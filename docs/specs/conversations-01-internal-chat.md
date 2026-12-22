@@ -430,3 +430,16 @@ the box stays. It answers the message being replied to, if any.
 - **Removed GIFs:** when KLIPY takes one down, it shows its own "Content no longer available" picture. A
   GIF that cannot load at all says "This GIF is not available."
 - **Emails:** a ticket's email says "GIF: <title>". Quotes and lists of activity say "GIF".
+
+## 14. The messages as a feed (2026-12-22)
+
+The chat is a feed without bubbles, everyone on the left. This replaces what earlier sections say
+about bubbles. Allô texts use the same `MessageRow`.
+
+- One person's messages less than 5 minutes apart show the name and picture once. A new day, a system
+  message or the "New messages" line starts again. The time of the others shows on hover.
+- A line names each day, in the reader's own time.
+- React, reply and "…" show at the message's top right on hover, on keyboard focus, and after a tap on
+  a touch screen. "…" and a right-click offer the same list: reply, copy, edit, read receipts.
+- "Sent" and "Read by" stand under the last of your messages in a group; "View read receipts" still
+  works on each one.

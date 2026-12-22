@@ -3,7 +3,7 @@
 import { FileText, ImageIcon, Loader2 } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { FillScreenScroll } from "@/components/FillScreenScroll";
-import { MessageBubble, nameInitials } from "@/components/MessageBubble";
+import { continuesGroup, MessageDivider, MessageRow, nameInitials } from "@/components/MessageRow";
 import { useTexts } from "../hooks/useCommunications";
 import { useAlloMediaLink } from "../hooks/useAlloMediaLink";
 import { groupByDay, type AttachmentView, type TextView } from "../logic/communicationView";
@@ -14,15 +14,14 @@ const NEAR_BOTTOM_PX = 80;
 
 /**
  * A phone number's Allô texts as a conversation, laid out like a phone or Slack: oldest at the top,
- * the latest at the bottom where it opens, scroll up for older ones. Their messages are on the left
- * and ours on the right. Pictures load from Allô when clicked.
+ * the latest at the bottom where it opens, scroll up for older ones. Pictures load from Allô when clicked.
  */
 export function TextsThread({
   phoneE164,
   contactName,
 }: {
   phoneE164: string | null;
-  /** Who "them" is, for their bubbles' name and initials. */
+  /** Who "them" is, for their messages' name and initials. */
   contactName: string;
 }) {
   const { texts, isLoading } = useTexts(phoneE164);
@@ -49,15 +48,20 @@ export function TextsThread({
     return <p className="py-8 text-center text-sm text-gray-400">No texts with this number.</p>;
   }
   return (
-    <FillScreenScroll scrollRef={scroller} className="space-y-5">
+    <FillScreenScroll scrollRef={scroller}>
       {days.map((group) => (
         <section key={group.day}>
-          <h3 className="mb-2 text-center text-xs font-medium text-gray-400">
-            {formatDay(group.day)}
+          <h3>
+            <MessageDivider label={formatDay(group.day)} />
           </h3>
-          <ul className="space-y-3">
-            {group.items.map((text) => (
-              <TextBubble key={text.id} text={text} contactName={contactName} />
+          <ul>
+            {group.items.map((text, i) => (
+              <TextRow
+                key={text.id}
+                text={text}
+                previous={group.items[i - 1] ?? null}
+                contactName={contactName}
+              />
             ))}
           </ul>
         </section>
@@ -66,27 +70,38 @@ export function TextsThread({
   );
 }
 
-function TextBubble({ text, contactName }: { text: TextView; contactName: string }) {
+function TextRow({
+  text,
+  previous,
+  contactName,
+}: {
+  text: TextView;
+  previous: TextView | null;
+  contactName: string;
+}) {
   const ours = text.direction === "outbound";
   const name = ours ? (text.handledBy ?? "Us") : contactName;
+  const sent = (t: TextView) => ({
+    author: `${t.direction} ${t.handledBy ?? ""}`,
+    at: t.occurredAt,
+  });
   return (
     <li>
-      <MessageBubble
+      <MessageRow
+        continued={continuesGroup(previous && sent(previous), sent(text))}
         mine={ours}
         initials={nameInitials(name)}
         name={name}
         time={formatTime(text.occurredAt)}
         footer={
-          text.problem && (
-            <span className="mt-0.5 text-[10px] font-medium text-red-600">{text.problem}</span>
-          )
+          text.problem && <span className="text-xs font-medium text-red-600">{text.problem}</span>
         }
       >
         {text.body}
         {text.attachments.map((a) => (
           <Attachment key={a.fileName} alloId={text.alloId} attachment={a} />
         ))}
-      </MessageBubble>
+      </MessageRow>
     </li>
   );
 }

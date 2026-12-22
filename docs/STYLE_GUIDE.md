@@ -43,7 +43,7 @@ of the app already does, so older screens still break some of it (see "Known exc
 | A table of rows                     | `DataTable`, `Pagination`                            |                                              |
 | Loading                             | `LoadingSpinner`; in a button, its `loading` prop    |                                              |
 | A count on an icon or a tab         | `CountBadge`                                         |                                              |
-| A chat or text message              | `MessageBubble`                                      |                                              |
+| A chat or text message              | `MessageRow`, `MessageDivider` for a day             | Bubbles, a side for each person              |
 | Money, percentages, an address      | `CentsInput`, `InputPercents`, `AddressAutoComplete` | A plain number or text input                 |
 | A contact, company or venue         | `ContactPicker`, `CompanyPicker`, `VenuePicker`      |                                              |
 | An icon                             | `lucide-react`                                       | Another icon set, an emoji as an icon        |
@@ -92,7 +92,8 @@ a word or an icon.
   window's title, `text-2xl` for a page's. Nothing smaller than `text-xs` in new work.
 - **Weight:** `font-medium` for labels and names, `font-semibold` for headings.
 - **Corners:** `rounded-md` for buttons, inputs and small cards, `rounded-lg` for panels and
-  windows, `rounded-full` for pills, avatars and round icon buttons.
+  windows, `rounded-full` for pills, avatars and round icon buttons (the picture beside a message is
+  `rounded-lg`).
 - **Shadow:** `shadow-sm` on a card, `shadow-lg` on what floats. No shadow on flat sections.
 - **Space:** Tailwind's steps, mostly 2, 3 and 4. Lines up with its neighbors before anything else.
 

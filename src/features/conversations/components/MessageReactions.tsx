@@ -13,14 +13,14 @@ type Props = {
 };
 
 /**
- * The reactions of one message, as on Messenger: pills over the bubble's bottom right edge, each an
- * emoji and how many people used it, mine in blue. Clicking one adds or takes back my own.
+ * The reactions of one message: pills under it, each an emoji and how many people used it, mine in
+ * blue. Clicking one adds or takes back my own.
  */
 export function MessageReactions({ reactions, userUuid, nameOf, onToggle }: Props) {
   if (reactions.length === 0) return null;
 
   return (
-    <div className="relative -mt-1.5 flex flex-wrap justify-end gap-1 pl-2">
+    <div className="mt-1 flex flex-wrap gap-1">
       {reactions.map(({ emoji, userUuids }) => {
         const mine = userUuid !== null && userUuids.includes(userUuid);
         const names = reactorNames(userUuids, userUuid, nameOf);
@@ -33,11 +33,11 @@ export function MessageReactions({ reactions, userUuid, nameOf, onToggle }: Prop
               aria-disabled={!onToggle}
               onClick={() => onToggle?.(emoji)}
               className={cn(
-                "flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-xs leading-4 shadow-sm transition-colors",
+                "flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-xs leading-4 transition-colors",
                 mine
-                  ? "border-blue-300 bg-blue-50 text-blue-700"
+                  ? "border-lighterBlue bg-blue-50 text-lightBlue"
                   : "border-gray-200 bg-white text-gray-600",
-                onToggle ? "cursor-pointer hover:border-blue-400" : "cursor-default",
+                onToggle ? "cursor-pointer hover:border-lightBlue" : "cursor-default",
               )}
             >
               <span className="text-sm leading-4">{emoji}</span>

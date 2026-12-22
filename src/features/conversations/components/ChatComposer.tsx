@@ -229,7 +229,7 @@ export function ChatComposer({
   const inputDisabled = disabled;
 
   return (
-    <div className="flex flex-col gap-2 p-4 border-t bg-white flex-shrink-0">
+    <div className="flex flex-col gap-2 px-4 pt-2 pb-4 bg-white flex-shrink-0">
       {editing && (
         <div className="flex items-center justify-between text-xs text-gray-500">
           <span className="font-medium text-gray-700">Editing message</span>

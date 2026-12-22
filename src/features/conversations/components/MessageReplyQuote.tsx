@@ -8,12 +8,10 @@ type Props = {
   authorName: string;
   bodyPreview: string;
   onJump: () => void;
-  /** Bubble is on the right (own message). */
-  isOwnBubble: boolean;
 };
 
-/** Clickable quoted parent message inside a reply bubble. */
-export function MessageReplyQuote({ authorName, bodyPreview, onJump, isOwnBubble }: Props) {
+/** Clickable quoted parent message above a reply. */
+export function MessageReplyQuote({ authorName, bodyPreview, onJump }: Props) {
   return (
     <button
       type="button"
@@ -21,14 +19,10 @@ export function MessageReplyQuote({ authorName, bodyPreview, onJump, isOwnBubble
         e.stopPropagation();
         onJump();
       }}
-      className={[
-        "mb-2 w-full text-left rounded-md border-l-2 pl-2 pr-1 py-1 transition cursor-pointer",
-        "hover:opacity-80",
-        isOwnBubble ? "border-blue-500 bg-blue-200/40" : "border-blue-500 bg-black/5",
-      ].join(" ")}
+      className="my-0.5 block max-w-full cursor-pointer truncate border-l-2 border-lighterBlue pl-2 text-left text-xs text-gray-500 hover:text-gray-900 focus-visible:ring-2 focus-visible:ring-lightBlue focus-visible:outline-none"
     >
-      <p className="text-[11px] font-semibold text-blue-600 truncate">{authorName}</p>
-      <p className="text-[11px] text-gray-600 truncate">{bodyPreview}</p>
+      <span className="font-medium text-lightBlue">{authorName}</span>
+      {bodyPreview && `: ${bodyPreview}`}
     </button>
   );
 }
