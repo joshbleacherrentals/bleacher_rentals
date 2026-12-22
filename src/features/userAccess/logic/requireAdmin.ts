@@ -1,13 +1,12 @@
 import { auth } from "@clerk/nextjs/server";
-import { createServerSupabaseClient } from "@/utils/supabase/getClerkSupabaseServerClient";
+import { resolveUserAccessForRequest } from "./resolveUserAccessForRequest";
 
 /**
- * Server-side guard: resolves the current Clerk user and verifies they have
- * the admin flag (`is_admin = true`) in the Users table.
+ * Server-side guard for admin-only API routes: signed in, account active, and an administrator
+ * (`is_admin = true` in the Users table). A deactivated administrator is refused.
  *
- * Uses the anon-key client with Clerk JWT so the query goes through RLS.
- * Users can always read their own row, so the is_admin check works
- * regardless of role.
+ * Roles are read with the anon-key client and the Clerk JWT, so the query goes through RLS; users
+ * can always read their own row.
  *
  * Returns the clerk userId on success, or throws a `Response` (401 / 403)
  * that the caller can return directly from an API route.
@@ -27,15 +26,9 @@ export async function requireAdmin(): Promise<string> {
     });
   }
 
-  const supabase = createServerSupabaseClient();
+  const access = await resolveUserAccessForRequest(userId);
 
-  const { data, error } = await supabase
-    .from("Users")
-    .select("is_admin")
-    .eq("clerk_user_id", userId)
-    .single();
-
-  if (error || !data || !data.is_admin) {
+  if (access.status !== "active" || !access.roles.includes("admin")) {
     throw new Response(JSON.stringify({ error: "Forbidden" }), {
       status: 403,
       headers: { "Content-Type": "application/json" },
