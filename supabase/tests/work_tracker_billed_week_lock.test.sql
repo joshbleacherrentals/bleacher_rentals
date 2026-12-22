@@ -15,7 +15,9 @@
 --   * the unlock is one row of WorkTrackerLockedEdits, written by an admin for himself, closed once;
 --   * the database records each unlocked change and marks the week "Bill needs update" only when the
 --     change touches what the bill holds;
---   * a Bill of Lading write (bol_number, updated_at) is the one exception;
+--   * a Bill of Lading write (bol_number, updated_at) is the one exception for the office;
+--   * the tracker's own driver also changes its status and links its inspections (D25,
+--     20261223130000_work_tracker_billed_week_driver_status.sql);
 --   * the group of a week with a bill cannot be deleted, detached from its bill, or moved to
 --     another driver or week;
 --   * nobody calls record_locked_edit directly: only the guards write the record;
@@ -27,7 +29,7 @@
 
 BEGIN;
 SET search_path TO extensions, public, "$user";
-SELECT plan(84);
+SELECT plan(100);
 
 -- Rows affected by a statement, run as the current (RLS-bound) role.
 CREATE FUNCTION public.test_rows_affected(q text) RETURNS int
@@ -242,8 +244,8 @@ SELECT is(public.work_tracker_week_is_billed(:'driver', '2026-09-24'), true,
 RESET ROLE;
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claims', json_build_object('sub', 'clerk_lock_driver')::text, true);
-SELECT throws_ok(format('UPDATE public."WorkTrackers" SET status = ''accepted'' WHERE id = %L', :'t1'),
-  '42501', NULL, 'a driver cannot change the status of a tracker of a billed week (D3)');
+SELECT throws_ok(format('UPDATE public."WorkTrackers" SET pay_cents = 1 WHERE id = %L', :'t1'),
+  '42501', NULL, 'a driver cannot change the pay of a tracker of a billed week');
 
 -- ═══ THE UNLOCK ROW ═════════════════════════════════════════════════════════
 
@@ -475,6 +477,72 @@ SELECT is(public.settle_work_tracker_bill(:'grp', :'snap'::jsonb), true,
 SELECT is((SELECT bill_needs_update FROM public."WorkTrackerGroups" WHERE id = :'grp'), true,
   '...and the week is marked Bill needs update');
 RESET ROLE;
+
+-- ═══ THE DRIVER OF THE TRACKER (D25) ════════════════════════════════════════
+-- The mobile app sends its queue in batches, and one refused write throws the whole batch away.
+-- So what the app writes to a tracker of its own goes through in a billed week too; none of it is
+-- on the bill.
+
+INSERT INTO public."WorkTrackers"
+  (driver_uuid, bleacher_uuid, pickup_address_uuid, work_tracker_type_uuid, date, status, pay_cents)
+VALUES (:'driver', :'bleacher', :'address', :'type_trip', '2026-09-23', 'released', 4000)
+RETURNING id AS t9 \gset
+UPDATE public."WorkTrackerGroups" SET bill_needs_update = false WHERE id = :'grp';
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', json_build_object('sub', 'clerk_lock_driver')::text, true);
+
+SELECT is(public.test_rows_affected(format(
+  'UPDATE public."WorkTrackers" SET status = ''accepted'', accepted_at = now(), updated_at = now() WHERE id = %L', :'t9')), 1,
+  'a driver accepts a trip of a billed week');
+SELECT is(public.test_rows_affected(format(
+  'UPDATE public."WorkTrackers" SET status = ''dest_pickup'', started_at = now(), updated_at = now() WHERE id = %L', :'t9')), 1,
+  '...starts it');
+
+INSERT INTO public."WorkTrackerInspections" (walk_around_complete, issues_found, bleacher_uuid)
+VALUES (true, false, :'bleacher') RETURNING id AS inspection \gset
+SELECT is(public.test_rows_affected(format(
+  'UPDATE public."WorkTrackers" SET pre_inspection_uuid = %L, actual_bleacher_uuid = %L, bleacher_change_reason = NULL, updated_at = now() WHERE id = %L',
+  :'inspection', :'bleacher', :'t9')), 1,
+  '...links the pickup inspection and confirms the bleacher');
+SELECT is(public.test_rows_affected(format(
+  'UPDATE public."WorkTrackers" SET status = ''completed'', completed_at = now(), post_inspection_uuid = %L, updated_at = now() WHERE id = %L',
+  :'inspection', :'t9')), 1,
+  '...and completes it');
+SELECT is(public.test_rows_affected(format(
+  'UPDATE public."WorkTrackers" SET status = ''declined'', declined_at = now(), updated_at = now() WHERE id = %L', :'t9')), 1,
+  'a driver declines');
+SELECT is(public.test_rows_affected(format(
+  'UPDATE public."WorkTrackers" SET status = ''abandoned'', abandoned_at = now(), updated_at = now() WHERE id = %L', :'t9')), 1,
+  '...abandons');
+SELECT is(public.test_rows_affected(format(
+  'UPDATE public."WorkTrackers" SET status = ''cancelled'', updated_at = now() WHERE id = %L', :'t9')), 1,
+  '...and skips a trip of a billed week');
+
+SELECT throws_ok(format('UPDATE public."WorkTrackers" SET status = ''accepted'', pay_cents = 1 WHERE id = %L', :'t9'),
+  '42501', NULL, 'a status change does not carry the pay with it');
+SELECT throws_ok(format('UPDATE public."WorkTrackers" SET date = ''2026-09-24'' WHERE id = %L', :'t9'),
+  '42501', NULL, 'the driver cannot change the date');
+SELECT throws_ok(format('UPDATE public."WorkTrackers" SET notes = ''mine'' WHERE id = %L', :'t9'),
+  '42501', NULL, 'nor the notes');
+SELECT throws_ok(format('UPDATE public."WorkTrackers" SET work_tracker_type_uuid = %L WHERE id = %L', :'type_repair', :'t9'),
+  '42501', NULL, 'nor the type');
+SELECT is(public.test_rows_affected(format('DELETE FROM public."WorkTrackers" WHERE id = %L', :'t9')), 0,
+  'nor delete it');
+
+SELECT set_config('request.jwt.claims', json_build_object('sub', 'clerk_lock_driver2')::text, true);
+SELECT is(public.test_rows_affected(format('UPDATE public."WorkTrackers" SET status = ''accepted'' WHERE id = %L', :'t9')), 0,
+  'another driver changes nothing');
+
+SELECT set_config('request.jwt.claims', json_build_object('sub', 'clerk_lock_am')::text, true);
+SELECT throws_ok(format('UPDATE public."WorkTrackers" SET status = ''accepted'' WHERE id = %L', :'t9'),
+  '42501', NULL, 'the office still cannot change the status (D3)');
+
+RESET ROLE;
+SELECT is((SELECT bill_needs_update FROM public."WorkTrackerGroups" WHERE id = :'grp'), false,
+  'what the driver wrote does not mark the bill');
+SELECT is((SELECT count(*)::int FROM public."WorkTrackerLockedEdits" WHERE work_tracker_uuid = :'t9'), 0,
+  '...and is not recorded as a locked edit');
 
 SELECT * FROM finish();
 ROLLBACK;

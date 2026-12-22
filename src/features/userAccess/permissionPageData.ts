@@ -735,7 +735,7 @@ export const PERMISSIONS: PermissionEntry[] = [
     label: "Work Trackers",
 
     description:
-      "This applies to the Work Trackers Page and the Dashboard. A driver's week also has a Schedule button that shows that week as a grid, a row per day and the 24 hours across, with each trip's deadhead and haul drawn as long as their drive times and an hour for each teardown and setup it requires, and beside it a map of the selected day's route (click a day to choose it); it only reads, and is open to everyone who can open the driver's week. Once a driver's week has a QuickBooks bill, every work tracker of that week is locked: nobody edits, deletes, releases or changes the status of it, and nobody adds a work tracker to that week or moves one into it. Only an administrator can unlock one tracker, for one Save, by giving a reason; an unlock lasts two minutes at most.",
+      "This applies to the Work Trackers Page and the Dashboard. A driver's week also has a Schedule button that shows that week as a grid, a row per day and the 24 hours across, with each trip's deadhead and haul drawn as long as their drive times and an hour for each teardown and setup it requires, and beside it a map of the selected day's route (click a day to choose it); it only reads, and is open to everyone who can open the driver's week. Once a driver's week has a QuickBooks bill, every work tracker of that week is locked: nobody edits, deletes, releases or changes the status of it, and nobody adds a work tracker to that week or moves one into it. The one exception is the driver of the tracker, who still does the job in the mobile app. Only an administrator can unlock one tracker, for one Save, by giving a reason; an unlock lasts two minutes at most.",
     category: "Day to Day Operations",
     roles: {
       admin: full(
@@ -751,7 +751,7 @@ export const PERMISSIONS: PermissionEntry[] = [
         "This user will be able to see all the work trackers and every detail but not able to create, edit, or delete any work trackers.",
       ),
       driver: custom(
-        "(in the mobile app only) Drivers only have access to work trackers that have been released and are assigned to them. They only have the ability to change the status and submit inspection forms to this work tracker. They cannot delete a work tracker or change any other information. Once the week of a work tracker has a QuickBooks bill, they can no longer change its status or submit inspection forms to it either.",
+        "(in the mobile app only) Drivers only have access to work trackers that have been released and are assigned to them. They only have the ability to change the status and submit inspection forms to this work tracker. They cannot delete a work tracker or change any other information. Once the week of a work tracker has a QuickBooks bill, they can still change its status and submit inspection forms to it, and still cannot change anything else.",
       ),
       // docs/specs/repair-work-tracker.md §4.8: a maintainer works with the type Repair / Maintenance.
       maintainer: custom(

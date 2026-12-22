@@ -52,7 +52,8 @@ accountant updates the bill.
   items, delete) while notes, driver status, Release and inspections stay free.
 - User's answer: **everything, without exception** (one exception was added by D8).
 - Consequence shown before the answer was fixed: the driver in the mobile app cannot change the
-  status of a tracker of a billed week, because the database refuses the write.
+  status of a tracker of a billed week, because the database refuses the write. **Amended by D25:
+  the driver of the tracker can.**
 
 **D4. Weeks without a QuickBooks bill** (a driver with no vendor; status Ready for Payment with
 no bill).
@@ -205,6 +206,20 @@ a Save writes the lines' total as the pay, so an unlocked Save zeroed it.
 - Built: such a tracker opens with its pay as one Custom line, "Pay saved without line items".
   Setup and Teardown it already asks for get $0 lines, so nothing is added on top. It applies to
   every tracker, locked or not. Save waits until the lines have loaded.
+
+**D25. The driver's own writes in a billed week** (added 2026-12-23, after the pre-release
+review; amends D3).
+
+- Found: the mobile app uploads up to 500 queued writes as one batch and drops the whole batch on
+  a refusal, so the refusal of D3 could silently lose inspections, photo rows and damage reports
+  queued after it. On that day billed weeks held 56 unfinished trackers of 12 drivers.
+- Options: the database lets the driver write what the app writes; the app is changed to drop only
+  the refused write (installed versions would keep the old behaviour).
+- User's answer: **the database lets it through.** The driver of the tracker changes the status
+  and its moments, links the inspections, sets the bleacher actually taken and its reason, and
+  writes the Bill of Lading number. None of it is on the bill. Everything else, and everybody
+  else, is judged as in D3.
+- Migration: `20261223130000_work_tracker_billed_week_driver_status.sql`.
 
 ## 2. Research findings (checked 2026-12-21 on the code and the migrations)
 
@@ -406,7 +421,7 @@ has to stop offering it, or a whole local transaction would be discarded):
   delete of the model's drafts leaves the drafts of a billed week in place. Both count the
   trackers they skipped.
 - **The mobile app** is not in this repository: the database refuses a driver's write to a
-  tracker of a billed week (D3).
+  tracker of a billed week (D3), except what D25 lists.
 
 **"Bill needs update".**
 
