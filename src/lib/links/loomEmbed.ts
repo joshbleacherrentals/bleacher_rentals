@@ -1,5 +1,5 @@
 /**
- * Loom share links written in a changelog body are turned into an inline player.
+ * Loom share links written in a changelog body or a chat message are turned into a player.
  *
  * Only loom.com is recognised, and only the video id is carried over — never the
  * query string, which can hold a viewer's session id (`?sid=…`).

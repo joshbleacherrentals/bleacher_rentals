@@ -506,3 +506,14 @@ and §12 say about emails: chat messages no longer send one as they are written.
   system line. Neither sends an email, and `/api/roadmap/task-message-notify` is gone. A ticket filed in
   the driver app still arrives as a system line.
 - **Sync rules:** no change; they send every column of `ConversationSubscriptions`.
+
+## 17. Links and videos (2026-12-22)
+
+- **Links** in a message (http, https and `www.`) are clickable and open in a new tab (`LinkedText`).
+- **YouTube and Loom** links also show a card under the text with the title and picture, and play there
+  (`VideoLinkCard`), from the time in the link if it has one. At most three per message, each video once.
+- **Nothing is stored:** the message stays text, so older messages have it too. The reader's browser asks
+  YouTube or Loom for the title and picture (oEmbed) when it shows the message. The site's player, which
+  may set cookies, loads only on a click. Only the video's id and start time are sent, not the rest of the link.
+- **Private or removed video:** a plain card without a title; the site's player says what is wrong.
+- **Another site** later: add it to `parseVideoLink` (`src/lib/links/videoLinks.ts`).
