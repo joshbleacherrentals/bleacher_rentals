@@ -479,8 +479,14 @@ and §12 say about emails: chat messages no longer send one as they are written.
 - **A pop-up and the email name the chat with its type:** "Ticket: Fix the login", "Event: Spring Fair". The word is
   `parentLabel` of the kind (`kinds/types.ts`), required for every kind of chat added later; without it the
   code does not compile. Use `chatName(kind, title)` wherever a title stands alone.
-- **Per browser** (header dropdown): sound and pop-ups, each on or off. The browser asks before the first
-  pop-up, and only after a click, so the dropdown offers it once.
+- **Per browser** (header dropdown): sound and pop-ups, each on or off.
+- **On screen a pop-up is called a "notification"** (the user, 2026-12-22); the code and this spec say pop-up,
+  to tell it from the sound, the badge and the email.
+- **Reminder to turn pop-ups on** (`PopUpSetup`, a bar under the header on every page): it stays until the
+  person says they saw a test pop-up, or clicks one. The browser's permission can be read; the computer's
+  (macOS, Windows) cannot, so only they can tell. The window behind it has the steps for their browser and
+  system. The bar can be put off until tomorrow, not closed for good. It comes back when the browser stops
+  allowing pop-ups. It leaves alone who turned pop-ups off with the bell, and phones and tablets.
 - **The open tab does it** (`useChatAlerts`, from the header): the message has synced already, so there is
   no push service. What was there when the page opened is not news. With several tabs, one makes the
   sound (a Web Lock) and the browser keeps one pop-up per message (its tag). A browser allows sound only

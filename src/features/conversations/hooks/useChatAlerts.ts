@@ -111,6 +111,7 @@ export function useChatAlerts(conversations: readonly ChatConversation[]) {
           // Every open tab shows it: the browser keeps one per tag. Silent, as Dash has its own sound.
           const popUp = new Notification(title, { body, tag, silent: true, icon: "/favicon.png" });
           popUp.onclick = () => {
+            useChatAlertPreferences.getState().set({ popUpsSeen: true });
             window.focus();
             router.push(`/messages/internal/${conversationUuid}`);
             popUp.close();

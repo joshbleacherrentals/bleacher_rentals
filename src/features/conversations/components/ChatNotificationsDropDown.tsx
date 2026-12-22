@@ -8,7 +8,7 @@ import { useConversationList } from "../hooks/useConversationList";
 import { useRemoveExpiredDrafts } from "../hooks/useDrafts";
 import { useClerkSupabaseClient } from "@/utils/supabase/useClerkSupabaseClient";
 import { useChatAlerts } from "../hooks/useChatAlerts";
-import { ChatAlertSettings, PopUpsOffer } from "./ChatAlertSettings";
+import { ChatAlertSettings } from "./ChatAlertSettings";
 import { ConversationRow } from "./ConversationRow";
 import { conversationsOfReadFilter, type ReadFilter } from "../utils/topics";
 
@@ -114,7 +114,6 @@ export function ChatNotificationsDropDown() {
           </div>
           <ChatAlertSettings />
         </div>
-        <PopUpsOffer />
 
         <div className="overflow-y-auto flex-1 min-h-0">
           {shown.length === 0 ? (
