@@ -5,10 +5,12 @@ import { Play } from "lucide-react";
 import type { FileKind } from "@/lib/files/files";
 import { cn } from "@/lib/utils";
 import { FILE_KIND_ICON } from "./fileKindIcon";
+import { useShownImage } from "./useShownImage";
 
 /**
  * A small picture of a file, filling its parent: the image itself, a video's first frame with a play
  * mark, or the icon of any other kind (also while `url` is not known, or when it cannot be shown).
+ * An iPhone's HEIC photo shows too; its icon pulses while it is converted.
  */
 export function MediaThumbnail({
   kind,
@@ -24,17 +26,18 @@ export function MediaThumbnail({
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const { icon: Icon, color } = FILE_KIND_ICON[kind];
   const shown = url && url !== failedUrl ? url : null;
+  const image = useShownImage(kind === "image" ? url : null);
 
-  if (shown && kind === "image") {
+  if (image.src) {
     return (
       // A plain img: the link is a short-lived signed one, not something next/image can cache.
       // eslint-disable-next-line @next/next/no-img-element
       <img
-        src={shown}
+        src={image.src}
         alt={alt}
         loading="lazy"
         draggable={false}
-        onError={() => setFailedUrl(shown)}
+        onError={image.onError}
         className="size-full object-cover"
       />
     );
@@ -61,7 +64,10 @@ export function MediaThumbnail({
   }
   return (
     <span className="flex size-full items-center justify-center">
-      <Icon className={cn(iconClassName, color)} strokeWidth={1.5} />
+      <Icon
+        className={cn(iconClassName, color, image.converting && "animate-pulse")}
+        strokeWidth={1.5}
+      />
     </span>
   );
 }

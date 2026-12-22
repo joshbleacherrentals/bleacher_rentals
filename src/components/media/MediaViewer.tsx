@@ -4,9 +4,11 @@ import { useState } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { ChevronLeft, ChevronRight, Download, X } from "lucide-react";
 import { AppTooltip } from "@/components/AppTooltip";
+import LoadingSpinner from "@/components/LoadingSpinner";
 import type { FileKind } from "@/lib/files/files";
 import { cn } from "@/lib/utils";
 import { FILE_KIND_ICON } from "./fileKindIcon";
+import { useShownImage } from "./useShownImage";
 
 export type ViewableKind = Extract<FileKind, "image" | "video" | "pdf">;
 
@@ -128,9 +130,7 @@ export function MediaViewer({
               )}
             >
               {failedUrl === item.url ? (
-                <p className="text-center text-sm text-gray-200">
-                  This file cannot be shown here. Download it to open it.
-                </p>
+                <CannotShow />
               ) : item.kind === "pdf" ? (
                 <iframe
                   key={item.id}
@@ -149,14 +149,7 @@ export function MediaViewer({
                   className="max-h-full max-w-full shadow-2xl"
                 />
               ) : (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  key={item.id}
-                  src={item.url}
-                  alt={item.name}
-                  onError={() => setFailedUrl(item.url)}
-                  className="max-h-full max-w-full object-contain shadow-2xl"
-                />
+                <ViewerImage key={item.id} url={item.url} name={item.name} />
               )}
             </div>
             {several && (
@@ -173,5 +166,27 @@ export function MediaViewer({
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
+  );
+}
+
+const CannotShow = () => (
+  <p className="text-center text-sm text-gray-200">
+    This file cannot be shown here. Download it to open it.
+  </p>
+);
+
+function ViewerImage({ url, name }: { url: string; name: string }) {
+  const { src, failed, onError } = useShownImage(url);
+  if (failed) return <CannotShow />;
+  // An iPhone's HEIC photo, being converted.
+  if (!src) return <LoadingSpinner />;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      alt={name}
+      onError={onError}
+      className="max-h-full max-w-full object-contain shadow-2xl"
+    />
   );
 }

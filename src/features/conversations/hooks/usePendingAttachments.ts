@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createErrorToastNoThrow } from "@/components/toasts/ErrorToast";
 import { fileKind, type FileKind } from "@/lib/files/files";
+import { heicSize } from "@/lib/files/heic";
 import {
   acceptAttachments,
   attachmentPath,
@@ -23,6 +24,8 @@ export type PendingAttachment = NewAttachment & {
 /** An image's size in pixels, or nulls when the browser cannot read it. */
 async function imageSize(file: File): Promise<{ width: number | null; height: number | null }> {
   try {
+    const heic = await heicSize(file);
+    if (heic) return heic;
     const bitmap = await createImageBitmap(file);
     const size = { width: bitmap.width, height: bitmap.height };
     bitmap.close();

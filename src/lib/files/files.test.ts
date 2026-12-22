@@ -11,9 +11,11 @@ describe("fileKind", () => {
     ["application/pdf", "a.pdf", "pdf"],
     ["text/csv", "a.csv", "sheet"],
     ["text/plain", "a.txt", "doc"],
-    // Neither can be shown safely or at all by every browser, so both are downloaded.
+    ["image/heic", "IMG_1", "image"],
+    ["", "IMG_1.HEIC", "image"],
+    ["application/octet-stream", "a.heif", "image"],
+    // An SVG can carry a script, so it is downloaded.
     ["image/svg+xml", "a.svg", "other"],
-    ["image/heic", "a.heic", "other"],
     ["application/zip", "a.zip", "other"],
   ])("%s %s is %s", (type, name, kind) => {
     expect(fileKind(type, name)).toBe(kind);

@@ -3,14 +3,18 @@
 
 export type FileKind = "image" | "video" | "pdf" | "sheet" | "doc" | "other";
 
-const IMAGE = /^image\/(png|jpe?g|gif|webp|bmp)$/i;
+// HEIC and HEIF are an iPhone's photos; heic.ts makes them show in every browser.
+const IMAGE = /^image\/(png|jpe?g|gif|webp|bmp|hei[cf])$/i;
 const VIDEO = /^video\/(mp4|webm|quicktime|x-m4v)$/i;
 
 /** What kind of file it is, for its icon and whether the media viewer can show it. */
 export function fileKind(contentType: string | null | undefined, fileName: string): FileKind {
   const type = contentType ?? "";
   const ext = fileName.toLowerCase().split(".").pop() ?? "";
-  if (IMAGE.test(type) || ["png", "jpg", "jpeg", "gif", "webp", "bmp"].includes(ext)) {
+  if (
+    IMAGE.test(type) ||
+    ["png", "jpg", "jpeg", "gif", "webp", "bmp", "heic", "heif"].includes(ext)
+  ) {
     return "image";
   }
   if (VIDEO.test(type) || ["mp4", "webm", "mov", "m4v"].includes(ext)) return "video";

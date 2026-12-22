@@ -54,6 +54,8 @@ Paths are under `src/components`. Watch out: `createErrorToast` also **throws**.
 
 - **Images, videos and PDFs always open in `MediaViewer`**, everywhere in the app. It has the
   download button, previous and next, the keyboard, and sits above every window.
+- An iPhone's **HEIC and HEIF** photos show like any other image: `MediaThumbnail` and `MediaViewer`
+  convert them where the browser cannot (`src/lib/files/heic.ts`). A plain `<img>` does not.
 - What a file is, its size in words and its storage name come from `src/lib/files/files.ts`. A type
   the viewer cannot show downloads when it is clicked.
 - Wherever files are added, offer all three: the file picker, drag and drop, and, where there is a
