@@ -25,7 +25,7 @@ BEGIN;
 SET search_path TO extensions, public, "$user";
 -- ar_sync_tasks_on_events is deferred; ALTER TABLE "Events" is refused while it has pending events.
 SET CONSTRAINTS ALL IMMEDIATE;
-SELECT plan(107);
+SELECT plan(123);
 
 CREATE FUNCTION public.test_rows(q text) RETURNS int
 LANGUAGE plpgsql AS $$
@@ -616,6 +616,61 @@ INSERT INTO public."ConversationMessageReactions" (message_id, user_uuid, emoji)
 SELECT is((SELECT count(*)::int FROM public."ConversationSubscriptions"
            WHERE conversation_uuid = :'ntask' AND user_uuid = :'user_am'), 0,
   'a reaction does not bring an author who left back into the chat');
+
+-- ═══ Part 8: attachments (20261222130000) ════════════════════════════════════
+RESET ROLE;
+-- Storage refuses a plain SQL DELETE unless this is set; the policies still apply.
+SELECT set_config('storage.allow_delete_query', 'true', true);
+INSERT INTO public."ConversationMessages" (conversation_uuid, user_uuid, body)
+VALUES (:'ntask', :'user_dev', '') RETURNING id AS n_files \gset
+SELECT ok(NOT (SELECT public FROM storage.buckets WHERE id = 'conversation-attachments'), 'the bucket is private');
+
+CREATE FUNCTION public.test_upload(p_owner text, p_name text) RETURNS int LANGUAGE sql AS $$
+  SELECT public.test_rows(format(
+    'INSERT INTO storage.objects (bucket_id, name) VALUES (''conversation-attachments'', %L)', p_owner || '/' || p_name));
+$$;
+CREATE FUNCTION public.test_attach(p_message uuid, p_user uuid, p_path text, p_size int DEFAULT 10) RETURNS int
+LANGUAGE sql AS $$
+  SELECT public.test_rows(format(
+    'INSERT INTO public."ConversationMessageAttachments" (message_id, user_uuid, storage_path, file_name, size_bytes)
+     VALUES (%L, %L, %L, ''a.png'', %s)', p_message, p_user, p_path, p_size));
+$$;
+CREATE FUNCTION public.test_remove_file(p_path text) RETURNS int LANGUAGE sql AS $$
+  SELECT public.test_rows(format(
+    'DELETE FROM storage.objects WHERE bucket_id = ''conversation-attachments'' AND name = %L', p_path));
+$$;
+
+SELECT public.test_as('clerk_cv_dev');
+SELECT is(public.test_upload(:'user_dev', 'm/1/a.png'), 1, 'any account uploads into its own folder');
+SELECT is(public.test_upload(:'user_dev', 'm/2/b.png'), 1, 'and a second file');
+SELECT is(public.test_upload(:'user_am', 'm/3/c.png'), -1, 'but not into someone else''s');
+SELECT is(public.test_attach(:'n_files', :'user_dev', :'user_dev' || '/m/1/a.png'), 1, 'you attach your file to your own message');
+SELECT is(public.test_attach(:'n_real', :'user_dev', :'user_dev' || '/m/2/b.png'), -1, 'not to someone else''s message');
+SELECT is(public.test_attach(:'n_files', :'user_am', :'user_am' || '/m/2/b.png'), -1, 'nor in someone else''s name');
+SELECT is(public.test_attach(:'n_files', :'user_dev', :'user_am' || '/m/2/b.png'), -1, 'nor someone else''s file');
+SELECT is(public.test_remove_file(:'user_dev' || '/m/1/a.png'), 0, 'a file that was sent cannot be removed');
+
+SELECT public.test_as('clerk_cv_am');
+SELECT is((SELECT count(*)::int FROM storage.objects WHERE bucket_id = 'conversation-attachments' AND name LIKE :'user_dev' || '/%'), 2,
+  'another account reads the files');
+SELECT is((SELECT count(*)::int FROM public."ConversationMessageAttachments" WHERE message_id = :'n_files'), 1,
+  'and the message''s attachments');
+SELECT is(public.test_remove_file(:'user_dev' || '/m/2/b.png'), 0, 'but removes nobody else''s file');
+
+SELECT is(public.test_rows(
+  $q$UPDATE storage.objects SET name = name || 'x' WHERE bucket_id = 'conversation-attachments'$q$), 0,
+  'nobody replaces or renames a file');
+
+SELECT public.test_as('clerk_cv_dev');
+SELECT is(public.test_remove_file(:'user_dev' || '/m/2/b.png'), 1, 'you remove your own file while no message has it');
+SELECT is(public.test_rows(format('DELETE FROM public."ConversationMessageAttachments" WHERE message_id = %L', :'n_files')), 0,
+  'nobody hard-deletes an attachment');
+
+SELECT public.test_as('clerk_cv_gone');
+SELECT is((SELECT count(*)::int FROM storage.objects WHERE bucket_id = 'conversation-attachments')
+        + (SELECT count(*)::int FROM public."ConversationMessageAttachments"), 0,
+  'a deactivated user reads no file and no attachment');
+RESET ROLE;
 
 SELECT * FROM finish();
 ROLLBACK;

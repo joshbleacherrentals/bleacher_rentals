@@ -1,6 +1,8 @@
 // The files on a received email. Only their list is saved (EmailMessageAttachments); the files stay
 // in Gmail and /api/gmail/attachment fetches one when it is opened.
 
+import { fileKind, type FileKind } from "@/lib/files/files";
+
 /** One file as /api/gmail/email lists it (EmailAttachment on the server). */
 export type ListedAttachment = {
   partId: string | null;
@@ -91,37 +93,10 @@ export function attachmentUrl(params: {
   return `/api/gmail/attachment?${q.toString()}`;
 }
 
-/** "48 KB", "1.2 MB": the way Gmail writes a file's size. */
-export function formatFileSize(bytes: number | null): string {
-  if (bytes === null || !Number.isFinite(bytes) || bytes < 0) return "";
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  const mb = bytes / (1024 * 1024);
-  return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`;
-}
-
-export type FileKind = "image" | "pdf" | "sheet" | "doc" | "other";
-
-const IMAGE = /^image\/(png|jpe?g|gif|webp|bmp)$/i;
-
-/** What kind of file it is, for its icon and whether it can be previewed. */
-export function fileKind(contentType: string, fileName: string): FileKind {
-  const ext = fileName.toLowerCase().split(".").pop() ?? "";
-  if (IMAGE.test(contentType) || ["png", "jpg", "jpeg", "gif", "webp", "bmp"].includes(ext)) {
-    return "image";
-  }
-  if (contentType === "application/pdf" || ext === "pdf") return "pdf";
-  if (/sheet|excel|csv/i.test(contentType) || ["xls", "xlsx", "csv"].includes(ext)) return "sheet";
-  if (
-    /word|document|msword|rtf|text\/plain/i.test(contentType) ||
-    ["doc", "docx", "txt", "rtf"].includes(ext)
-  ) {
-    return "doc";
-  }
-  return "other";
-}
-
-/** Images and PDFs open in the preview; anything else is downloaded. */
+/**
+ * Images and PDFs open in the viewer; anything else is downloaded. Not videos: the server sends an
+ * email's video as a download only (gmail-integration/server/attachmentResponse.ts).
+ */
 export const canPreview = (kind: FileKind) => kind === "image" || kind === "pdf";
 
 /**

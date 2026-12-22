@@ -63,6 +63,20 @@ reused by the modal, the check pages and the planner.
 - If you are about to add a query, a network call or a business rule to Python, stop: it belongs in
   TypeScript.
 
+## UI — follow the style guide, always
+
+[docs/STYLE_GUIDE.md](docs/STYLE_GUIDE.md) says how the app looks and which shared component to use
+for each job. **Read it before writing or changing any UI**, in every session.
+
+- Use the shared component it names. In particular, images, videos and PDFs always open in
+  `MediaViewer`.
+- **Push back** on a request that goes against it, before building: name the rule and offer the
+  version that follows it. If Josh still wants the change, build it and update the guide in the same
+  commit.
+- A new or changed shared component updates the guide in the same commit.
+- `src/styleGuide.test.ts` fails when a file breaks a rule more often than before. Fix the code; do not
+  raise the baseline to get past it.
+
 ## PixiJS Grid — z-index
 
 Any work with grid borders/overlays must follow the z-index rules:

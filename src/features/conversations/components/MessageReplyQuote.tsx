@@ -1,5 +1,6 @@
 "use client";
 
+import { messageSummary, type MessageAttachment } from "../utils/attachments";
 import { truncateReplyPreview } from "../utils/replyPreview";
 
 type Props = {
@@ -31,7 +32,7 @@ export function MessageReplyQuote({ authorName, bodyPreview, onJump, isOwnBubble
   );
 }
 
-/** Build quote preview from parent message body. */
-export function replyQuotePreview(body: string): string {
-  return truncateReplyPreview(body);
+/** Quote preview of a message: its text, or what its files are. */
+export function replyQuotePreview(body: string, files: readonly MessageAttachment[] = []): string {
+  return truncateReplyPreview(messageSummary(body, files));
 }

@@ -18,6 +18,9 @@ import {
   type ActiveMention,
 } from "../utils/mentions";
 import { MentionAutocomplete } from "./MentionAutocomplete";
+import { pastedFiles } from "../utils/attachments";
+import type { PendingAttachment } from "../hooks/usePendingAttachments";
+import { AddToMessageMenu, ComposerAttachments } from "./ComposerAttachments";
 import type { ConversationRef } from "../types";
 
 type Props = {
@@ -32,6 +35,14 @@ type Props = {
   /** Edit mode — Save/Cancel instead of Send. */
   editing?: boolean;
   onCancelEdit?: () => void;
+  /** The message's files. Left out while editing: an edit changes the text only. */
+  attachments?: {
+    files: PendingAttachment[];
+    onAdd: (files: File[]) => void;
+    onRemove: (id: string) => void;
+  };
+  /** The message being edited has files, so its text may be emptied. */
+  allowEmpty?: boolean;
 };
 
 export function ChatComposer({
@@ -45,6 +56,8 @@ export function ChatComposer({
   disabled = false,
   editing = false,
   onCancelEdit,
+  attachments,
+  allowEmpty = false,
 }: Props) {
   const editorRef = useRef<HTMLDivElement>(null);
   // Empty on mount so the first external value (e.g. edit body) is always synced in.
@@ -121,6 +134,11 @@ export function ChatComposer({
     return true;
   }, [activeMention, applyMention, highlightIndex, mentionCandidates]);
 
+  const files = attachments?.files ?? [];
+  const hasContent = Boolean(value.trim()) || files.length > 0 || allowEmpty;
+  const filesReady = files.every((file) => file.state === "ready");
+  const canSend = !disabled && !sending && hasContent && filesReady;
+
   const handleInput = () => {
     const editor = editorRef.current;
     if (!editor) return;
@@ -157,12 +175,11 @@ export function ChatComposer({
 
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
-      if (!sending) onSend();
+      if (canSend) onSend();
     }
   };
 
   const inputDisabled = disabled;
-  const sendDisabled = disabled || sending;
 
   return (
     <div className="flex flex-col gap-2 p-4 border-t bg-white flex-shrink-0">
@@ -179,55 +196,67 @@ export function ChatComposer({
         </div>
       )}
 
-      <div className="flex gap-2">
-        <div className="relative flex-1 min-w-0">
-          {mentionOpen && (
-            <MentionAutocomplete
-              users={mentionCandidates}
-              highlightIndex={highlightIndex}
-              onHighlight={setHighlightIndex}
-              onSelect={(user) => {
-                if (activeMention) applyMention(user, activeMention);
-              }}
-            />
-          )}
+      <div className="relative">
+        {mentionOpen && (
+          <MentionAutocomplete
+            users={mentionCandidates}
+            highlightIndex={highlightIndex}
+            onHighlight={setHighlightIndex}
+            onSelect={(user) => {
+              if (activeMention) applyMention(user, activeMention);
+            }}
+          />
+        )}
 
-          <div className="relative rounded border border-gray-300 focus-within:ring-2 focus-within:ring-greenAccent focus-within:border-transparent">
-            <div
-              ref={editorRef}
-              contentEditable={!inputDisabled}
-              suppressContentEditableWarning
-              role="textbox"
-              aria-multiline="true"
-              aria-disabled={inputDisabled}
-              data-placeholder={
-                editing
-                  ? "Edit message… (@ to mention, Enter to save, Shift+Enter for new line)"
-                  : "Type a message… (@ to mention, Enter to send, Shift+Enter for new line)"
+        {/* One box, as in the Claude app: the files, the text, then a bar with "+" and Send. */}
+        <div className="rounded-lg border border-gray-300 focus-within:border-transparent focus-within:ring-2 focus-within:ring-greenAccent">
+          {attachments && <ComposerAttachments files={files} onRemove={attachments.onRemove} />}
+          <div
+            ref={editorRef}
+            contentEditable={!inputDisabled}
+            suppressContentEditableWarning
+            role="textbox"
+            aria-multiline="true"
+            aria-disabled={inputDisabled}
+            data-placeholder={
+              editing
+                ? "Edit message… (@ to mention, Enter to save, Shift+Enter for new line)"
+                : "Type a message… (@ to mention, Enter to send, Shift+Enter for new line)"
+            }
+            onInput={handleInput}
+            onKeyDown={handleKeyDown}
+            onKeyUp={syncCursor}
+            onClick={syncCursor}
+            onSelect={syncCursor}
+            onPaste={(e) => {
+              e.preventDefault();
+              const pasted = attachments ? pastedFiles(e.clipboardData) : [];
+              if (pasted.length > 0) {
+                attachments?.onAdd(pasted);
+                return;
               }
-              onInput={handleInput}
-              onKeyDown={handleKeyDown}
-              onKeyUp={syncCursor}
-              onClick={syncCursor}
-              onSelect={syncCursor}
-              onPaste={(e) => {
-                e.preventDefault();
-                const text = e.clipboardData.getData("text/plain");
-                document.execCommand("insertText", false, text);
-              }}
-              className={[
-                "block w-full min-h-[52px] max-h-40 overflow-y-auto px-3 py-2 text-sm leading-5",
-                "whitespace-pre-wrap break-words text-gray-900 focus:outline-none",
-                "empty:before:content-[attr(data-placeholder)] empty:before:text-gray-400",
-                inputDisabled ? "cursor-not-allowed opacity-60" : "",
-              ].join(" ")}
-            />
+              const text = e.clipboardData.getData("text/plain");
+              document.execCommand("insertText", false, text);
+            }}
+            className={[
+              "block w-full min-h-[52px] max-h-40 overflow-y-auto px-3 py-2 text-sm leading-5",
+              "whitespace-pre-wrap break-words text-gray-900 focus:outline-none",
+              "empty:before:content-[attr(data-placeholder)] empty:before:text-gray-400",
+              inputDisabled ? "cursor-not-allowed opacity-60" : "",
+            ].join(" ")}
+          />
+          <div className="flex items-center justify-between px-2 pb-2">
+            {attachments ? <AddToMessageMenu onAdd={attachments.onAdd} /> : <span />}
+            <PrimaryButton
+              onClick={onSend}
+              loading={sending}
+              disabled={!canSend}
+              aria-label={editing ? undefined : "Send"}
+            >
+              {editing ? "Save" : <Send className="size-4" />}
+            </PrimaryButton>
           </div>
         </div>
-
-        <PrimaryButton onClick={onSend} loading={sending} disabled={sendDisabled || !value.trim()}>
-          {editing ? "Save" : <Send className="size-4" />}
-        </PrimaryButton>
       </div>
     </div>
   );

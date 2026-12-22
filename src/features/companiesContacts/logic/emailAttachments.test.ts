@@ -4,8 +4,6 @@ import {
   attachmentUrl,
   canPreview,
   comparePartIds,
-  fileKind,
-  formatFileSize,
   inlineImages,
   toAttachmentRows,
   type EmailAttachmentView,
@@ -105,34 +103,11 @@ describe("attachmentUrl", () => {
   });
 });
 
-describe("formatFileSize", () => {
-  it.each([
-    [500, "500 B"],
-    [48210, "47 KB"],
-    [1_300_000, "1.2 MB"],
-    [25_000_000, "24 MB"],
-    [null, ""],
-  ])("%s → %s", (bytes, text) => {
-    expect(formatFileSize(bytes)).toBe(text);
-  });
-});
-
-describe("fileKind", () => {
-  it.each([
-    ["image/png", "a.png", "image"],
-    ["application/octet-stream", "photo.JPG", "image"],
-    ["application/pdf", "a.pdf", "pdf"],
-    ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "a.xlsx", "sheet"],
-    ["application/msword", "a.doc", "doc"],
-    ["application/zip", "a.zip", "other"],
-    ["image/svg+xml", "a.svg", "other"],
-  ])("%s %s → %s", (type, name, kind) => {
-    expect(fileKind(type, name)).toBe(kind);
-  });
-
+describe("canPreview", () => {
   it("previews only images and PDFs", () => {
     expect(canPreview("image")).toBe(true);
     expect(canPreview("pdf")).toBe(true);
+    expect(canPreview("video")).toBe(false);
     expect(canPreview("sheet")).toBe(false);
   });
 });

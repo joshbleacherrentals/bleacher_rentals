@@ -13,6 +13,8 @@ import { useCalls, useTexts } from "@/features/allo/hooks/useCommunications";
 import type { TextView } from "@/features/allo/logic/communicationView";
 import { useContactEmailMessages } from "@/features/companiesContacts/hooks/useContactEmailMessages";
 import type { ActivityEmail } from "@/features/companiesContacts/logic/emailActivity";
+import { useConversationAttachments } from "@/features/conversations/hooks/useConversationAttachments";
+import { messageSummary } from "@/features/conversations/utils/attachments";
 import { useConversationMessages } from "@/features/conversations/hooks/useConversationMessages";
 import { eventConversationId } from "@/features/conversations/kinds/event";
 import { mergeTimeline, toMillis, type InternalNote, type TimelineFilter } from "../logic/timeline";
@@ -44,6 +46,9 @@ export function AllActivityFeed({
   const chat = useConversationMessages(
     internalEventUuid ? eventConversationId(internalEventUuid) : NOTHING,
   );
+  const files = useConversationAttachments(
+    internalEventUuid ? eventConversationId(internalEventUuid) : NOTHING,
+  );
   const { userMap } = useRoadmapUsers();
 
   const internal = useMemo<InternalNote[]>(
@@ -54,11 +59,11 @@ export function AllActivityFeed({
             .map((m) => ({
               id: m.id,
               author: displayName(userMap.get(m.user_uuid ?? "")),
-              body: m.body ?? "",
+              body: messageSummary(m.body, files.attachmentsByMessage.get(m.id) ?? []),
               createdAt: m.created_at ?? "",
             }))
         : [],
-    [chat.messages, internalEventUuid, userMap],
+    [chat.messages, files.attachmentsByMessage, internalEventUuid, userMap],
   );
 
   const items = useMemo(

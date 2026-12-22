@@ -62,10 +62,12 @@ export function MessageContextMenu({
     <ContextMenu>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
       <ContextMenuContent className="w-52">
-        <ContextMenuItem onSelect={() => void handleCopy()}>
-          <Copy />
-          Copy
-        </ContextMenuItem>
+        {messageBody.trim() && (
+          <ContextMenuItem onSelect={() => void handleCopy()}>
+            <Copy />
+            Copy
+          </ContextMenuItem>
+        )}
         <ContextMenuItem onSelect={handleReply}>
           <Reply />
           Reply

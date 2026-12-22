@@ -1426,6 +1426,22 @@ const ConversationMessages = new Table(ConversationMessagesCols, {
   indexes: { conversation_uuid: ["conversation_uuid"] },
 });
 
+const ConversationMessageAttachmentsCols = {
+  content_type: column.text,
+  created_at: column.text,
+  deleted_at: column.text,
+  file_name: column.text,
+  height: column.integer,
+  message_id: column.text,
+  size_bytes: column.integer,
+  storage_path: column.text,
+  user_uuid: column.text,
+  width: column.integer,
+} satisfies PowerSyncColsFor<"ConversationMessageAttachments">;
+const ConversationMessageAttachments = new Table(ConversationMessageAttachmentsCols, {
+  indexes: { message_id: ["message_id"] },
+});
+
 const ConversationMessageMentionsCols = {
   created_at: column.text,
   mentioned_user_uuid: column.text,
@@ -1863,6 +1879,7 @@ export const AppSchema = new Schema({
   Conversations,
   ConversationMessages,
   ConversationMessageMentions,
+  ConversationMessageAttachments,
   ConversationMessageReactions,
   ConversationMessageReadReceipts,
   ConversationSubscriptions,

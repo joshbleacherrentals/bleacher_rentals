@@ -725,6 +725,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"ConversationMessageAttachments": {
+                  Row: {
+                    "content_type": string | null,"created_at": string,"deleted_at": string | null,"file_name": string,"height": number | null,"id": string,"message_id": string,"size_bytes": number,"storage_path": string,"user_uuid": string,"width": number | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "content_type"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"file_name": string,"height"?: number | null,"id"?: string,"message_id": string,"size_bytes": number,"storage_path": string,"user_uuid": string,"width"?: number | null
+                  }
+                  Update: {
+                    "content_type"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"file_name"?: string,"height"?: number | null,"id"?: string,"message_id"?: string,"size_bytes"?: number,"storage_path"?: string,"user_uuid"?: string,"width"?: number | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ConversationMessageAttachments_message_id_fkey"
+      columns: ["message_id"]
+isOneToOne: false
+      referencedRelation: "ConversationMessages"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ConversationMessageAttachments_user_uuid_fkey"
+      columns: ["user_uuid"]
+isOneToOne: false
+      referencedRelation: "Users"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"ConversationMessageMentions": {
                   Row: {
                     "created_at": string,"id": string,"mentioned_user_uuid": string,"message_id": string

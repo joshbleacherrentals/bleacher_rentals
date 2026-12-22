@@ -339,5 +339,58 @@ Y to the chat", and the ticket's badge counts only real messages. Migration
 `20261218120000_conversations_backlog_notices_system.sql` turns the ones already posted into system
 lines and marks every system line of a ticket's chat read for everyone in it; the seed runs it too.
 
-**Not in this phase:** dropping the old tables (after the driver app moves); attachments, which already
-live in `RoadmapAttachments` and stay there.
+**Not in this phase:** dropping the old tables (after the driver app moves); a ticket's own attachments,
+which already live in `RoadmapAttachments` and stay there.
+
+## 11. Attachments on messages (approved 2026-12-22)
+
+Files and photos on any conversation message, in every chat (event and ticket). The files added to a
+ticket itself stay in `RoadmapAttachments`.
+
+**Composer** (the layout of the Claude desktop app): one rounded box holding, from top to bottom, a
+row of attachments starting from the left, the text, and a bottom bar with **+** on the left and
+Send on the right. An image shows its thumbnail; any other file a card with its type and name. Each
+has an x, and a spinner while it uploads. Three ways in:
+
+- **Paste** (cmd+V): a screenshot, or a file copied in Finder. When the clipboard holds formatted
+  text as well as a picture of it (Excel cells), the text is pasted, as today.
+- **Drop:** anywhere on the chat, with the "Drop files here" overlay of the email box.
+- **+** opens a menu with one entry, "Add files or photos" (paperclip), which opens the file picker.
+
+**Sending:** a file uploads as soon as it is added, so Send is quick; Send waits until every upload is
+done. A message can be files only, with no text. A failed upload stays in the row in red until it is
+removed, and blocks Send. Files not sent are lost on leaving the chat, like unsent text.
+
+**In the chat:** images show in the bubble; images, videos and PDFs open in the app's shared
+`MediaViewer` ([style guide](../STYLE_GUIDE.md)), with previous and next; other
+files are cards that download. Reply quotes and activity lists show "Photo" or the file's name when
+there is no text. Deleting a message hides its files. Editing changes the text only.
+
+**Limits:** 50 MB a file, 10 files a message, any type.
+
+**Database** (one new migration, no backfill):
+
+- `ConversationMessageAttachments`: `id`, `message_id` (FK), `user_uuid` (FK), `storage_path`
+  (unique), `file_name`, `content_type`, `size_bytes`, `width` and `height` (images, so the chat does
+  not jump while they load), `created_at`, `deleted_at`. No `DELETE` policy (D5).
+- RLS as for messages: any active account reads; you add files only to your own messages.
+- Private bucket `conversation-attachments`, path `<user>/<message>/<attachment>/<safe name>`. Any
+  active account reads, through links that last one hour; you upload only into your own folder, and
+  can remove an upload only while no message uses it.
+  The bucket's policies are `RESTRICTIVE`: a global one on `storage.objects` lets every signed-in user
+  do everything, so ordinary ones would limit nothing.
+- `ConversationMessages.body` stays `not null`: a message with files only has the body `''`.
+
+**PowerSync:** one more line in the sync rules, a copy of the Mentions rule, released first. The
+message and its attachment rows are written in one local transaction.
+
+**TypeScript:** `SendMessageInput` gains `id?: string` (the path needs it before the send) and
+`attachments?: { id; storagePath; fileName; contentType; sizeBytes; width; height }[]`. The email
+box's helpers for sizes, file kinds, safe names and the viewer are shared, not copied.
+
+**Emails:** no files in emails. A ticket or @mention email for a message with files lists their names.
+
+**Offline or signed out:** the upload fails and says so; text messages still work offline.
+
+**Tests:** Vitest for the paste rule, limits, paths, the send transaction and the text-less previews;
+pgTAP for the table's and bucket's policies; Playwright only with your OK.

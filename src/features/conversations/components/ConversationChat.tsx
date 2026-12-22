@@ -20,8 +20,11 @@ import { useConversationMemberAccess } from "../hooks/useConversationMemberAcces
 import { useMentionableChatMembers } from "../hooks/useMentionableChatMembers";
 import { useConversationMentions } from "../hooks/useConversationMentions";
 import { useConversationReactions } from "../hooks/useConversationReactions";
+import { useConversationAttachments } from "../hooks/useConversationAttachments";
+import { usePendingAttachments } from "../hooks/usePendingAttachments";
+import { messageTextForEmail, type MessageAttachment } from "../utils/attachments";
 import { parseMentionedUserIds } from "../utils/mentions";
-import { truncateReplyPreview, type ChatReplyTarget } from "../utils/replyPreview";
+import { type ChatReplyTarget } from "../utils/replyPreview";
 import {
   countUnreadMessages,
   findFirstUnreadMessageId,
@@ -37,6 +40,7 @@ import { ChatMembersModal } from "./ChatMembersModal";
 import { ChatMenuDropdown } from "./ChatMenuDropdown";
 import { ChatComposer } from "./ChatComposer";
 import { ChatReplyPreview } from "./ChatReplyPreview";
+import { MessageAttachments } from "./MessageAttachments";
 import { MessageBody } from "./MessageBody";
 import { MessageReplyQuote, replyQuotePreview } from "./MessageReplyQuote";
 import { NewMessagesDivider } from "./NewMessagesDivider";
@@ -44,9 +48,14 @@ import { ReactionPicker } from "./ReactionPicker";
 import { ScrollToBottomButton } from "./ScrollToBottomButton";
 
 import { cn } from "@/lib/utils";
+import { AppTooltip } from "@/components/AppTooltip";
+import { FileDropOverlay, useFileDrop } from "@/components/media/useFileDrop";
 import { MessageBubble } from "@/components/MessageBubble";
+import { useClerkSupabaseClient } from "@/utils/supabase/useClerkSupabaseClient";
 import { conversationKinds } from "../kinds";
 import type { ConversationRef } from "../types";
+
+const NO_FILES: MessageAttachment[] = [];
 
 type Props = {
   conversation: ConversationRef;
@@ -77,6 +86,9 @@ export function ConversationChat({
   const { members: mentionableMembers } = useMentionableChatMembers(conversationUuid, userUuid);
   const { mentionsByMessage } = useConversationMentions(conversationUuid);
   const { reactionsByMessage } = useConversationReactions(conversationUuid);
+  const { attachmentsByMessage } = useConversationAttachments(conversationUuid);
+  const supabase = useClerkSupabaseClient();
+  const pending = usePendingAttachments(supabase, userUuid);
   const { typingUserUuids } = useTypingIndicators(conversationUuid, userUuid);
   const { emitTyping, stopTyping } = useTypingEmitter(conversationUuid, userUuid);
 
@@ -275,13 +287,13 @@ export function ConversationChat({
     prevCountRef.current = messages.length;
   }, [conversationUuid, isNearBottom, messages.length, userUuid]);
 
-  // A new pill makes its message taller: someone reading the bottom stays there.
+  // A new pill or a file makes its message taller: someone reading the bottom stays there.
   useEffect(() => {
     const container = scrollContainerRef.current;
     if (container && initialScrollDoneRef.current && wasNearBottomRef.current) {
       scrollContainerToBottom(container);
     }
-  }, [reactionsByMessage]);
+  }, [attachmentsByMessage, reactionsByMessage]);
 
   // A reaction to my message flags this chat unread; at the bottom of the open chat I have seen it,
   // as with a new message.
@@ -318,18 +330,26 @@ export function ConversationChat({
   const typingNames = typingUserUuids.map((uuid) => displayName(userMap.get(uuid))).filter(Boolean);
 
   const handleSend = useCallback(async () => {
-    if (!body.trim() || !userUuid || !canWrite || sending) return;
+    const { files, allReady, sendWith } = pending;
+    if ((!body.trim() && files.length === 0) || !allReady) return;
+    if (!userUuid || !canWrite || sending) return;
     setSending(true);
     stopTyping();
     try {
       const trimmedBody = body.trim();
       const mentionedUserUuids = parseMentionedUserIds(trimmedBody, mentionableMembers);
-      await sendMessage({
-        conversation,
-        userUuid,
-        body: trimmedBody,
-        mentionedUserUuids,
-        replyToMessageId: replyTarget?.messageId ?? null,
+      // What the emails quote: the text, and the names of the files.
+      const messageBody = messageTextForEmail(trimmedBody, files);
+      await sendWith(async (id, attachments) => {
+        await sendMessage({
+          id,
+          conversation,
+          userUuid,
+          body: trimmedBody,
+          mentionedUserUuids,
+          replyToMessageId: replyTarget?.messageId ?? null,
+          attachments,
+        });
       });
       setBody("");
       setReplyTarget(null);
@@ -344,7 +364,7 @@ export function ConversationChat({
         kind.notifyNewMessage(conversationUuid, {
           senderUserUuid: userUuid,
           senderName: displayName(userMap.get(userUuid)),
-          messageBody: trimmedBody,
+          messageBody,
         });
       }
 
@@ -353,7 +373,7 @@ export function ConversationChat({
         kind.notifyMentions(conversationUuid, {
           senderUserUuid: userUuid,
           senderName: displayName(userMap.get(userUuid)),
-          messageBody: trimmedBody,
+          messageBody,
           mentionedUserUuids,
         });
       }
@@ -370,6 +390,7 @@ export function ConversationChat({
     conversationUuid,
     kind,
     mentionableMembers,
+    pending,
     replyTarget,
     sending,
     stopTyping,
@@ -413,14 +434,15 @@ export function ConversationChat({
       setReplyTarget({
         messageId,
         authorName: authorUuid === userUuid ? "You" : displayName(userMap.get(authorUuid)),
-        bodyPreview: truncateReplyPreview(messageBody),
+        bodyPreview: replyQuotePreview(messageBody, attachmentsByMessage.get(messageId)),
       });
     },
-    [cancelEdit, userMap, userUuid],
+    [attachmentsByMessage, cancelEdit, userMap, userUuid],
   );
 
   const handleSaveEdit = useCallback(async () => {
-    if (!editingMessageId || !editBody.trim() || !userUuid || !canWrite) return;
+    if (!editingMessageId || !userUuid || !canWrite) return;
+    if (!editBody.trim() && !attachmentsByMessage.has(editingMessageId)) return;
 
     setSavingEdit(true);
     stopTyping();
@@ -456,6 +478,7 @@ export function ConversationChat({
       setSavingEdit(false);
     }
   }, [
+    attachmentsByMessage,
     cancelEdit,
     canWrite,
     editBody,
@@ -524,13 +547,21 @@ export function ConversationChat({
     }
   }, [conversation, isSubscribed, leaving, router, showConversationActions, userMap, userUuid]);
 
+  // Files dropped anywhere on the chat, but not on an edit, which changes the text only.
+  const { dragging, dropProps } = useFileDrop(
+    (files) => void pending.add(files),
+    canWrite && !editingMessageId,
+  );
+
   return (
     <div
+      {...dropProps}
       className={cn(
-        "flex flex-col h-[520px] min-h-0 border rounded-lg overflow-hidden bg-white",
+        "relative flex flex-col h-[520px] min-h-0 border rounded-lg overflow-hidden bg-white",
         className,
       )}
     >
+      {dragging && <FileDropOverlay />}
       <div className="px-4 py-3 border-b bg-white flex-shrink-0 flex items-start justify-between gap-3">
         <div>
           <h3 className="text-sm font-semibold text-gray-800">Internal discussion</h3>
@@ -538,14 +569,15 @@ export function ConversationChat({
         </div>
         <div className="flex items-center gap-1.5 flex-shrink-0">
           {showConversationActions && (
-            <Link
-              href={openLink.href}
-              className="p-2 rounded-md border border-gray-300 bg-white text-gray-600 hover:bg-gray-100 hover:text-gray-900 transition cursor-pointer"
-              title={openLink.label}
-              aria-label={openLink.label}
-            >
-              <ExternalLink className="size-4" />
-            </Link>
+            <AppTooltip content={openLink.label} side="bottom">
+              <Link
+                href={openLink.href}
+                className="p-2 rounded-md border border-gray-300 bg-white text-gray-600 hover:bg-gray-100 hover:text-gray-900 transition cursor-pointer"
+                aria-label={openLink.label}
+              >
+                <ExternalLink className="size-4" />
+              </Link>
+            </AppTooltip>
           )}
           {isSubscribed ? (
             <ChatMenuDropdown
@@ -568,15 +600,16 @@ export function ConversationChat({
             </button>
           )}
           {showConversationActions && (
-            <button
-              type="button"
-              onClick={() => router.push("/messages/internal")}
-              className="p-2 rounded-md border border-gray-300 bg-white text-gray-600 hover:bg-gray-100 hover:text-gray-900 transition cursor-pointer"
-              title="Close chat"
-              aria-label="Close chat"
-            >
-              <X className="size-4" />
-            </button>
+            <AppTooltip content="Close chat" side="bottom">
+              <button
+                type="button"
+                onClick={() => router.push("/messages/internal")}
+                className="p-2 rounded-md border border-gray-300 bg-white text-gray-600 hover:bg-gray-100 hover:text-gray-900 transition cursor-pointer"
+                aria-label="Close chat"
+              >
+                <X className="size-4" />
+              </button>
+            </AppTooltip>
           )}
         </div>
       </div>
@@ -615,6 +648,7 @@ export function ConversationChat({
               const iHaveRead = Boolean(userUuid && readers.includes(userUuid));
               const showMentionHighlight = mentionsMe && !isMe && !iHaveRead;
               const isHighlighted = highlightedMessageId === msg.id;
+              const files = attachmentsByMessage.get(msg.id) ?? NO_FILES;
               const parentMessage = msg.reply_to_message_id
                 ? messagesById.get(msg.reply_to_message_id)
                 : undefined;
@@ -698,7 +732,14 @@ export function ConversationChat({
                               : displayName(userMap.get(parentMessage.user_uuid))
                             : "Deleted message"
                         }
-                        bodyPreview={parentMessage ? replyQuotePreview(parentMessage.body) : ""}
+                        bodyPreview={
+                          parentMessage
+                            ? replyQuotePreview(
+                                parentMessage.body,
+                                attachmentsByMessage.get(parentMessage.id),
+                              )
+                            : ""
+                        }
                         isOwnBubble={isMe}
                         onJump={() => {
                           if (msg.reply_to_message_id) {
@@ -707,6 +748,11 @@ export function ConversationChat({
                         }}
                       />
                     )}
+                    <MessageAttachments
+                      supabase={supabase}
+                      files={files}
+                      hasText={msg.body.trim() !== ""}
+                    />
                     <MessageBody
                       body={msg.body}
                       members={mentionableMembers}
@@ -757,6 +803,7 @@ export function ConversationChat({
           onCancelEdit={cancelEdit}
           onTyping={emitTyping}
           sending={savingEdit}
+          allowEmpty={attachmentsByMessage.has(editingMessageId)}
         />
       ) : canWrite ? (
         <>
@@ -775,6 +822,11 @@ export function ConversationChat({
             onSend={() => void handleSend()}
             onTyping={emitTyping}
             sending={sending}
+            attachments={{
+              files: pending.files,
+              onAdd: (files) => void pending.add(files),
+              onRemove: pending.remove,
+            }}
           />
         </>
       ) : (
