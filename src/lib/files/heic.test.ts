@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { convertedHeicLink, convertHeicLink, heicAsJpeg, heicSize, isHeicHeader } from "./heic";
 
-const heicTo = vi.hoisted(() => vi.fn());
-vi.mock("heic-to/next", () => ({ heicTo }));
+const decodeHeicToJpeg = vi.hoisted(() => vi.fn());
+vi.mock("./heicDecoder", () => ({ decodeHeicToJpeg }));
 
 const header = (brand: string) => {
   const bytes = new Uint8Array(12);
@@ -42,7 +42,7 @@ const fetchGives = (body: Blob, status = 200) => {
 };
 
 beforeEach(() => {
-  heicTo.mockReset().mockResolvedValue(jpeg);
+  decodeHeicToJpeg.mockReset().mockResolvedValue(jpeg);
 });
 
 /** An ISO-BMFF box: its size, its type, its content. */
@@ -90,10 +90,10 @@ describe("heicSize", () => {
 describe("heicAsJpeg", () => {
   it("converts a HEIC and leaves anything else alone, without loading the decoder", async () => {
     expect(await heicAsJpeg(heic())).toBe(jpeg);
-    heicTo.mockClear();
+    decodeHeicToJpeg.mockClear();
     const png = new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0, 0, 0, 0, 0])]);
     expect(await heicAsJpeg(png)).toBe(png);
-    expect(heicTo).not.toHaveBeenCalled();
+    expect(decodeHeicToJpeg).not.toHaveBeenCalled();
   });
 });
 
@@ -105,7 +105,7 @@ describe("convertHeicLink", () => {
     expect(b).toBe(a);
     expect(convertedHeicLink("u:1")).toBe(a);
     expect(fetched).toHaveBeenCalledTimes(1);
-    expect(heicTo).toHaveBeenCalledTimes(1);
+    expect(decodeHeicToJpeg).toHaveBeenCalledTimes(1);
   });
 
   it("gives null for a broken file that is not a HEIC", async () => {

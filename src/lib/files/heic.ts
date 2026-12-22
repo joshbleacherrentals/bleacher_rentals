@@ -1,6 +1,8 @@
 // HEIC and HEIF: the format iPhones take photos in. Safari shows it, Chrome and Firefox do not, so
 // there it is turned into a JPEG in the browser, to look at only: the stored file stays as it was.
 
+import { decodeHeicToJpeg } from "./heicDecoder";
+
 /**
  * ISO-BMFF brands that mean "this is HEIF/HEIC". Mirrors heic-to's own sniffing, so that we know
  * whether its ~3MB decoder is worth loading before importing it.
@@ -72,8 +74,7 @@ export async function heicSize(file: Blob): Promise<{ width: number; height: num
 /** A JPEG of a HEIC photo; any other file comes back as it is. Throws when it cannot be read. */
 export async function heicAsJpeg(file: Blob): Promise<Blob> {
   if (!(await isHeicFile(file))) return file;
-  const { heicTo } = await import("heic-to/next");
-  return heicTo({ blob: file, type: "image/jpeg", quality: 0.9 });
+  return decodeHeicToJpeg(file);
 }
 
 type Conversion = { promise: Promise<string | null>; src: string | null };

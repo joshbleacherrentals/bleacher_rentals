@@ -9,6 +9,7 @@ import type { FileKind } from "@/lib/files/files";
 import { cn } from "@/lib/utils";
 import { FILE_KIND_ICON } from "./fileKindIcon";
 import { useShownImage } from "./useShownImage";
+import { ZoomableImage } from "./ZoomableImage";
 
 export type ViewableKind = Extract<FileKind, "image" | "video" | "pdf">;
 
@@ -32,7 +33,7 @@ const ROUND_BUTTON =
 /**
  * THE way the app shows an image, a video or a PDF full screen (docs/STYLE_GUIDE.md): dark, over
  * everything, with the name, a download button and, for several items, previous and next (also the
- * arrow keys). Escape, the x and a click beside the item close it. Mount it only while it is open:
+ * arrow keys). Clicks on an image zoom to 200%, 300% and back. Escape, the x and a click beside the item close it. Mount it only while it is open:
  *
  *   {openAt !== null && <MediaViewer items={items} startIndex={openAt} onClose={() => setOpenAt(null)} />}
  */
@@ -125,7 +126,8 @@ export function MediaViewer({
             <div
               onClick={closeOnBackdrop}
               className={cn(
-                "flex h-full min-w-0 flex-1 items-center justify-center",
+                // An enlarged image stays clear of the bar and the arrows.
+                "flex h-full min-w-0 flex-1 items-center justify-center overflow-hidden",
                 !several && "px-4",
               )}
             >
@@ -180,13 +182,5 @@ function ViewerImage({ url, name }: { url: string; name: string }) {
   if (failed) return <CannotShow />;
   // An iPhone's HEIC photo, being converted.
   if (!src) return <LoadingSpinner />;
-  return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={src}
-      alt={name}
-      onError={onError}
-      className="max-h-full max-w-full object-contain shadow-2xl"
-    />
-  );
+  return <ZoomableImage src={src} name={name} onError={onError} />;
 }
