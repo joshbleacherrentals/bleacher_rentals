@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Check, CheckCheck, UserPlus, X, ExternalLink } from "lucide-react";
+import { UserPlus, X, ExternalLink } from "lucide-react";
 import { createErrorToast, createErrorToastNoThrow } from "@/components/toasts/ErrorToast";
 import { createSuccessToast } from "@/components/toasts/SuccessToast";
-import { displayName, initials, useRoadmapUsers } from "@/app/roadmap/_lib/hooks/useRoadmapUsers";
+import { displayName, useRoadmapUsers } from "@/app/roadmap/_lib/hooks/useRoadmapUsers";
 import { usePermissionsStore } from "@/features/userAccess/state/usePermissionsStore";
 import { sendMessage, updateMessage } from "../db/messages";
 import { toggleMessageReaction } from "../db/reactions";
@@ -27,7 +27,6 @@ import type { MessageAttachment } from "../utils/attachments";
 import { onDraftChangedElsewhere, readDraft, saveDraft } from "../utils/drafts";
 import type { MessageGif } from "../utils/gifs";
 import { mentionedOutsideChat, parseMentionedUserIds } from "../utils/mentions";
-import { feedDay, placeMessages } from "../utils/messageFeed";
 import { type ChatReplyTarget } from "../utils/replyPreview";
 import {
   countUnreadMessages,
@@ -37,23 +36,18 @@ import {
   scrollContainerToElement,
   shouldShowNewMessagesDivider,
 } from "../utils/unreadMessages";
-import { MessageContextMenu, MessageToolbar, type MessageActions } from "./MessageContextMenu";
-import { MessageReactions } from "./MessageReactions";
+import { MessageFeed } from "./MessageFeed";
 import { MessageReadReceiptsDialog } from "./MessageReadReceiptsDialog";
 import { ChatMembersModal } from "./ChatMembersModal";
 import { ChatMenuDropdown } from "./ChatMenuDropdown";
 import { ChatComposer } from "./ChatComposer";
 import { ChatReplyPreview } from "./ChatReplyPreview";
-import { MessageAttachments } from "./MessageAttachments";
-import { MessageBody } from "./MessageBody";
-import { MessageGifImage } from "./MessageGifImage";
-import { MessageReplyQuote, replyQuotePreview } from "./MessageReplyQuote";
+import { replyQuotePreview } from "./MessageReplyQuote";
 import { ScrollToBottomButton } from "./ScrollToBottomButton";
 
 import { cn } from "@/lib/utils";
 import { AppTooltip } from "@/components/AppTooltip";
 import { FileDropOverlay, useFileDrop } from "@/components/media/useFileDrop";
-import { MessageDivider, MessageRow } from "@/components/MessageRow";
 import { useClerkSupabaseClient } from "@/utils/supabase/useClerkSupabaseClient";
 import { conversationKinds } from "../kinds";
 import type { ConversationRef } from "../types";
@@ -115,8 +109,6 @@ function Chat({ conversation, className, showConversationActions = false }: Prop
   const [membersOpen, setMembersOpen] = useState(false);
   const [readReceiptsDialog, setReadReceiptsDialog] = useState<ReadReceipt[] | null>(null);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
-  /** On a touch screen, which has no hover: the message whose buttons are shown. */
-  const [tappedMessageId, setTappedMessageId] = useState<string | null>(null);
   const [editBody, setEditBody] = useState("");
   const [replyTarget, setReplyTarget] = useState<ChatReplyTarget | null>(
     draft?.replyTarget ?? null,
@@ -596,7 +588,6 @@ function Chat({ conversation, className, showConversationActions = false }: Prop
   }, [conversation, isSubscribed, leaving, router, showConversationActions, userMap, userUuid]);
 
   const dividerId = showDividerBefore ? unreadAnchorId : null;
-  const places = useMemo(() => placeMessages(messages, dividerId), [messages, dividerId]);
 
   // Files dropped anywhere on the chat, but not on an edit, which changes the text only.
   const { dragging, dropProps } = useFileDrop(
@@ -668,151 +659,27 @@ function Chat({ conversation, className, showConversationActions = false }: Prop
 
       <div className="relative flex-1 min-h-0">
         <div ref={scrollContainerRef} className="absolute inset-0 overflow-y-auto py-3">
-          {messages.length === 0 ? (
-            <p className="text-sm text-gray-400 italic text-center py-8">
-              No messages yet. Start the conversation.
-            </p>
-          ) : (
-            messages.map((msg, index) => {
-              const { newDay, continued, endsGroup } = places[index];
-              const lines = (
-                <>
-                  {newDay && <MessageDivider label={feedDay(msg.created_at, new Date())} />}
-                  {msg.id === dividerId && (
-                    <div data-new-messages-divider>
-                      <MessageDivider label="New messages" accent />
-                    </div>
-                  )}
-                </>
-              );
-
-              if (msg.is_system) {
-                return (
-                  <div key={msg.id}>
-                    {lines}
-                    <p className="px-4 py-1 text-center text-xs text-gray-500">{msg.body}</p>
-                  </div>
-                );
-              }
-
-              const isMe = msg.user_uuid === userUuid;
-              const user = userMap.get(msg.user_uuid);
-              const readers = receiptsByMessage.get(msg.id) ?? [];
-              const readByOthers = readers.filter((uuid) => uuid !== msg.user_uuid);
-              const readReceipts = (receiptDetailsByMessage.get(msg.id) ?? []).filter(
-                (r) => r.userUuid !== msg.user_uuid,
-              );
-              const mentionsMe =
-                Boolean(userUuid) && (mentionsByMessage.get(msg.id)?.includes(userUuid!) ?? false);
-              const iHaveRead = Boolean(userUuid && readers.includes(userUuid));
-              const showMentionHighlight = mentionsMe && !isMe && !iHaveRead;
-              const isHighlighted = highlightedMessageId === msg.id;
-              const files = attachmentsByMessage.get(msg.id) ?? NO_FILES;
-              const parentMessage = msg.reply_to_message_id
-                ? messagesById.get(msg.reply_to_message_id)
-                : undefined;
-
-              const actions: MessageActions = {
-                body: msg.body,
-                onReact: canWrite ? (emoji) => void handleToggleReaction(msg.id, emoji) : undefined,
-                onReply: canWrite
-                  ? () => startReply(msg.id, msg.user_uuid, msg.body, msg.gif)
-                  : undefined,
-                onEdit: isMe && canWrite ? () => startEdit(msg.id, msg.body) : undefined,
-                onViewReadReceipts: isMe ? () => setReadReceiptsDialog(readReceipts) : undefined,
-              };
-
-              return (
-                <div key={msg.id} id={`chat-msg-${msg.id}`}>
-                  {lines}
-                  <MessageContextMenu actions={actions}>
-                    <MessageRow
-                      mine={isMe}
-                      initials={initials(user)}
-                      name={isMe ? "You" : displayName(user)}
-                      time={new Date(msg.created_at).toLocaleTimeString(undefined, {
-                        hour: "numeric",
-                        minute: "2-digit",
-                      })}
-                      continued={continued}
-                      className={cn(
-                        showMentionHighlight && "bg-amber-50 hover:bg-amber-50",
-                        editingMessageId === msg.id && "bg-blue-50 hover:bg-blue-50",
-                        isHighlighted && "bg-amber-100 duration-300 hover:bg-amber-100",
-                      )}
-                      onPointerUp={(event) => {
-                        if (event.pointerType === "touch") setTappedMessageId(msg.id);
-                      }}
-                      actions={
-                        <MessageToolbar actions={actions} shown={tappedMessageId === msg.id} />
-                      }
-                      footer={
-                        <>
-                          {msg.edited_at && <p className="text-xs text-gray-500">Edited</p>}
-                          <MessageReactions
-                            reactions={reactionsByMessage.get(msg.id) ?? []}
-                            userUuid={userUuid}
-                            nameOf={(uuid) => displayName(userMap.get(uuid))}
-                            onToggle={actions.onReact}
-                          />
-                          {isMe && endsGroup && (
-                            <p className="mt-0.5 flex items-center gap-1 text-xs text-gray-500">
-                              {readByOthers.length > 0 ? (
-                                <>
-                                  <CheckCheck className="size-3 text-lightBlue" />
-                                  Read by {readByOthers.length}
-                                </>
-                              ) : (
-                                <>
-                                  <Check className="size-3" />
-                                  Sent
-                                </>
-                              )}
-                            </p>
-                          )}
-                        </>
-                      }
-                    >
-                      {msg.reply_to_message_id && (
-                        <MessageReplyQuote
-                          authorName={
-                            parentMessage
-                              ? parentMessage.user_uuid === userUuid
-                                ? "You"
-                                : displayName(userMap.get(parentMessage.user_uuid))
-                              : "Deleted message"
-                          }
-                          bodyPreview={
-                            parentMessage
-                              ? replyQuotePreview(
-                                  parentMessage.body,
-                                  attachmentsByMessage.get(parentMessage.id),
-                                  parentMessage.gif,
-                                )
-                              : ""
-                          }
-                          onJump={() => {
-                            if (msg.reply_to_message_id) {
-                              jumpToMessage(msg.reply_to_message_id);
-                            }
-                          }}
-                        />
-                      )}
-                      <MessageAttachments
-                        supabase={supabase}
-                        files={files}
-                        hasText={msg.body.trim() !== ""}
-                      />
-                      {msg.gif && (
-                        <MessageGifImage gif={msg.gif} hasText={msg.body.trim() !== ""} />
-                      )}
-                      <MessageBody body={msg.body} members={everyone} currentUserUuid={userUuid} />
-                    </MessageRow>
-                  </MessageContextMenu>
-                </div>
-              );
-            })
-          )}
+          <MessageFeed
+            messages={messages}
+            dividerId={dividerId}
+            userUuid={userUuid}
+            canWrite={canWrite}
+            userMap={userMap}
+            everyone={everyone}
+            supabase={supabase}
+            receiptsByMessage={receiptsByMessage}
+            receiptDetailsByMessage={receiptDetailsByMessage}
+            mentionsByMessage={mentionsByMessage}
+            reactionsByMessage={reactionsByMessage}
+            attachmentsByMessage={attachmentsByMessage}
+            editingMessageId={editingMessageId}
+            highlightedMessageId={highlightedMessageId}
+            onToggleReaction={handleToggleReaction}
+            onReply={startReply}
+            onEdit={startEdit}
+            onViewReadReceipts={setReadReceiptsDialog}
+            onJump={jumpToMessage}
+          />
 
           {typingNames.length > 0 && (
             <div className="flex items-center gap-2 px-4 pt-2 text-xs text-gray-500 italic">
