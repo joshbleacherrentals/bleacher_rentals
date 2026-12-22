@@ -13,7 +13,8 @@
 -- changes, then closes the row. While the row is open the guards let that administrator's writes to
 -- that tracker and its line items through, and record each one in the row. A change that touches what
 -- the bill holds (pay, type, an address, the tracker leaving the week, a delete) also marks the group
--- "Bill needs update" until Update Bill clears it. The browser then asks the server to email finance.
+-- "Bill needs update" until Update Bill clears it. The browser then asks the server to email finance,
+-- and a daily job sends what the browser did not. An unlock lasts two minutes at most.
 --
 -- The addresses of a tracker are locked with it, told apart by what they say and not by their row. A
 -- row that only a billed tracker uses changes only under an unlock. A row that an event, a venue or
@@ -35,7 +36,7 @@ ALTER TABLE public."WorkTrackerGroups"
   ADD COLUMN bill_needs_update boolean NOT NULL DEFAULT false;
 
 COMMENT ON COLUMN public."WorkTrackerGroups".bill_needs_update IS
-  'True when an administrator changed a locked work tracker of this week in a way that touches what the bill holds. Set only by record_locked_edit(); cleared by Update Bill.';
+  'True when the week is no longer what its QuickBooks bill was made from. Set by record_locked_edit() and settle_work_tracker_bill(); cleared by settle_work_tracker_bill() when Update Bill matches.';
 
 -- ── 2. One row per unlocked Save ────────────────────────────────────────────
 
@@ -145,7 +146,9 @@ AS $$
   );
 $$;
 
--- The caller's open unlock for that tracker, if the caller is an administrator; else null.
+-- The caller's open unlock for that tracker, if the caller is an administrator; else null. It lasts
+-- two minutes from the moment it reached the server: one Save uploads within seconds, and a row left
+-- open on purpose (a direct request) then opens nothing.
 CREATE OR REPLACE FUNCTION public.work_tracker_open_unlock(p_tracker uuid)
 RETURNS uuid
 LANGUAGE sql
@@ -157,6 +160,7 @@ AS $$
   FROM public."WorkTrackerLockedEdits" e
   WHERE e.work_tracker_uuid = p_tracker
     AND e.closed_at IS NULL
+    AND e.created_at > now() - interval '2 minutes'
     AND e.edited_by_user_uuid = public.get_current_user_uuid()
     AND 'admin' = ANY (public.get_user_roles())
   ORDER BY e.created_at DESC
@@ -640,9 +644,10 @@ BEGIN
     END IF;
   END IF;
 
-  -- Only a change to a locked work tracker marks a week (record_locked_edit); a user may clear it.
-  IF NEW.bill_needs_update AND NOT OLD.bill_needs_update THEN
-    RAISE EXCEPTION 'A week is marked Bill needs update only by a change to its locked work trackers.'
+  -- A change to a locked work tracker marks a week (record_locked_edit) and only a bill that was
+  -- checked against the trackers clears it (settle_work_tracker_bill). A user does neither.
+  IF NEW.bill_needs_update IS DISTINCT FROM OLD.bill_needs_update THEN
+    RAISE EXCEPTION 'Bill needs update is set and cleared only by the database and Update Bill.'
       USING ERRCODE = '42501';
   END IF;
 
@@ -656,7 +661,63 @@ CREATE TRIGGER guard_work_tracker_group_bill
   FOR EACH ROW
   EXECUTE FUNCTION public.guard_work_tracker_group_bill();
 
--- ── 8. The guard on WorkTrackerLockedEdits ──────────────────────────────────
+-- ── 8. Whether the bill matches the trackers it was made from ───────────────
+-- Making or updating a bill takes seconds: the trackers are read, QuickBooks answers, the group is
+-- saved. A tracker changed in between is not on the bill. The server takes a snapshot of what a bill
+-- holds before it reads the trackers, and afterwards settles the flag against it.
+
+CREATE OR REPLACE FUNCTION public.work_tracker_bill_snapshot(p_group uuid)
+RETURNS jsonb
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT COALESCE(
+    jsonb_agg(
+      jsonb_build_object(
+        'id', w.id,
+        'pay_cents', w.pay_cents,
+        'type', w.work_tracker_type_uuid,
+        'pickup', public.work_tracker_address_text(w.pickup_address_uuid),
+        'dropoff', public.work_tracker_address_text(w.dropoff_address_uuid)
+      )
+      ORDER BY w.id
+    ),
+    '[]'::jsonb
+  )
+  FROM public."WorkTrackerGroups" g
+  JOIN public."WorkTrackers" w
+    ON w.driver_uuid = g.driver_uuid
+   AND public.get_week_start(w.date) = g.week_start
+  WHERE g.id = p_group;
+$$;
+
+-- Sets the flag to "the week is no longer what was billed" and returns it. It takes the group's row
+-- first: an unlocked Save marking the week at the same moment waits, or is waited for.
+CREATE OR REPLACE FUNCTION public.settle_work_tracker_bill(p_group uuid, p_billed jsonb)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_changed boolean;
+BEGIN
+  PERFORM 1 FROM public."WorkTrackerGroups" WHERE id = p_group FOR UPDATE;
+  v_changed := public.work_tracker_bill_snapshot(p_group) IS DISTINCT FROM p_billed;
+  UPDATE public."WorkTrackerGroups" SET bill_needs_update = v_changed WHERE id = p_group;
+  RETURN v_changed;
+END;
+$$;
+
+-- The server only: a signed-in user who could settle a bill could clear the flag by hand.
+REVOKE ALL ON FUNCTION public.work_tracker_bill_snapshot(uuid) FROM public, anon, authenticated;
+REVOKE ALL ON FUNCTION public.settle_work_tracker_bill(uuid, jsonb) FROM public, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.work_tracker_bill_snapshot(uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.settle_work_tracker_bill(uuid, jsonb) TO service_role;
+
+-- ── 9. The guard on WorkTrackerLockedEdits ──────────────────────────────────
 
 CREATE OR REPLACE FUNCTION public.guard_work_tracker_locked_edit()
 RETURNS trigger
@@ -694,6 +755,8 @@ BEGIN
       RAISE EXCEPTION 'Only a work tracker of a week with a QuickBooks bill can be unlocked.'
         USING ERRCODE = '42501';
     END IF;
+    -- The two minutes of work_tracker_open_unlock are counted by the server's clock.
+    NEW.created_at := now();
     RETURN NEW;
   END IF;
 

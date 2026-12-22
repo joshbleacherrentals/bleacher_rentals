@@ -1,18 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { FINANCE_EMAIL } from "@/features/automaticEmails/server/sendTriggerEmail";
-import { guardEmailRecipients } from "@/features/devEmailAllowlist/server/guardRecipients";
-import {
-  getDelegatedAccessToken,
-  GMAIL_SEND_SCOPE,
-} from "@/features/gmail-integration/server/delegatedAuth";
-import { sendRawMessage } from "@/features/gmail-integration/server/gmailMessages";
 import { isCompanyEmail } from "@/features/quotesAndBookings/utils/companyEmail";
 import { NOT_COMPANY_EMAIL_MESSAGE } from "@/features/userAccess/logic/canSendEmail";
 import { requireEmailSender } from "@/features/userAccess/logic/requireEmailSender";
-import {
-  processLockedEditNotice,
-  supabaseNoticeStore,
-} from "@/features/workTrackers/server/lockedEditNotice";
+import { processLockedEditNotice } from "@/features/workTrackers/server/lockedEditNotice";
+import { lockedEditNoticeDeps } from "@/features/workTrackers/server/lockedEditNoticeDeps";
 import { createServerSupabaseClient } from "@/utils/supabase/getClerkSupabaseServerClient";
 import { createServiceRoleClient } from "@/utils/supabase/server";
 
@@ -63,17 +54,7 @@ export async function POST(req: NextRequest) {
 
     const admin = await createServiceRoleClient();
     const outcome = await processLockedEditNotice(
-      {
-        store: supabaseNoticeStore(admin),
-        financeEmail: FINANCE_EMAIL,
-        guard: async (to) => {
-          const guarded = await guardEmailRecipients(admin, { to });
-          return { to: guarded.to, blocked: guarded.blocked };
-        },
-        getAccessToken: (subject) =>
-          getDelegatedAccessToken({ subject, scopes: [GMAIL_SEND_SCOPE] }),
-        send: (accessToken, raw) => sendRawMessage(accessToken, raw),
-      },
+      lockedEditNoticeDeps(admin),
       {
         id: user.id,
         email,

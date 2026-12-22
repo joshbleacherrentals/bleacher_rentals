@@ -3,6 +3,8 @@ import { createHash } from "crypto";
 import { requireAuth } from "@/features/userAccess/logic/requireAuth";
 import { NextRequest, NextResponse, after } from "next/server";
 import { createServerSupabaseClient } from "@/utils/supabase/getClerkSupabaseServerClient";
+import { createServiceRoleClient } from "@/utils/supabase/server";
+import type { Json } from "../../../../../database.types";
 import { DateTime } from "luxon";
 import { generateDriverPdfBuffer } from "@/features/workTrackers/generatePdf";
 import { interpretQboBillError } from "@/features/quickbooks-integration/interpretQboBillError";
@@ -198,6 +200,25 @@ export async function POST(req: NextRequest) {
       .eq("id", connectionId)
       .single();
     const defaultTaxCodeId = connectionRow?.qbo_tax_code_id ?? "NON";
+
+    // What the bill is about to be made from, taken before the trackers are read: afterwards the
+    // database compares it with what is there then (docs/specs/work-tracker-billed-week-lock.md D20).
+    // Only the server may take it or settle it, hence the service role.
+    const admin = await createServiceRoleClient();
+    let billed: unknown = null;
+    if (weekGroup) {
+      const { data: snapshot, error: snapshotError } = await admin.rpc(
+        "work_tracker_bill_snapshot",
+        { p_group: weekGroup.id },
+      );
+      if (snapshotError) {
+        return NextResponse.json(
+          { error: `Failed to read the week's work trackers: ${snapshotError.message}` },
+          { status: 500 },
+        );
+      }
+      billed = snapshot;
+    }
 
     // Fetch work trackers for this driver and week with address info
     const { data: workTrackers, error: wtError } = await supabase
@@ -497,9 +518,6 @@ export async function POST(req: NextRequest) {
       .update({
         qbo_bill_id: savedBillId,
         status: "qbo_bill_created",
-        // The bill was just made or updated from the trackers as they are now, so it matches
-        // them: "Bill needs update" is cleared (docs/specs/work-tracker-billed-week-lock.md).
-        bill_needs_update: false,
       })
       .eq("id", weekGroup.id)
       .select("id");
@@ -510,6 +528,22 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           error: `QuickBooks bill ${savedBillId} was ${isUpdate ? "updated" : "created"}, but it could not be saved here. Press the button again: the same bill is used, not a second one.`,
+        },
+        { status: 500 },
+      );
+    }
+
+    // "Bill needs update" is cleared only if nothing the bill holds changed while it was being made.
+    // A tracker saved in those seconds is not on the bill, so the week stays (or becomes) marked.
+    const { data: needsUpdate, error: settleError } = await admin.rpc("settle_work_tracker_bill", {
+      p_group: weekGroup.id,
+      p_billed: billed as Json,
+    });
+    if (settleError) {
+      console.error("Failed to check the bill against the week:", settleError);
+      return NextResponse.json(
+        {
+          error: `QuickBooks bill ${savedBillId} was saved, but it could not be checked against the week's work trackers. Press Update QuickBooks Bill.`,
         },
         { status: 500 },
       );
@@ -543,6 +577,7 @@ export async function POST(req: NextRequest) {
       billNumber,
       totalAmount,
       updated: isUpdate,
+      needsUpdate: needsUpdate === true,
       message: `Bill ${isUpdate ? "updated" : "created"} successfully for ${totalAmount.toFixed(2)}`,
     });
   } catch (error: any) {

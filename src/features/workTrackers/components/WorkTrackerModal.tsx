@@ -79,6 +79,8 @@ import {
   calculateWorkTrackerLineItemsTotalCents,
   fetchWorkTrackerLineItems,
   reconcileRequirementLineItems,
+  lineItemsForSavedTracker,
+  isAwaitingLineItems,
   syncWorkTrackerLineItems,
   type DraftWorkTrackerLineItem,
 } from "../db/workTrackerLineItems";
@@ -334,6 +336,8 @@ export default function WorkTrackerModal({
       return readWorkTrackerForModal(selectedWorkTracker!.id);
     },
     enabled: !!selectedWorkTracker && selectedWorkTracker.id !== "-1",
+    // Read from the local database: offline must not pause it.
+    networkMode: "always",
     refetchOnWindowFocus: false,
   });
 
@@ -380,7 +384,16 @@ export default function WorkTrackerModal({
     queryFn: () => fetchWorkTrackerLineItems(selectedWorkTracker!.id),
     enabled: !!selectedWorkTracker && !isNew,
     refetchOnWindowFocus: false,
+    // Read from the local database: offline must not pause it.
+    networkMode: "always",
   });
+
+  // What the database holds, as opposed to what is being typed in this window.
+  const storedTracker = fetchedWorkTracker?.workTracker ?? selectedWorkTracker;
+  const hasStoredLines = !!fetchedLineItems?.length;
+  const storedPayCents = hasStoredLines ? null : (storedTracker?.pay_cents ?? null);
+  const storedSetupRequired = !hasStoredLines && !!storedTracker?.setup_required;
+  const storedTeardownRequired = !hasStoredLines && !!storedTracker?.teardown_required;
 
   useEffect(() => {
     if (isNew) {
@@ -408,14 +421,28 @@ export default function WorkTrackerModal({
           isAutomaticallyManaged: false,
         },
       ]);
-    } else if (fetchedLineItems) {
+    } else if (fetchedLineItems && !isWorkTrackerLoading) {
       autoHaulingLineItemIdRef.current =
         fetchedLineItems.find((item) => item.type === "hauling")?.id ?? null;
       autoDeadheadLineItemIdRef.current =
         fetchedLineItems.find((item) => item.type === "deadhead")?.id ?? null;
-      setLineItems(fetchedLineItems);
+      setLineItems(
+        lineItemsForSavedTracker(fetchedLineItems, {
+          payCents: storedPayCents,
+          setupRequired: storedSetupRequired,
+          teardownRequired: storedTeardownRequired,
+        }),
+      );
     }
-  }, [selectedWorkTracker?.id, isNew, fetchedLineItems]);
+  }, [
+    selectedWorkTracker?.id,
+    isNew,
+    fetchedLineItems,
+    isWorkTrackerLoading,
+    storedPayCents,
+    storedSetupRequired,
+    storedTeardownRequired,
+  ]);
 
   useEffect(() => {
     const selectedDriver = drivers?.find(
@@ -871,6 +898,7 @@ export default function WorkTrackerModal({
       if (!sent) {
         createErrorToastNoThrow([
           "The change was saved, but the email to finance could not be sent.",
+          "It is sent again by the daily job.",
         ]);
       }
     });
@@ -1823,7 +1851,12 @@ export default function WorkTrackerModal({
                 <button
                   className="text-sm px-3 py-1 rounded bg-darkBlue text-white cursor-pointer hover:bg-lightBlue transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:bg-darkBlue"
                   onClick={handleSaveClick}
-                  disabled={isSaving || typesMissing || intoBilledWeek}
+                  disabled={
+                    isSaving ||
+                    typesMissing ||
+                    intoBilledWeek ||
+                    isAwaitingLineItems(isNew, fetchedLineItems)
+                  }
                 >
                   {isSaving ? "Saving..." : "Save"}
                 </button>

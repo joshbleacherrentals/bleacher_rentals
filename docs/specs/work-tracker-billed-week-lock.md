@@ -1,7 +1,7 @@
 # Work tracker closing: a week with a QuickBooks bill is locked
 
-Status: **Approved** 2026-12-21 and **implemented** the same day, uncommitted (§9 lists what the
-build found and where it differs from the text above). 0 open decisions (all answered, §1).
+Status: **Approved** 2026-12-21 and **implemented**; D20 to D24 were added 2026-12-22 after the
+production-readiness check (§9 lists what the build found). 0 open decisions (all answered, §1).
 Branch: `q4-sprint6-backlog`.
 Builds on: [accountant-work-trackers.md](accountant-work-trackers.md) (the accountant reads
 trackers, marks weeks Ready for Payment and creates the bill),
@@ -166,6 +166,46 @@ trackers found", so the bill and the flag stayed.
 - Built: one $0 line, "No work trackers this week", on the account, tax code and class of the line
   the bill already has. The week stays billed and locked.
 
+**D20. A tracker changed while the bill is being made or updated** (added 2026-12-22). The route
+read the trackers, waited for QuickBooks and then cleared "Bill needs update": a Save made in
+between was on neither.
+
+- User's request: fix it.
+- Built: before reading the trackers the route takes a snapshot of what the bill holds
+  (`work_tracker_bill_snapshot`: each tracker's id, pay, type and the two address lines). After it
+  has saved the bill, `settle_work_tracker_bill` locks the group and sets the flag to "the week
+  differs from the snapshot". Both functions are for the server only. When they differ the window
+  says to press Update Bill; when the check itself fails the route answers 500 and says the same.
+
+**D21. An email the browser did not send** (added 2026-12-22; replaces "no daily retry" of D12).
+
+- Options: a daily job; refusing to close the window until the email is out; leaving it.
+- User's answer: **a daily job.** The browser still sends at once. Once a day
+  `GET /api/cron/locked-edit-notices` sends every record with changes and no `emailed_at`, from the
+  mailbox of the administrator who made it. A delay of up to 24 hours is accepted.
+
+**D22. How long an unlock lasts at most** (added 2026-12-22; amends D7).
+
+- Options: two minutes from the moment it reaches the server; no limit, as before.
+- User's answer: **two minutes.** Offline work keeps working, because the two minutes start at the
+  server. Within them a direct request can write more than once; every write is recorded and is in
+  the email.
+
+**D23. Clearing "Bill needs update"** (added 2026-12-22). An account manager could clear it with a
+direct request.
+
+- User's request: fix it.
+- Built: no user changes the flag in either direction. Only the database sets it and only the
+  settlement of D20 clears it.
+
+**D24. A tracker saved before line items existed** (added 2026-12-22). It has pay and no lines, and
+a Save writes the lines' total as the pay, so an unlocked Save zeroed it.
+
+- User's request: fix it.
+- Built: such a tracker opens with its pay as one Custom line, "Pay saved without line items".
+  Setup and Teardown it already asks for get $0 lines, so nothing is added on top. It applies to
+  every tracker, locked or not. Save waits until the lines have loaded.
+
 ## 2. Research findings (checked 2026-12-21 on the code and the migrations)
 
 **The bill.** [create-bill/route.ts](../../src/app/api/quickbooks/create-bill/route.ts) reads
@@ -300,10 +340,16 @@ the bill through `pay_cents`.
 **The guard on `WorkTrackerGroups`** (for `authenticated`): a group with a `qbo_bill_id` cannot
 be deleted; `qbo_bill_id` cannot be changed once set (setting it from empty, or writing the same
 value, is allowed: that is what Create and Update Bill do); its `driver_uuid` and `week_start`
-cannot change either, because the lock is found by those two; `bill_needs_update` cannot be set to
-true by a user (only `record_locked_edit` does) and can be set to false only by an admin, an
-account manager or an accountant (Update Bill does it, §3.3). These close the ways round the
-lock that the group's open policy gives today.
+cannot change either, because the lock is found by those two; `bill_needs_update` cannot be changed
+by a user at all (D23). These close the ways round the lock that the group's open policy gives
+today.
+
+**Settling a bill (D20):** `work_tracker_bill_snapshot(group)` and
+`settle_work_tracker_bill(group, billed)`, both `SECURITY DEFINER` and executable by the service
+role only.
+
+**The unlock expires (D22):** `work_tracker_open_unlock` ignores a row older than two minutes, and
+the guard on `WorkTrackerLockedEdits` sets `created_at` itself.
 
 ### 3.3 App
 
@@ -354,7 +400,8 @@ has to stop offering it, or a whole local transaction would be discarded):
   into a day that falls in a billed week of the tracker's driver is refused the same way.
   `canEditWorkTrackerByUuid` returns false for a billed tracker for everyone, administrators
   included, because a drag carries no reason.
-- **Release All** (`releaseAllDraftWorkTrackers`): trackers of a billed week are left out.
+- **Release All** (`releaseAllDraftWorkTrackers`): trackers of a billed week are left out. On the
+  driver's week page the button is disabled for such a week, with the reason as its tooltip.
 - **Auto Generate:** `writePlan` does not insert a trip into a billed driver-week, and the bulk
   delete of the model's drafts leaves the drafts of a billed week in place. Both count the
   trackers they skipped.
@@ -371,8 +418,7 @@ has to stop offering it, or a whole local transaction would be discarded):
   failed update hid it, while the bill still did not match).
 - `WorkTrackerGroupModal`: a line above Update Bill: "A work tracker of this week was changed
   after the bill was made. Press Update Bill so the bill matches."
-- The create-bill route, after a successful Update, writes `bill_needs_update: false` in the
-  same update that writes `qbo_bill_id` and the status.
+- The create-bill route, after saving `qbo_bill_id` and the status, settles the flag (D20).
 - The create-bill route reads the week's `qbo_bill_id` by driver and week, never from the
   request. A week that has one is only ever updated (D14): when the request brings no version of
   that bill (Try Again, Create), the route reads its `SyncToken` from QuickBooks first; when
@@ -424,6 +470,12 @@ Route `src/app/api/work-trackers/locked-edit-notice/route.ts`, body `{ "unlockId
   and `bill_changed` are written by the database, and that rows with `emailed_at` empty were
   never emailed. Run
   `npx vitest run src/features/analyticsMcp/dataDictionary.columns.test.ts -u` for the columns.
+
+**The daily job (D21).** `src/app/api/cron/locked-edit-notices/route.ts`, `GET` with
+`Bearer CRON_SECRET`, scheduled in `vercel.json` at 12:00 UTC. It takes the records with
+`emailed_at` empty and `changes` not empty that are closed, or older than two minutes; for each it
+claims, sends and releases on failure, as steps 3 to 6 above. A record whose editor has no company
+mailbox is logged and left.
 
 ## 4. Behaviour scenarios (Playwright, written, not run: 1 to 3 only, §9)
 
@@ -508,11 +560,12 @@ row, and nothing in the app reads the new table; check it with the bucket check 
 - **The tab is closed before the upload ends, or the upload takes longer than the wait.**
   `waitForEmptyUploadQueue` polls every half second and gives up after 10 seconds (offline, a
   slow connection). The record and the writes upload later, but no email is sent: `emailed_at`
-  stays empty. The toast of §3.3 is shown when the wait gives up. There is no daily retry (D12).
-- **A crash between the open and the close.** The row stays open and stays valid for that
-  administrator and that tracker until a close reaches it. Every write under it is still
-  recorded. There is no expiry because the author asked for an unlock that exists only for the
-  Save.
+  stays empty. The toast of §3.3 is shown when the wait gives up, and the daily job sends it (D21).
+- **A crash between the open and the close.** The row stays open and works for two minutes (D22),
+  and every write under it is recorded. The daily job emails what it recorded.
+- **The upload of one Save stops half way for more than two minutes.** The writes that arrive later
+  are refused: the connector discards them and shows its toast, and the administrator unlocks and
+  saves again.
 - **Addresses** (D17, D18). An edit from another screen of a row an event or venue also uses goes
   through, and the billed tracker keeps its copy. Of a row only the tracker uses it is refused:
   the address window of Auto Generate says so before saving, and the database refuses it anyway.
@@ -520,8 +573,8 @@ row, and nothing in the app reads the new table; check it with the bucket check 
 - **Two administrators.** Each unlock row belongs to one administrator and one tracker; neither
   opens the other's.
 - **Bill creation in progress.** The lock starts when `qbo_bill_id` is saved, a few seconds after
-  the request starts (`qbo_bill_creating`). A tracker edited in that window can differ from the
-  bill. The existing totals check still shows it.
+  the request starts (`qbo_bill_creating`). A tracker edited in that window is found by the
+  settlement of D20 and the week shows Bill needs update.
 - **Update Bill after an error.** After a failed update (`qbo_bill_error`) the week stays locked
   and flagged; Try Again and "Update QuickBooks Bill" update the same bill (D14).
 - **The bill is deleted in QuickBooks itself.** The route cannot read it, so nothing is sent, and
@@ -537,7 +590,6 @@ row, and nothing in the app reads the new table; check it with the bucket check 
 - A screen that lists the unlocked Saves: the table is read through the database and the
   analytics MCP only.
 - Locking a week without a bill, or at Ready for Payment or Paid (D2, D4).
-- Retrying emails that were not sent (D12).
 - The accountant, account managers or maintainers unlocking (D1).
 - Changing the mobile app.
 
@@ -603,5 +655,8 @@ admin session does not run locally), and nothing was looked at in a browser.
   and the QuickBooks sandbox: an unlocked change of both addresses emailed them in words; the
   tracker's own address was refused in Auto Generate while a venue's changed and left the tracker
   as it was; after its only tracker was deleted, Update Bill brought the same bill to $0.
-  **Still open:** an admin, account manager or accountant can clear `bill_needs_update` or write a
-  bill id by a direct request.
+  **Still open:** an admin, account manager or accountant can write a bill id onto a week that has
+  none by a direct request.
+- **Fixes after the production-readiness check, 2026-12-22:** D20 to D24, Release All disabled on a
+  billed week, and the driver's line on `/permissions` (no inspection forms on a billed week). The
+  SQL file of the lock has 84 assertions.

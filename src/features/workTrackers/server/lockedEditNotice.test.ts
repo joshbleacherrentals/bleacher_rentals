@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   processLockedEditNotice,
+  sendPendingLockedEditNotices,
   type NoticeDeps,
-  type NoticeStore,
+  type SweepStore,
   type UnlockRow,
 } from "./lockedEditNotice";
 
@@ -25,7 +26,9 @@ const row = (over: Partial<UnlockRow> = {}): UnlockRow => ({
 });
 
 function setup(unlock: UnlockRow | null = row(), claim = true) {
-  const store: NoticeStore = {
+  const store: SweepStore = {
+    listUnsent: vi.fn(async () => (unlock ? [unlock] : [])),
+    getEditor: vi.fn(async () => ({ email: "ada@bleacherrentals.com", name: "Ada Admin" })),
     getUnlock: vi.fn(async () => unlock),
     claim: vi.fn(async () => claim),
     release: vi.fn(async () => {}),
@@ -119,5 +122,50 @@ describe("processLockedEditNotice", () => {
     expect(out.status).toBe(403);
     expect(deps.send).not.toHaveBeenCalled();
     expect(store.release).toHaveBeenCalledWith("e1");
+  });
+});
+
+describe("sendPendingLockedEditNotices (the daily job, D21)", () => {
+  const now = new Date("2026-12-22T12:00:00.000Z");
+
+  it("emails a Save the browser never sent, from the administrator who made it", async () => {
+    const { store, deps } = setup();
+    const out = await sendPendingLockedEditNotices({ ...deps, store }, now);
+    expect(out).toEqual({ sent: 1, failed: 0 });
+    expect(deps.getAccessToken).toHaveBeenCalledWith("ada@bleacherrentals.com");
+    expect(store.claim).toHaveBeenCalledWith("e1");
+  });
+
+  it("asks for rows that are closed, or opened more than two minutes ago", async () => {
+    const { store, deps } = setup();
+    await sendPendingLockedEditNotices({ ...deps, store }, now);
+    expect(store.listUnsent).toHaveBeenCalledWith("2026-12-22T11:58:00.000Z");
+  });
+
+  it("sends nothing another request has already claimed", async () => {
+    const { store, deps } = setup(row(), false);
+    const out = await sendPendingLockedEditNotices({ ...deps, store }, now);
+    expect(out).toEqual({ sent: 0, failed: 0 });
+    expect(deps.send).not.toHaveBeenCalled();
+  });
+
+  it("gives the claim back when the email fails, and goes on to the next", async () => {
+    const { store, deps } = setup();
+    (store.listUnsent as any).mockResolvedValue([row(), row({ id: "e2" })]);
+    (deps.send as any).mockRejectedValueOnce(new Error("gmail down"));
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const out = await sendPendingLockedEditNotices({ ...deps, store }, now);
+    err.mockRestore();
+    expect(out).toEqual({ sent: 1, failed: 1 });
+    expect(store.release).toHaveBeenCalledWith("e1");
+  });
+
+  it("leaves a Save whose editor has no company mailbox to send from", async () => {
+    const { store, deps } = setup();
+    (store.getEditor as any).mockResolvedValue({ email: "ada@gmail.com", name: "Ada" });
+    const out = await sendPendingLockedEditNotices({ ...deps, store }, now);
+    expect(out).toEqual({ sent: 0, failed: 1 });
+    expect(store.claim).not.toHaveBeenCalled();
+    expect(deps.send).not.toHaveBeenCalled();
   });
 });

@@ -720,11 +720,11 @@ export const PERMISSIONS: PermissionEntry[] = [
     label: "Work Trackers",
 
     description:
-      "This applies to the Work Trackers Page and the Dashboard. A driver's week also has a Schedule button that shows that week as a grid, a row per day and the 24 hours across, with each trip's deadhead and haul drawn as long as their drive times and an hour for each teardown and setup it requires, and beside it a map of the selected day's route (click a day to choose it); it only reads, and is open to everyone who can open the driver's week. Once a driver's week has a QuickBooks bill, every work tracker of that week is locked: nobody edits, deletes, releases or changes the status of it, and nobody adds a work tracker to that week or moves one into it. Only an administrator can unlock one tracker, for one Save, by giving a reason.",
+      "This applies to the Work Trackers Page and the Dashboard. A driver's week also has a Schedule button that shows that week as a grid, a row per day and the 24 hours across, with each trip's deadhead and haul drawn as long as their drive times and an hour for each teardown and setup it requires, and beside it a map of the selected day's route (click a day to choose it); it only reads, and is open to everyone who can open the driver's week. Once a driver's week has a QuickBooks bill, every work tracker of that week is locked: nobody edits, deletes, releases or changes the status of it, and nobody adds a work tracker to that week or moves one into it. Only an administrator can unlock one tracker, for one Save, by giving a reason; an unlock lasts two minutes at most.",
     category: "Day to Day Operations",
     roles: {
       admin: full(
-        "should be able to create, update, delete, and edit any work trackers, regardless of who work tracker is assigned to. This includes the ability to reassign work trackers between drivers. In a week that has a QuickBooks bill the tracker is locked: Unlock to edit asks for a reason and opens it for one Save. The change is recorded and emailed to finance@bleacherrentals.com, and the week shows Bill needs update until Update Bill is pressed. Even an administrator cannot add a work tracker to such a week or move one into it. Its pickup and drop-off addresses are locked with it: when an event's or venue's address it shares is changed, the tracker keeps the address it was billed with.",
+        "should be able to create, update, delete, and edit any work trackers, regardless of who work tracker is assigned to. This includes the ability to reassign work trackers between drivers. In a week that has a QuickBooks bill the tracker is locked: Unlock to edit asks for a reason and opens it for one Save. The change is recorded and emailed to finance@bleacherrentals.com (right away, or by a daily job when the browser could not send it), and the week shows Bill needs update until Update Bill is pressed. Nobody can clear that mark by hand. Even an administrator cannot add a work tracker to such a week or move one into it. Its pickup and drop-off addresses are locked with it: when an event's or venue's address it shares is changed, the tracker keeps the address it was billed with.",
       ),
       account_manager: custom(
         "Account managers should be able to create work trackers only on bleachers that they own. They should be able to view all work trackers. They cannot change, delete, release or move a work tracker of a week that has a QuickBooks bill, nor its addresses, nor add one to such a week.",
@@ -736,7 +736,7 @@ export const PERMISSIONS: PermissionEntry[] = [
         "This user will be able to see all the work trackers and every detail but not able to create, edit, or delete any work trackers.",
       ),
       driver: custom(
-        "(in the mobile app only) Drivers only have access to work trackers that have been released and are assigned to them. They only have the ability to change the status and submit inspection forms to this work tracker. They cannot delete a work tracker or change any other information. Once the week of a work tracker has a QuickBooks bill, they can no longer change its status either.",
+        "(in the mobile app only) Drivers only have access to work trackers that have been released and are assigned to them. They only have the ability to change the status and submit inspection forms to this work tracker. They cannot delete a work tracker or change any other information. Once the week of a work tracker has a QuickBooks bill, they can no longer change its status or submit inspection forms to it either.",
       ),
       // docs/specs/repair-work-tracker.md §4.8: a maintainer works with the type Repair / Maintenance.
       maintainer: custom(
@@ -796,7 +796,7 @@ export const PERMISSIONS: PermissionEntry[] = [
     category: "Day to Day Operations",
     roles: {
       admin: full(
-        "Can mark any driver's week Ready for Payment or back to Draft, and create or update its QuickBooks bill. A week that has a bill stays locked whatever its status. When an administrator changes a locked work tracker after the bill was made, the week shows Bill needs update until Update Bill is pressed. If the week has no work trackers left, Update Bill brings the same bill to $0.",
+        "Can mark any driver's week Ready for Payment or back to Draft, and create or update its QuickBooks bill. A week that has a bill stays locked whatever its status. When an administrator changes a locked work tracker after the bill was made, the week shows Bill needs update until Update Bill is pressed (nobody can clear it any other way, and it stays when a tracker changed while the bill was being saved). If the week has no work trackers left, Update Bill brings the same bill to $0.",
       ),
       account_manager: full(
         "Can mark a driver's week Ready for Payment or back to Draft, and create or update its QuickBooks bill, for any driver in the list they open — their own zones' drivers, or every driver with 'See All Drivers'. Update Bill clears Bill needs update, which an administrator's change to a locked work tracker leaves on the week.",

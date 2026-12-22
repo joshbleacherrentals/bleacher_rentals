@@ -44,3 +44,14 @@ export function canMarkGroupPaid(access: { isAdmin: boolean; isAccountant: boole
 export function canReleaseAllDrafts(access: { isAdmin: boolean; leadZoneIds: string[] }): boolean {
   return access.isAdmin || access.leadZoneIds.length > 0;
 }
+
+/** Why Release All cannot be pressed for a week, or null when it can. */
+export function releaseAllBlockedReason(week: {
+  billed: boolean;
+  isReady: boolean;
+}): string | null {
+  if (week.billed) {
+    return "This week has a QuickBooks bill, so its work trackers are locked and cannot be released.";
+  }
+  return week.isReady ? null : "Checking whether this week has a QuickBooks bill…";
+}

@@ -17,7 +17,7 @@ import { MarkPaidButton } from "./MarkPaidButton";
 import { useWorkTrackerGroupPaid } from "../hooks/useWorkTrackerGroupPaid";
 import { canMarkGroupPaid } from "../util/workTrackerPageAccess";
 import { invalidateGroupQueries } from "../util/invalidateGroupQueries";
-import { billNeedsUpdate } from "../logic/workTrackerBilledWeek";
+import { billNeedsUpdate, BILL_BEHIND_MESSAGE } from "../logic/workTrackerBilledWeek";
 import { setWorkTrackerGroupStatus } from "../db/setWorkTrackerGroupStatus";
 import { Database } from "../../../../database.types";
 import { useUserAccess } from "@/features/userAccess/client";
@@ -316,6 +316,7 @@ export function WorkTrackerGroupModal({
         `${driverName} - $${totalAmount.toFixed(2)}`,
         `Bill #${billNumber}`,
       ]);
+      if (data.needsUpdate) createErrorToastNoThrow([BILL_BEHIND_MESSAGE]);
     } catch (error: any) {
       console.error("Error creating bill:", error);
       createErrorToastNoThrow(["Failed to create bill in QuickBooks", error.message]);
@@ -358,6 +359,7 @@ export function WorkTrackerGroupModal({
         `Bill updated successfully!`,
         `${driverName} - $${totalAmount.toFixed(2)}`,
       ]);
+      if (data.needsUpdate) createErrorToastNoThrow([BILL_BEHIND_MESSAGE]);
     } catch (error: any) {
       createErrorToastNoThrow(["Failed to update bill in QuickBooks", error.message]);
     } finally {

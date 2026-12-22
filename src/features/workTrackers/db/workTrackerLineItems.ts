@@ -142,6 +142,57 @@ export function reconcileRequirementLineItems(
   return next;
 }
 
+export const SAVED_PAY_DESCRIPTION = "Pay saved without line items";
+
+/**
+ * Whether a saved tracker's lines are still not in hand. Save writes the lines' total as the pay and
+ * replaces the stored lines, so it has to wait: a query that is paused or failed is not "loading",
+ * and saving then zeroed the pay.
+ */
+export function isAwaitingLineItems(isNew: boolean, fetched: unknown[] | undefined): boolean {
+  return !isNew && fetched === undefined;
+}
+
+/**
+ * The line items a saved tracker opens with. A tracker from before line items has pay and no lines,
+ * and a Save writes the lines' total as its pay: with nothing to show that pay, any Save (a Project
+ * Number typed) turned it into $0. So the pay opens as one Custom line. Setup and Teardown the
+ * tracker already asks for are part of that pay: they get $0 lines, so none is added on top.
+ */
+export function lineItemsForSavedTracker(
+  stored: DraftWorkTrackerLineItem[],
+  tracker: { payCents: number | null; setupRequired: boolean; teardownRequired: boolean },
+  createId: () => string = () => crypto.randomUUID(),
+): DraftWorkTrackerLineItem[] {
+  if (stored.length > 0 || !tracker.payCents) return stored;
+
+  const lines: DraftWorkTrackerLineItem[] = [
+    {
+      id: createId(),
+      type: "custom",
+      qtyDecimal: 1,
+      unitAmtCents: tracker.payCents,
+      description: SAVED_PAY_DESCRIPTION,
+      isAutomaticallyManaged: false,
+    },
+  ];
+  for (const [type, required] of [
+    ["setup", tracker.setupRequired],
+    ["teardown", tracker.teardownRequired],
+  ] as const) {
+    if (!required) continue;
+    lines.push({
+      id: createId(),
+      type,
+      qtyDecimal: 1,
+      unitAmtCents: 0,
+      description: "Included in the saved pay",
+      isAutomaticallyManaged: true,
+    });
+  }
+  return lines;
+}
+
 /**
  * Replace a work tracker's stored line items with the given draft set: delete
  * everything currently stored for it, then insert the current list. Called once,

@@ -3446,6 +3446,9 @@ isOneToOne: false
 "resolve_work_tracker_pickup_event":
 { Args: { "p_address_uuid": string,"p_bleacher_uuid": string,"p_date": string }; Returns: string
                            },
+"settle_work_tracker_bill":
+{ Args: { "p_billed": Json,"p_group": string }; Returns: boolean
+                           },
 "user_can_manage_zone":
 { Args: { "p_zone_uuid": string }; Returns: boolean
                            },
@@ -3457,6 +3460,9 @@ isOneToOne: false
                            },
 "work_tracker_address_text":
 { Args: { "p_address": string }; Returns: string
+                           },
+"work_tracker_bill_snapshot":
+{ Args: { "p_group": string }; Returns: Json
                            },
 "work_tracker_group_is_billed":
 { Args: { "p_group": string }; Returns: boolean

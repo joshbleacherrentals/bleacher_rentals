@@ -19,6 +19,26 @@ let saveResult: Result;
 // How many writes of a bill QuickBooks answers "too early" before it takes one.
 let tooEarly: number;
 
+// The two database functions only the server may call (spec D20): what each answers, and the order of
+// everything that matters: snapshot, trackers read, bill written, group saved, settled.
+let events: string[];
+let snapshotResult: Result;
+let settleResult: Result;
+let settleArgs: unknown[];
+
+vi.mock("@/utils/supabase/server", () => ({
+  createServiceRoleClient: async () => ({
+    rpc: async (name: string, args: unknown) => {
+      if (name === "work_tracker_bill_snapshot") {
+        events.push("snapshot");
+        return snapshotResult;
+      }
+      events.push("settle");
+      settleArgs.push(args);
+      return settleResult;
+    },
+  }),
+}));
 vi.mock("@/features/userAccess/logic/requireAuth", () => ({
   requireAuth: vi.fn().mockResolvedValue(undefined),
 }));
@@ -32,7 +52,10 @@ vi.mock("@/features/workTrackers/generatePdf", () => ({
 vi.mock("@/utils/supabase/getClerkSupabaseServerClient", () => ({
   createServerSupabaseClient: () => ({
     from: (table: string) => {
-      const answer = () => Promise.resolve(tables[table] ?? { data: [], error: null });
+      const answer = () => {
+        if (table === "WorkTrackers") events.push("trackers");
+        return Promise.resolve(tables[table] ?? { data: [], error: null });
+      };
       const chain: any = {
         select: () => chain,
         eq: () => chain,
@@ -44,6 +67,7 @@ vi.mock("@/utils/supabase/getClerkSupabaseServerClient", () => ({
         update: (data: unknown) => ({
           eq: (_col: string, id: unknown) => {
             groupUpdates.push({ data, id });
+            events.push("save group");
             const saved = () => Promise.resolve(saveResult);
             return {
               select: saved,
@@ -92,6 +116,10 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   groupUpdates = [];
   qboCalls = [];
+  events = [];
+  settleArgs = [];
+  snapshotResult = { data: [{ id: "wt-1", pay_cents: 12000 }], error: null };
+  settleResult = { data: false, error: null };
   billRead = { status: 200, body: { Bill: { Id: "BILL-1", SyncToken: "7" } } };
   billSearch = { status: 200, bills: [] };
   saveResult = { data: [{ id: GROUP }], error: null };
@@ -123,6 +151,7 @@ beforeEach(() => {
     vi.fn(async (url: string, init: { method: string; body?: string }) => {
       const body = init.body ? JSON.parse(init.body) : null;
       qboCalls.push({ method: init.method, url, body });
+      if (init.method === "POST") events.push("bill written");
       if (url.includes("/query?")) {
         return new Response(JSON.stringify({ QueryResponse: { Bill: billSearch.bills } }), {
           status: billSearch.status,
@@ -154,7 +183,7 @@ describe("POST /api/quickbooks/create-bill — a week that already has a bill", 
     expect(groupUpdates).toEqual([
       {
         id: GROUP,
-        data: { qbo_bill_id: "BILL-1", status: "qbo_bill_created", bill_needs_update: false },
+        data: { qbo_bill_id: "BILL-1", status: "qbo_bill_created" },
       },
     ]);
   });
@@ -361,7 +390,7 @@ describe("POST /api/quickbooks/create-bill — a billed week with no work tracke
     expect(groupUpdates).toEqual([
       {
         id: GROUP,
-        data: { qbo_bill_id: "BILL-1", status: "qbo_bill_created", bill_needs_update: false },
+        data: { qbo_bill_id: "BILL-1", status: "qbo_bill_created" },
       },
     ]);
   });
@@ -391,5 +420,42 @@ describe("POST /api/quickbooks/create-bill — a billed week with no work tracke
 
     expect(res.status).toBe(404);
     expect(billsSent()).toEqual([]);
+  });
+});
+
+describe("POST /api/quickbooks/create-bill — a tracker changed while the bill was made", () => {
+  it("snapshots before reading the trackers and settles after saving the bill", async () => {
+    const res = await POST(makeRequest());
+
+    expect(res.status).toBe(200);
+    expect(events).toEqual(["snapshot", "trackers", "bill written", "save group", "settle"]);
+    expect(settleArgs).toEqual([{ p_group: GROUP, p_billed: snapshotResult.data }]);
+    expect((await res.json()).needsUpdate).toBe(false);
+  });
+
+  it("says the bill has to be updated again when the database finds a difference", async () => {
+    settleResult = { data: true, error: null };
+
+    const res = await POST(makeRequest());
+
+    expect((await res.json()).needsUpdate).toBe(true);
+  });
+
+  it("sends nothing to QuickBooks when the snapshot cannot be taken", async () => {
+    snapshotResult = { data: null, error: { message: "down" } };
+
+    const res = await POST(makeRequest());
+
+    expect(res.status).toBe(500);
+    expect(billsSent()).toEqual([]);
+  });
+
+  it("does not report success when the bill could not be checked", async () => {
+    settleResult = { data: null, error: { message: "down" } };
+
+    const res = await POST(makeRequest());
+
+    expect(res.status).toBe(500);
+    expect((await res.json()).error).toMatch(/Update QuickBooks Bill/);
   });
 });

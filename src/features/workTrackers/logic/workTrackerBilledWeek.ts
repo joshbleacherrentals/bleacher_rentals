@@ -106,3 +106,7 @@ export function billedWeekDragBlock(input: {
   if (input.targetBilled && !sameWeek) return "into_billed";
   return null;
 }
+
+/** Shown when a work tracker changed while its week's bill was being made or updated (spec D20). */
+export const BILL_BEHIND_MESSAGE =
+  "A work tracker changed while the bill was being saved. Press Update Bill.";

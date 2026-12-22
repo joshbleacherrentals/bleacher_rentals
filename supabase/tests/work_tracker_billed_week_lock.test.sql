@@ -27,7 +27,7 @@
 
 BEGIN;
 SET search_path TO extensions, public, "$user";
-SELECT plan(73);
+SELECT plan(84);
 
 -- Rows affected by a statement, run as the current (RLS-bound) role.
 CREATE FUNCTION public.test_rows_affected(q text) RETURNS int
@@ -387,8 +387,8 @@ SELECT throws_ok(format('UPDATE public."WorkTrackers" SET pay_cents = 15000 WHER
 SELECT is(public.test_rows_affected(format(
   'UPDATE public."WorkTrackerGroups" SET qbo_bill_id = ''QBO-BILL-1'', status = ''qbo_bill_created'' WHERE id = %L', :'grp')), 1,
   'Update Bill writes the same bill id back');
-SELECT is(public.test_rows_affected(format('UPDATE public."WorkTrackerGroups" SET bill_needs_update = false WHERE id = %L', :'grp')), 1,
-  'and clears Bill needs update (an account manager can)');
+SELECT throws_ok(format('UPDATE public."WorkTrackerGroups" SET bill_needs_update = false WHERE id = %L', :'grp'),
+  '42501', NULL, 'an account manager cannot clear Bill needs update by hand (D23)');
 
 -- The lock is found by the group's driver and week, so neither may move off a billed week.
 SELECT throws_ok(format(
@@ -403,6 +403,8 @@ SELECT set_config('request.jwt.claims', json_build_object('sub', 'clerk_lock_acc
 SELECT throws_ok(format(
   'UPDATE public."WorkTrackerGroups" SET week_start = ''2020-01-13'', week_end = ''2020-01-19'' WHERE id = %L', :'grp'),
   '42501', NULL, 'an accountant cannot move it either');
+SELECT throws_ok(format('UPDATE public."WorkTrackerGroups" SET bill_needs_update = false WHERE id = %L', :'grp'),
+  '42501', NULL, 'nor can an accountant clear Bill needs update by hand');
 
 -- ═══ THE RECORD IS WRITTEN BY THE GUARDS ONLY ═══════════════════════════════
 
@@ -423,6 +425,55 @@ SET LOCAL ROLE anon;
 SELECT set_config('request.jwt.claims', '{}', true);
 SELECT throws_ok(format('SELECT public.record_locked_edit(%L, ''{"forged": true}''::jsonb, true)', :'u3'),
   '42501', NULL, 'nor can somebody who is not signed in');
+RESET ROLE;
+
+-- ═══ AN UNLOCK LASTS TWO MINUTES (D22) ══════════════════════════════════════
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', json_build_object('sub', 'clerk_lock_admin')::text, true);
+INSERT INTO public."WorkTrackerLockedEdits" (work_tracker_uuid, worktracker_group_uuid, edited_by_user_uuid, reason, created_at)
+VALUES (:'t4', :'grp', :'user_admin', 'expiry', now() + interval '1 year') RETURNING id AS u4 \gset
+SELECT is((SELECT created_at FROM public."WorkTrackerLockedEdits" WHERE id = :'u4'), now(),
+  'the database, not the client, says when an unlock was opened');
+
+RESET ROLE;
+UPDATE public."WorkTrackerLockedEdits" SET created_at = now() - interval '119 seconds' WHERE id = :'u4';
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', json_build_object('sub', 'clerk_lock_admin')::text, true);
+SELECT is(public.test_rows_affected(format('UPDATE public."WorkTrackers" SET pay_cents = 3100 WHERE id = %L', :'t4')), 1,
+  'an open unlock still works just under two minutes later');
+
+RESET ROLE;
+UPDATE public."WorkTrackerLockedEdits" SET created_at = now() - interval '121 seconds' WHERE id = :'u4';
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', json_build_object('sub', 'clerk_lock_admin')::text, true);
+SELECT throws_ok(format('UPDATE public."WorkTrackers" SET pay_cents = 3200 WHERE id = %L', :'t4'),
+  '42501', NULL, 'and opens nothing after two minutes, although it was never closed');
+SELECT is(public.test_rows_affected(format('UPDATE public."WorkTrackerLockedEdits" SET closed_at = now() WHERE id = %L', :'u4')), 1,
+  'an expired unlock can still be closed');
+
+-- ═══ THE BILL IS CHECKED AGAINST WHAT IT WAS MADE FROM (D20) ════════════════
+
+SELECT throws_ok(format('SELECT public.work_tracker_bill_snapshot(%L)', :'grp'),
+  '42501', NULL, 'a signed-in user cannot take the snapshot');
+SELECT throws_ok(format('SELECT public.settle_work_tracker_bill(%L, ''[]''::jsonb)', :'grp'),
+  '42501', NULL, 'nor settle a bill, which would clear the flag by hand');
+
+RESET ROLE;
+SET LOCAL ROLE service_role;
+SELECT public.work_tracker_bill_snapshot(:'grp') AS snap \gset
+SELECT is(public.settle_work_tracker_bill(:'grp', :'snap'::jsonb), false,
+  'a bill made from the trackers as they are now matches them');
+SELECT is((SELECT bill_needs_update FROM public."WorkTrackerGroups" WHERE id = :'grp'), false,
+  '...so Bill needs update is cleared');
+
+RESET ROLE;
+UPDATE public."WorkTrackers" SET pay_cents = 9900 WHERE id = :'t4';
+SET LOCAL ROLE service_role;
+SELECT is(public.settle_work_tracker_bill(:'grp', :'snap'::jsonb), true,
+  'a tracker changed while the bill was being made is noticed');
+SELECT is((SELECT bill_needs_update FROM public."WorkTrackerGroups" WHERE id = :'grp'), true,
+  '...and the week is marked Bill needs update');
 RESET ROLE;
 
 SELECT * FROM finish();

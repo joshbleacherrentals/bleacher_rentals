@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildRawMessage } from "@/features/gmail-integration/server/composeMessage";
+import { isCompanyEmail } from "@/features/quotesAndBookings/utils/companyEmail";
 import {
   buildLockedEditEmail,
   type LockedChange,
@@ -99,6 +100,17 @@ export async function processLockedEditNotice(
   if (!unlock.closed_at) return fail(409, "That Save is still running.");
   if (unlock.emailed_at) return fail(409, "Finance was already emailed about this change.");
 
+  return deliver(deps, unlock, user);
+}
+
+/** Claims the row, builds the email from it and sends it from the editor's own mailbox. */
+async function deliver(
+  deps: NoticeDeps,
+  unlock: UnlockRow,
+  editor: { email: string; name: string },
+): Promise<NoticeOutcome> {
+  const unlockId = unlock.id;
+
   // A second tab or a retry must not send it twice.
   if (!(await deps.store.claim(unlockId))) {
     return fail(409, "Finance was already emailed about this change.");
@@ -111,7 +123,7 @@ export async function processLockedEditNotice(
     const names = await deps.store.namesFor(wanted);
 
     const { subject, text } = buildLockedEditEmail({
-      editor: { name: user.name, email: user.email },
+      editor: { name: editor.name, email: editor.email },
       editedAtIso: unlock.created_at,
       driverName: group ? (names.drivers[group.driver_uuid] ?? null) : null,
       weekStart: group?.week_start ?? "",
@@ -130,9 +142,9 @@ export async function processLockedEditNotice(
       );
     }
 
-    const accessToken = await deps.getAccessToken(user.email);
+    const accessToken = await deps.getAccessToken(editor.email);
     const raw = buildRawMessage({
-      from: { name: user.name || null, address: user.email },
+      from: { name: editor.name || null, address: editor.email },
       to: [guarded.to],
       cc: [],
       bcc: [],
@@ -154,15 +166,79 @@ export async function processLockedEditNotice(
   }
 }
 
+/** How long an unlock opens anything (work_tracker_open_unlock in the database). */
+const UNLOCK_LASTS_MS = 2 * 60 * 1000;
+
+export type SweepStore = NoticeStore & {
+  /**
+   * Saves that changed something and were never emailed: closed, or opened before `openedBefore`
+   * and so unable to change anything more.
+   */
+  listUnsent(openedBefore: string): Promise<UnlockRow[]>;
+  getEditor(userUuid: string): Promise<{ email: string; name: string } | null>;
+};
+
+/**
+ * The daily job: emails what the administrator's browser did not (a closed tab, a slow or lost
+ * connection, a Google error), and a row left open by a direct request (spec D21).
+ */
+export async function sendPendingLockedEditNotices(
+  deps: NoticeDeps & { store: SweepStore },
+  now: Date = new Date(),
+): Promise<{ sent: number; failed: number }> {
+  const openedBefore = new Date(now.getTime() - UNLOCK_LASTS_MS).toISOString();
+  const result = { sent: 0, failed: 0 };
+
+  for (const unlock of await deps.store.listUnsent(openedBefore)) {
+    const editor = await deps.store.getEditor(unlock.edited_by_user_uuid);
+    const email = editor?.email.trim().toLowerCase();
+    if (!editor || !email || !isCompanyEmail(email)) {
+      console.error(`Locked edit ${unlock.id}: its editor has no company mailbox to send from.`);
+      result.failed += 1;
+      continue;
+    }
+    const outcome = await deliver(deps, unlock, { ...editor, email });
+    if (outcome.status === 200) result.sent += 1;
+    // 409: another request claimed it, so it is being sent.
+    else if (outcome.status !== 409) result.failed += 1;
+  }
+  return result;
+}
+
+const UNLOCK_COLUMNS =
+  "id, work_tracker_uuid, worktracker_group_uuid, edited_by_user_uuid, reason, changes, bill_changed, created_at, closed_at, emailed_at";
+
 /** The store over Supabase with the service role (the signed-in user cannot read these rows). */
-export function supabaseNoticeStore(admin: SupabaseClient<any>): NoticeStore {
+export function supabaseNoticeStore(admin: SupabaseClient<any>): SweepStore {
   return {
+    async listUnsent(openedBefore) {
+      const { data, error } = await admin
+        .from("WorkTrackerLockedEdits")
+        .select(UNLOCK_COLUMNS)
+        .is("emailed_at", null)
+        .neq("changes", "[]")
+        .or(`closed_at.not.is.null,created_at.lt.${openedBefore}`)
+        .order("created_at", { ascending: true })
+        .limit(50);
+      if (error) throw error;
+      return (data ?? []) as UnlockRow[];
+    },
+    async getEditor(userUuid) {
+      const { data } = await admin
+        .from("Users")
+        .select("email, first_name, last_name")
+        .eq("id", userUuid)
+        .maybeSingle();
+      if (!data?.email) return null;
+      return {
+        email: data.email as string,
+        name: [data.first_name, data.last_name].filter(Boolean).join(" "),
+      };
+    },
     async getUnlock(id) {
       const { data } = await admin
         .from("WorkTrackerLockedEdits")
-        .select(
-          "id, work_tracker_uuid, worktracker_group_uuid, edited_by_user_uuid, reason, changes, bill_changed, created_at, closed_at, emailed_at",
-        )
+        .select(UNLOCK_COLUMNS)
         .eq("id", id)
         .maybeSingle();
       return (data as UnlockRow | null) ?? null;

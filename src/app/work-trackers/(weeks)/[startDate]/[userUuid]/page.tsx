@@ -42,7 +42,9 @@ import { useUserAccess } from "@/features/userAccess/client";
 import {
   canMarkGroupPaid,
   canReleaseAllDrafts,
+  releaseAllBlockedReason,
 } from "@/features/workTrackers/util/workTrackerPageAccess";
+import { useWorkTrackerWeekBilled } from "@/features/workTrackers/hooks/useWorkTrackerWeekBilled";
 
 const getRandomLoadingMessage = () => {
   const messages = [
@@ -110,6 +112,10 @@ export default function WorkTrackersForUserPage() {
     isAdmin: perms.isAdmin,
     leadZoneIds: perms.leadZoneIds,
   });
+
+  const releaseBlocked = releaseAllBlockedReason(
+    useWorkTrackerWeekBilled(driverMeta?.driver_uuid ?? null, startDate),
+  );
 
   const { data: draftTripCount = 0 } = useQuery({
     queryKey: ["draft-work-trackers-count", userUuid, startDate],
@@ -196,15 +202,19 @@ export default function WorkTrackersForUserPage() {
           </Link>
         </Button>
         {canReleaseAll && (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setShowReleaseModal(true)}
-            className={`${WORKTRACKER_STATUS_COLORS.released.bg} ${WORKTRACKER_STATUS_COLORS.released.border} ${WORKTRACKER_STATUS_COLORS.released.text} hover:bg-blue-500/10 hover:text-blue-700 hover:opacity-80 cursor-pointer`}
-          >
-            Release All
-            <Send />
-          </Button>
+          // The title sits on the wrapper: a disabled button gets no pointer events.
+          <span title={releaseBlocked ?? undefined}>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!!releaseBlocked}
+              onClick={() => setShowReleaseModal(true)}
+              className={`${WORKTRACKER_STATUS_COLORS.released.bg} ${WORKTRACKER_STATUS_COLORS.released.border} ${WORKTRACKER_STATUS_COLORS.released.text} hover:bg-blue-500/10 hover:text-blue-700 hover:opacity-80 cursor-pointer`}
+            >
+              Release All
+              <Send />
+            </Button>
+          </span>
         )}
         {driverMeta && (
           <div className="flex items-center gap-2">
@@ -330,7 +340,7 @@ export default function WorkTrackersForUserPage() {
             </button>
             <button
               onClick={handleReleaseAll}
-              disabled={isReleasing}
+              disabled={isReleasing || !!releaseBlocked}
               className={`px-4 py-2 text-sm font-semibold rounded text-white bg-blue-600 hover:bg-blue-700 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed`}
             >
               {isReleasing ? "Releasing..." : "Yes, Release All"}
