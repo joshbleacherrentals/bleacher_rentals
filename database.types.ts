@@ -861,6 +861,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"ConversationMissedEmails": {
+                  Row: {
+                    "created_at": string,"message_id": string,"user_uuid": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"message_id": string,"user_uuid": string
+                  }
+                  Update: {
+                    "created_at"?: string,"message_id"?: string,"user_uuid"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ConversationMissedEmails_message_id_fkey"
+      columns: ["message_id"]
+isOneToOne: false
+      referencedRelation: "ConversationMessages"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ConversationMissedEmails_user_uuid_fkey"
+      columns: ["user_uuid"]
+isOneToOne: false
+      referencedRelation: "Users"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"Conversations": {
                   Row: {
                     "created_at": string,"id": string,"kind": string
@@ -877,14 +903,14 @@ isOneToOne: false
                   ]
                 },"ConversationSubscriptions": {
                   Row: {
-                    "conversation_uuid": string,"created_at": string,"id": string,"unread": boolean,"user_uuid": string
+                    "conversation_uuid": string,"created_at": string,"id": string,"notify": string,"unread": boolean,"user_uuid": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "conversation_uuid": string,"created_at"?: string,"id"?: string,"unread"?: boolean,"user_uuid": string
+                    "conversation_uuid": string,"created_at"?: string,"id"?: string,"notify"?: string,"unread"?: boolean,"user_uuid": string
                   }
                   Update: {
-                    "conversation_uuid"?: string,"created_at"?: string,"id"?: string,"unread"?: boolean,"user_uuid"?: string
+                    "conversation_uuid"?: string,"created_at"?: string,"id"?: string,"notify"?: string,"unread"?: boolean,"user_uuid"?: string
                   }
                   Relationships: [
                     {
@@ -3306,9 +3332,19 @@ isOneToOne: false
 "build_work_tracker_history":
 { Args: { "tracker": Omit<Database["public"]['Tables']["WorkTrackers"]['Row'], Database["public"]['Tables']["WorkTrackers"]['ComputedFields']> }; Returns: Json
                            },
+"claim_conversation_missed_messages":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "message_id": string,"user_uuid": string
+            }[]
+                           },
 "contacts_needing_email_pull":
 { Args: { "p_limit": number,"p_skip"?: (string)[] }; Returns: {
               "email": string,"id": string
+            }[]
+                           },
+"conversation_missed_messages":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "message_id": string,"user_uuid": string
             }[]
                            },
 "conversations_backfill_from_backlog_chat":
@@ -3448,6 +3484,9 @@ isOneToOne: false
                            },
 "refresh_work_tracker_history":
 { Args: { "tracker_ids": (string)[] }; Returns: undefined
+                           },
+"request_conversation_missed_emails":
+{ Args: Record<PropertyKey, never>; Returns: undefined
                            },
 "resolve_payment_schedule":
 { Args: { "p_event_id": string }; Returns: {

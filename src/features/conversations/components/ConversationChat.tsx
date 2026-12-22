@@ -9,7 +9,6 @@ import { createSuccessToast } from "@/components/toasts/SuccessToast";
 import { displayName, initials, useRoadmapUsers } from "@/app/roadmap/_lib/hooks/useRoadmapUsers";
 import { usePermissionsStore } from "@/features/userAccess/state/usePermissionsStore";
 import { sendMessage, updateMessage } from "../db/messages";
-import { markMessagesRead } from "../db/readReceipts";
 import { toggleMessageReaction } from "../db/reactions";
 import { addMentionedMembers, leaveConversation, markConversationUnread } from "../db/membership";
 import { subscribeToConversation } from "../db/subscriptions";
@@ -22,8 +21,9 @@ import { useMentionableChatMembers } from "../hooks/useMentionableChatMembers";
 import { useConversationMentions } from "../hooks/useConversationMentions";
 import { useConversationReactions } from "../hooks/useConversationReactions";
 import { useConversationAttachments } from "../hooks/useConversationAttachments";
+import { useMarkReadWhenSeen } from "../hooks/useMarkReadWhenSeen";
 import { toNewAttachment, usePendingAttachments } from "../hooks/usePendingAttachments";
-import { messageTextForEmail, type MessageAttachment } from "../utils/attachments";
+import type { MessageAttachment } from "../utils/attachments";
 import { onDraftChangedElsewhere, readDraft, saveDraft } from "../utils/drafts";
 import type { MessageGif } from "../utils/gifs";
 import { mentionedOutsideChat, parseMentionedUserIds } from "../utils/mentions";
@@ -101,6 +101,7 @@ function Chat({ conversation, className, showConversationActions = false }: Prop
     isKept: (id) =>
       Boolean(userUuid && readDraft(userUuid, conversationUuid)?.files.some((f) => f.id === id)),
   });
+  const markRead = useMarkReadWhenSeen(conversationUuid, userUuid);
   const { typingUserUuids } = useTypingIndicators(conversationUuid, userUuid);
   const { emitTyping, stopTyping } = useTypingEmitter(conversationUuid, userUuid);
 
@@ -236,7 +237,7 @@ function Chat({ conversation, className, showConversationActions = false }: Prop
         markReadScheduledRef.current = true;
         initialMessageCountRef.current = messages.length;
         window.setTimeout(() => {
-          if (conversationUuid && userUuid) void markMessagesRead(conversationUuid, userUuid);
+          markRead();
         }, 400);
       }
     };
@@ -245,7 +246,7 @@ function Chat({ conversation, className, showConversationActions = false }: Prop
     const retry = window.setTimeout(runScroll, 100);
     return () => window.clearTimeout(retry);
   }, [
-    conversationUuid,
+    markRead,
     messages,
     messages.length,
     messagesLoading,
@@ -268,15 +269,15 @@ function Chat({ conversation, className, showConversationActions = false }: Prop
       wasNearBottomRef.current = near;
       setIsNearBottom(near);
 
-      if (becameNearBottom && initialScrollDoneRef.current && conversationUuid && userUuid) {
-        void markMessagesRead(conversationUuid, userUuid);
+      if (becameNearBottom && initialScrollDoneRef.current) {
+        markRead();
       }
     };
 
     updateNearBottom();
     container.addEventListener("scroll", updateNearBottom, { passive: true });
     return () => container.removeEventListener("scroll", updateNearBottom);
-  }, [conversationUuid, messages.length, openUnreadUi, userUuid]);
+  }, [markRead, messages.length, openUnreadUi]);
 
   const handleScrollToBottom = useCallback(() => {
     const container = scrollContainerRef.current;
@@ -284,8 +285,8 @@ function Chat({ conversation, className, showConversationActions = false }: Prop
 
     scrollContainerToBottom(container);
     setIsNearBottom(true);
-    if (conversationUuid && userUuid) void markMessagesRead(conversationUuid, userUuid);
-  }, [conversationUuid, userUuid]);
+    markRead();
+  }, [markRead]);
 
   // New messages: auto-scroll + mark read only when already at the bottom.
   useEffect(() => {
@@ -296,11 +297,11 @@ function Chat({ conversation, className, showConversationActions = false }: Prop
 
     if (messages.length > prevCountRef.current && isNearBottom) {
       scrollContainerToBottom(container);
-      if (conversationUuid && userUuid) void markMessagesRead(conversationUuid, userUuid);
+      markRead();
     }
 
     prevCountRef.current = messages.length;
-  }, [conversationUuid, isNearBottom, messages.length, userUuid]);
+  }, [isNearBottom, markRead, messages.length]);
 
   // A new pill or a file makes its message taller: someone reading the bottom stays there.
   useEffect(() => {
@@ -324,10 +325,10 @@ function Chat({ conversation, className, showConversationActions = false }: Prop
   useEffect(() => {
     const added = reactionsToMeCount > prevReactionsToMeRef.current;
     prevReactionsToMeRef.current = reactionsToMeCount;
-    if (added && initialScrollDoneRef.current && wasNearBottomRef.current && userUuid) {
-      void markMessagesRead(conversationUuid, userUuid);
+    if (added && initialScrollDoneRef.current && wasNearBottomRef.current) {
+      markRead();
     }
-  }, [conversationUuid, reactionsToMeCount, userUuid]);
+  }, [markRead, reactionsToMeCount]);
 
   const handleToggleReaction = useCallback(
     async (messageId: string, emoji: string) => {
@@ -373,8 +374,6 @@ function Chat({ conversation, className, showConversationActions = false }: Prop
       const trimmedBody = body.trim();
       const mentionedUserUuids = parseMentionedUserIds(trimmedBody, mentionable);
       const toAdd = mentionedOutsideChat(trimmedBody, mentionable, inChat);
-      // What the emails quote: the text, and the names of the files.
-      const messageBody = messageTextForEmail(trimmedBody, files);
       await sendWith(async (id, attachments) => {
         await sendMessage({
           id,
@@ -395,27 +394,6 @@ function Chat({ conversation, className, showConversationActions = false }: Prop
         const container = scrollContainerRef.current;
         if (container) scrollContainerToBottom(container);
       });
-
-      // Fire and forget, for a kind that notifies on every message (the backlog). The route works out
-      // who else is in the chat.
-      if (kind.notifyNewMessage) {
-        kind.notifyNewMessage(conversationUuid, {
-          senderUserUuid: userUuid,
-          senderName: displayName(userMap.get(userUuid)),
-          messageBody,
-          addedUserUuids: toAdd.map((p) => p.userUuid),
-        });
-      }
-
-      // Fire-and-forget email notification for @mentioned users only.
-      if (mentionedUserUuids.length > 0) {
-        kind.notifyMentions(conversationUuid, {
-          senderUserUuid: userUuid,
-          senderName: displayName(userMap.get(userUuid)),
-          messageBody,
-          mentionedUserUuids,
-        });
-      }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       createErrorToast(["Send failed", message]);
@@ -428,14 +406,12 @@ function Chat({ conversation, className, showConversationActions = false }: Prop
     canWrite,
     conversation,
     conversationUuid,
-    kind,
     inChat,
     mentionable,
     pending,
     replyTarget,
     sending,
     stopTyping,
-    userMap,
     userUuid,
   ]);
 
@@ -456,18 +432,12 @@ function Chat({ conversation, className, showConversationActions = false }: Prop
           const container = scrollContainerRef.current;
           if (container) scrollContainerToBottom(container);
         });
-        kind.notifyNewMessage?.(conversationUuid, {
-          senderUserUuid: userUuid,
-          senderName: displayName(userMap.get(userUuid)),
-          messageBody: `GIF: ${gif.title}`,
-          addedUserUuids: [],
-        });
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         createErrorToastNoThrow(["The GIF was not sent", message]);
       }
     },
-    [canWrite, conversation, conversationUuid, kind, replyTarget, userMap, userUuid],
+    [canWrite, conversation, replyTarget, userUuid],
   );
 
   const jumpToMessage = useCallback((messageId: string) => {
@@ -546,12 +516,6 @@ function Chat({ conversation, className, showConversationActions = false }: Prop
             newlyMentioned.includes(p.userUuid),
           ),
         );
-        kind.notifyMentions(conversationUuid, {
-          senderUserUuid: userUuid,
-          senderName: displayName(userMap.get(userUuid)),
-          messageBody: trimmedBody,
-          mentionedUserUuids: newlyMentioned,
-        });
       }
 
       cancelEdit();
@@ -568,14 +532,11 @@ function Chat({ conversation, className, showConversationActions = false }: Prop
     canWrite,
     editBody,
     editingMessageId,
-    conversationUuid,
-    kind,
     inChat,
     mentionable,
     mayBeEmpty,
     mentionsByMessage,
     stopTyping,
-    userMap,
     userUuid,
   ]);
 
@@ -671,6 +632,7 @@ function Chat({ conversation, className, showConversationActions = false }: Prop
           )}
           {isSubscribed ? (
             <ChatMenuDropdown
+              conversationUuid={conversationUuid}
               canManageMembers={canManageMembers}
               onChatMembers={() => setMembersOpen(true)}
               onLeaveChat={() => void handleLeaveChat()}

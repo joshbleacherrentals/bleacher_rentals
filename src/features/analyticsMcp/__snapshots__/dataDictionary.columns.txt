@@ -296,9 +296,13 @@ ConversationMessages.id
 ConversationMessages.is_system
 ConversationMessages.reply_to_message_id
 ConversationMessages.user_uuid
+ConversationMissedEmails.created_at
+ConversationMissedEmails.message_id
+ConversationMissedEmails.user_uuid
 ConversationSubscriptions.conversation_uuid
 ConversationSubscriptions.created_at
 ConversationSubscriptions.id
+ConversationSubscriptions.notify
 ConversationSubscriptions.unread
 ConversationSubscriptions.user_uuid
 ConversationTypingIndicators.conversation_uuid

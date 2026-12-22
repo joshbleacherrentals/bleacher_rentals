@@ -25,7 +25,7 @@ BEGIN;
 SET search_path TO extensions, public, "$user";
 -- ar_sync_tasks_on_events is deferred; ALTER TABLE "Events" is refused while it has pending events.
 SET CONSTRAINTS ALL IMMEDIATE;
-SELECT plan(126);
+SELECT plan(137);
 
 CREATE FUNCTION public.test_rows(q text) RETURNS int
 LANGUAGE plpgsql AS $$
@@ -685,6 +685,46 @@ SELECT throws_ok(format('SELECT pg_temp.send_gif(%L, %L, %L)', :'ntask', :'user_
   '23514', NULL, 'not one from another site');
 SELECT throws_ok(format('SELECT pg_temp.send_gif(%L, %L, %L)', :'ntask', :'user_dev', 'https://evilklipy.com/b.webp'),
   '23514', NULL, 'nor from a name that only ends like it');
+RESET ROLE;
+
+-- ═══ Part 10: Notifications (20261222150000) ═════════════════════════════════
+CREATE FUNCTION pg_temp.missed(p_message uuid) RETURNS int LANGUAGE sql AS $$
+  SELECT count(*)::int FROM public.conversation_missed_messages() WHERE message_id = p_message;
+$$;
+INSERT INTO public."ConversationSubscriptions" (conversation_uuid, user_uuid)
+  VALUES (:'ntask', :'user_dev'), (:'ntask', :'user_am') ON CONFLICT DO NOTHING;
+UPDATE public."ConversationSubscriptions" SET notify = 'all' WHERE conversation_uuid = :'ntask';
+SELECT gen_random_uuid() AS n_missed, gen_random_uuid() AS n_reply \gset
+INSERT INTO public."ConversationMessages" (id, conversation_uuid, user_uuid, body, created_at)
+  VALUES (:'n_missed', :'ntask', :'user_dev', 'hi', now() - interval '30 minutes');
+INSERT INTO public."ConversationMessageMentions" (message_id, mentioned_user_uuid)
+  VALUES (:'n_missed', :'user_am'), (:'n_missed', :'user_dev');
+SELECT is(pg_temp.missed(:'n_missed'), 0, 'a mention is not missed before an hour');
+UPDATE public."ConversationMessages" SET created_at = now() - interval '61 minutes' WHERE id = :'n_missed';
+SELECT is(pg_temp.missed(:'n_missed'), 1, 'after an hour it is, for the person mentioned and not the writer');
+
+UPDATE public."ConversationSubscriptions" SET notify = 'mute' WHERE conversation_uuid = :'ntask' AND user_uuid = :'user_am';
+SELECT is(pg_temp.missed(:'n_missed'), 0, 'not in a muted chat');
+UPDATE public."ConversationSubscriptions" SET notify = 'mentions' WHERE conversation_uuid = :'ntask' AND user_uuid = :'user_am';
+SELECT is(pg_temp.missed(:'n_missed'), 1, 'but with mentions only');
+
+INSERT INTO public."ConversationMessages" (id, conversation_uuid, user_uuid, body, reply_to_message_id, created_at)
+  VALUES (:'n_reply', :'ntask', :'user_am', 'yes', :'n_missed', now() - interval '2 hours');
+SELECT is(pg_temp.missed(:'n_reply'), 1, 'a reply counts for the person replied to');
+INSERT INTO public."ConversationMessageReadReceipts" (message_id, user_uuid) VALUES (:'n_reply', :'user_dev');
+SELECT is(pg_temp.missed(:'n_reply'), 0, 'not once it is read');
+
+SELECT is((SELECT count(*)::int FROM public.claim_conversation_missed_messages() WHERE message_id = :'n_missed'), 1,
+  'a run takes the missed mention');
+SELECT is((SELECT count(*)::int FROM public.claim_conversation_missed_messages() WHERE message_id = :'n_missed'), 0,
+  'and the next run does not');
+
+SELECT public.test_as('clerk_cv_am');
+SELECT throws_ok('SELECT * FROM public.claim_conversation_missed_messages()', '42501', NULL, 'users cannot run it');
+SELECT is((SELECT count(*)::int FROM public."ConversationMissedEmails"), 0, 'nor see who was emailed');
+SELECT is(public.test_rows(format(
+  $q$UPDATE public."ConversationSubscriptions" SET notify = 'mute' WHERE conversation_uuid = %L AND user_uuid = %L$q$, :'ntask', :'user_dev')), 0,
+  'nor change someone else''s setting');
 RESET ROLE;
 
 SELECT * FROM finish();

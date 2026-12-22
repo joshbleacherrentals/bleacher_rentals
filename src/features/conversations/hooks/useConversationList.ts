@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { db } from "@/components/providers/SystemProvider";
 import { expect, useTypedQuery } from "@/lib/powersync/typedQuery";
 import { usePermissionsStore } from "@/features/userAccess/state/usePermissionsStore";
+import { useNotifySettings } from "./useNotifySettings";
 import { conversationKinds } from "../kinds";
 import type { ConversationKind } from "../types";
 import {
@@ -29,6 +30,7 @@ export type ChatConversation = {
   latestMessageAt: string;
   hasUnread: boolean;
   hasUnreadMention: boolean;
+  isMuted: boolean;
 };
 
 const NO_CONVERSATIONS: ConversationRow[] = [];
@@ -57,6 +59,8 @@ export function useConversationList() {
   // Only moves chats up the list, so the list never waits for it.
   const reactionsQuery = useMemo(() => reactionsToMineQuery(db, safeUuid), [safeUuid]);
   const { data: reactionsToMine } = useTypedQuery(reactionsQuery, expect<ReactionToMine>());
+
+  const notifySettings = useNotifySettings();
 
   // Nothing is returned until every part has loaded, and when any part fails, as while the old
   // queries loaded or failed: a half-loaded set is never read.
@@ -111,11 +115,12 @@ export function useConversationList() {
         ),
         hasUnread: unreadIds.has(row.conversationUuid),
         hasUnreadMention: mentionIds.has(row.conversationUuid),
+        isMuted: notifySettings.get(row.conversationUuid) === "mute",
       }));
 
     // Newest message first; unread chats stay where they are, in bold (Messenger's order).
     return sortConversationsByLatestMessage(items);
-  }, [rows, unreadIds, mentionIds, reactionsToMine]);
+  }, [rows, unreadIds, mentionIds, reactionsToMine, notifySettings]);
 
   return { conversations };
 }

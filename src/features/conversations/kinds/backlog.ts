@@ -2,7 +2,7 @@ import { sql, type Kysely } from "kysely";
 import { CodeXml } from "lucide-react";
 import type { PowerSyncDB } from "@/lib/powersync/AppSchema";
 import type { ConversationRef } from "../types";
-import type { ConversationKindAdapter, NewMessageNotification } from "./types";
+import type { ConversationKindAdapter } from "./types";
 
 /**
  * Everything the chat knows about backlog and roadmap tickets (`RoadmapTasks`), in one place
@@ -42,39 +42,18 @@ function subscribedSubjects(db: Kysely<PowerSyncDB>, userUuid: string) {
     );
 }
 
-/**
- * Emails every other subscriber of the ticket (fire and forget), as the backlog chat always has.
- * The route reads the subscribers itself and leaves the sender out.
- */
-function notifyNewMessage(conversationUuid: string, notification: NewMessageNotification) {
-  fetch("/api/roadmap/task-message-notify", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      // The conversation id is the ticket id (above).
-      taskId: conversationUuid,
-      senderUserUuid: notification.senderUserUuid,
-      senderName: notification.senderName,
-      messageBody: notification.messageBody,
-      addedUserUuids: notification.addedUserUuids,
-    }),
-  }).catch(() => {});
-}
-
 export const backlogKind: ConversationKindAdapter<"backlog"> = {
   kind: "backlog",
   topic: "Backlog",
   // The same icon as the developer roadmap in the header's product menu.
   icon: CodeXml,
+  parentLabel: "Ticket",
   untitled: "Untitled ticket",
-  description: "Chat for this ticket. Every subscriber gets an email for each message.",
+  description: "Team-only chat for this ticket.",
   // The ticket modal opens any ticket by id, a sprint task included.
   openLink: (conversationUuid) => ({
     href: `/roadmap/backlog?ticket=${conversationUuid}`,
     label: "Open ticket",
   }),
   subscribedSubjects,
-  // Every message already emails every subscriber; a mention shows on the bell.
-  notifyMentions: () => {},
-  notifyNewMessage,
 };

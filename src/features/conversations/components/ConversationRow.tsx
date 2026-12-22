@@ -4,7 +4,7 @@ import type { ComponentPropsWithRef } from "react";
 import Link from "next/link";
 import { DateTime } from "luxon";
 import type { ChatConversation } from "../hooks/useConversationList";
-import { Pencil } from "lucide-react";
+import { BellOff, Pencil } from "lucide-react";
 import { useDraftPreview } from "../hooks/useDrafts";
 import { conversationKinds } from "../kinds";
 
@@ -71,6 +71,12 @@ export function ConversationRow({
           />
         )}
         {conversation.title}
+        {conversation.isMuted && (
+          <BellOff
+            aria-label="Muted"
+            className="ml-1.5 inline-block size-3 -translate-y-px text-gray-400"
+          />
+        )}
       </p>
       <p className="text-xs text-gray-500 mt-0.5 truncate">
         {conversation.hasUnreadMention ? (

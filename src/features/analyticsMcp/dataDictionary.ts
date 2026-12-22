@@ -755,7 +755,7 @@ export const DATA_DICTIONARY: DataDictionary = {
   },
   ConversationMessages: {
     purpose:
-      "Messages of a conversation (is_system = automatic message, e.g. 'X joined', or a ticket's 'X created a ticket.' / 'X made changes to the ticket.'; leave is_system rows out when counting what people wrote). Soft-deleted only: exclude deleted_at IS NOT NULL. Join to the event with Events.conversation_uuid = conversation_uuid, or to the ticket with RoadmapTasks.conversation_uuid = conversation_uuid (Conversations.kind says which). A message with a GIF has gif_url set (a link to KLIPY, gif_title says what it shows); one with a GIF only has the body ''.",
+      "Messages of a conversation (is_system = automatic message, e.g. 'X joined', or a ticket's 'X made changes to the ticket.'; leave is_system rows out when counting what people wrote, and also a ticket's 'X created a ticket.', which is automatic but is_system = false since late 2026-12). Soft-deleted only: exclude deleted_at IS NOT NULL. Join to the event with Events.conversation_uuid = conversation_uuid, or to the ticket with RoadmapTasks.conversation_uuid = conversation_uuid (Conversations.kind says which). A message with a GIF has gif_url set (a link to KLIPY, gif_title says what it shows); one with a GIF only has the body ''.",
   },
   ConversationMessageAttachments: {
     purpose:
@@ -770,8 +770,9 @@ export const DATA_DICTIONARY: DataDictionary = {
   ConversationTypingIndicators: { purpose: INTERNAL },
   ConversationSubscriptions: {
     purpose:
-      "Which staff follow a conversation (inbox, unread badge, notifications; in a ticket's chat, every message emails the others). Not an access list: every account can read every conversation. unread is a flag on top of unread messages: set by Mark as unread, or when someone reacts to that person's message, and cleared when they open the chat.",
+      "Which staff follow a conversation (inbox, unread badge, notifications). Not an access list: every account can read every conversation. unread is a flag on top of unread messages: set by Mark as unread, or when someone reacts to that person's message, and cleared when they open the chat. notify is what they hear from the chat: all (default), mentions (mentions of them and replies to them only) or mute.",
   },
+  ConversationMissedEmails: { purpose: INTERNAL },
   EventMessages: {
     purpose: "DEPRECATED 2026-12: replaced by ConversationMessages; do not query.",
   },

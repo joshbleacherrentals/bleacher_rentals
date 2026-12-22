@@ -460,3 +460,43 @@ A message that is written but not sent stays with its chat, in this browser (`ut
 - **Lists of chats** show "Draft: …" in place of the time, except on the open chat.
 - **Not synced** to other devices or people, and nothing changes in the database. A browser that blocks
   its storage has no drafts; the chat works as before.
+
+## 16. Notifications (2026-12-22)
+
+For people who keep Dash open in a tab on a computer. No phone notifications yet. This replaces what §10
+and §12 say about emails: chat messages no longer send one as they are written.
+
+|        | Mention of me, or a reply to me        | Other message in a chat I joined |
+| ------ | -------------------------------------- | -------------------------------- |
+| Badge  | red (a mention)                        | yellow                           |
+| Sound  | a whoosh that ends on two rising notes | a softer whoosh that ends on one |
+| Pop-up | yes                                    | no                               |
+| Email  | once, when unread for an hour          | never                            |
+
+- **Per chat** (`ConversationSubscriptions.notify`, in the chat's menu and on right click): all messages,
+  mentions and replies only, or mute. Mute also stops the email; the chat still shows unread in the
+  list, and counts on the header's badge only for a mention.
+- **A pop-up and the email name the chat with its type:** "Ticket: Fix the login", "Event: Spring Fair". The word is
+  `parentLabel` of the kind (`kinds/types.ts`), required for every kind of chat added later; without it the
+  code does not compile. Use `chatName(kind, title)` wherever a title stands alone.
+- **Per browser** (header dropdown): sound and pop-ups, each on or off. The browser asks before the first
+  pop-up, and only after a click, so the dropdown offers it once.
+- **The open tab does it** (`useChatAlerts`, from the header): the message has synced already, so there is
+  no push service. What was there when the page opened is not news. With several tabs, one makes the
+  sound (a Web Lock) and the browser keeps one pop-up per message (its tag). A browser allows sound only
+  after a click or a key in the tab, so a tab stands in line for the lock only once its audio runs: Cmd in
+  Cmd+Tab does not count, and a tab without permission would silence the others.
+- **Looking at a chat** (`utils/looking.ts`): the chat is open, Dash is the window in use, and the mouse
+  moved, scrolled or a key was pressed in the last 30 seconds. Only then is a new message silent and
+  marked read by itself. In any other case it makes its sound at once, even when the person comes back a
+  moment later; the chat is marked read at their first move, key or return.
+- **The email:** `pg_cron` runs `request_conversation_missed_emails()` every five minutes. When there are
+  missed messages it calls `/api/cron/missed-mentions`, which claims them (`ConversationMissedEmails`, server
+  only) and sends each person one email with all of theirs. Messages over four hours old are left alone.
+- **Setup, once per environment**, before the release: put `dash_app_url` and `dash_cron_secret` (the same
+  value as `CRON_SECRET`) in the Supabase vault. Without them no missed-mention email is sent.
+- **Tickets:** "X created a ticket." is posted as an ordinary message (it was a system line), so a new
+  ticket is unread and makes a sound for the others in its chat. "X made changes to the ticket." stays a
+  system line. Neither sends an email, and `/api/roadmap/task-message-notify` is gone. A ticket filed in
+  the driver app still arrives as a system line.
+- **Sync rules:** no change; they send every column of `ConversationSubscriptions`.

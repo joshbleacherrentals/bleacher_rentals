@@ -1479,6 +1479,7 @@ const ConversationMessageReadReceipts = new Table(ConversationMessageReadReceipt
 const ConversationSubscriptionsCols = {
   conversation_uuid: column.text,
   created_at: column.text,
+  notify: column.text,
   unread: column.integer,
   user_uuid: column.text,
 } satisfies PowerSyncColsFor<"ConversationSubscriptions">;
