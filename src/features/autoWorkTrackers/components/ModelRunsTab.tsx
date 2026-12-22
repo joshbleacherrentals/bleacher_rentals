@@ -118,6 +118,7 @@ export function ModelRunsTab() {
       auto_work_tracker_id: string | null;
       status: string | null;
       created_at: string | null;
+      qbo_bill_id: string | null;
     }>(),
   );
 

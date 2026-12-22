@@ -1070,6 +1070,7 @@ Venues.created_by_user_uuid
 Venues.deleted
 Venues.id
 Venues.name
+WorkTrackerGroups.bill_needs_update
 WorkTrackerGroups.created_at
 WorkTrackerGroups.driver_uuid
 WorkTrackerGroups.id
@@ -1094,6 +1095,16 @@ WorkTrackerLineItems.quantity
 WorkTrackerLineItems.type
 WorkTrackerLineItems.unit_amt_cents
 WorkTrackerLineItems.work_tracker_uuid
+WorkTrackerLockedEdits.bill_changed
+WorkTrackerLockedEdits.changes
+WorkTrackerLockedEdits.closed_at
+WorkTrackerLockedEdits.created_at
+WorkTrackerLockedEdits.edited_by_user_uuid
+WorkTrackerLockedEdits.emailed_at
+WorkTrackerLockedEdits.id
+WorkTrackerLockedEdits.reason
+WorkTrackerLockedEdits.work_tracker_uuid
+WorkTrackerLockedEdits.worktracker_group_uuid
 WorkTrackerTypeQboAccounts.created_at
 WorkTrackerTypeQboAccounts.id
 WorkTrackerTypeQboAccounts.qbo_account_id

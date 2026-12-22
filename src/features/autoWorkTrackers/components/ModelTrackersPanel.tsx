@@ -42,6 +42,7 @@ export function ModelTrackersPanel({ zoneId, weekStart }: { zoneId: string; week
       auto_work_tracker_id: string | null;
       status: string | null;
       created_at: string | null;
+      qbo_bill_id: string | null;
     }>(),
   );
   const counts = countModelTrackers(data ?? [], key);
@@ -91,7 +92,7 @@ export function ModelTrackersPanel({ zoneId, weekStart }: { zoneId: string; week
     }
   };
 
-  const kept = counts.model - counts.modelDrafts;
+  const kept = counts.model - counts.modelDrafts - counts.billedDrafts;
   return (
     <div className="flex flex-col gap-1.5 text-xs text-gray-600" data-testid="model-trackers-panel">
       <p data-testid="model-trackers-counts">
@@ -115,6 +116,12 @@ export function ModelTrackersPanel({ zoneId, weekStart }: { zoneId: string; week
             )}
             Delete model drafts ({counts.modelDrafts})
           </Button>
+          {counts.billedDrafts > 0 && (
+            <p className="text-gray-500">
+              {counts.billedDrafts} draft{counts.billedDrafts === 1 ? " is" : "s are"} in a week
+              with a QuickBooks bill and {counts.billedDrafts === 1 ? "is" : "are"} not deleted.
+            </p>
+          )}
           {kept > 0 && (
             <p className="text-gray-500">
               {kept} released by the model {kept === 1 ? "is" : "are"} not deleted.

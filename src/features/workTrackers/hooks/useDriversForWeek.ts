@@ -115,6 +115,7 @@ type GroupRow = {
   week_start: string | null;
   week_end: string | null;
   is_paid: number | null;
+  bill_needs_update: number | null;
 };
 
 export function useDriversForWeek(
@@ -198,6 +199,7 @@ export function useDriversForWeek(
         "g.week_start as week_start",
         "g.week_end as week_end",
         "g.is_paid as is_paid",
+        "g.bill_needs_update as bill_needs_update",
       ])
       .where("g.week_start", "=", startDate)
       .where("g.week_end", "=", weekEnd)
@@ -266,6 +268,7 @@ export function useDriversForWeek(
                 week_start: group.week_start,
                 week_end: group.week_end,
                 is_paid: !!group.is_paid,
+                bill_needs_update: !!group.bill_needs_update,
               }
             : null,
         } as unknown as DriverWithMeta;

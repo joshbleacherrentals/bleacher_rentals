@@ -5,7 +5,7 @@ import WorkTrackerModal from "@/features/workTrackers/components/WorkTrackerModa
 import { useParams } from "next/navigation";
 import { createErrorToast } from "@/components/toasts/ErrorToast";
 import { createSuccessToast } from "@/components/toasts/SuccessToast";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Tables } from "../../../../../../database.types";
 import { useClerkSupabaseClient } from "@/utils/supabase/useClerkSupabaseClient";
 import { CalendarRange, Send } from "lucide-react";
@@ -20,16 +20,19 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { releaseAllDraftWorkTrackers } from "@/features/workTrackers/db/releaseAllDraftWorkTrackers";
 import {
-  fetchWorkTrackersForUserUuidAndStartDate,
-  fetchDriverHeaderInfo,
-  fetchDriverWithMetaForWeek,
-} from "@/features/workTrackers/db/db";
+  fetchReleasableDrafts,
+  releaseAllDraftWorkTrackers,
+} from "@/features/workTrackers/db/releaseAllDraftWorkTrackers";
+import { fetchDriverHeaderInfo, fetchDriverWithMetaForWeek } from "@/features/workTrackers/db/db";
 import { PaymentStatusButton } from "@/features/workTrackers/components/PaymentStatusButton";
 import { TotalsMatch } from "@/features/workTrackers/components/TotalsMatch";
 import { MarkPaidButton } from "@/features/workTrackers/components/MarkPaidButton";
-import { DRIVER_WITH_META_QUERY_KEY } from "@/features/workTrackers/util/invalidateGroupQueries";
+import {
+  DRIVER_WITH_META_QUERY_KEY,
+  invalidateGroupQueries,
+} from "@/features/workTrackers/util/invalidateGroupQueries";
+import { useWorkTrackerGroupStamp } from "@/features/workTrackers/hooks/useWorkTrackerGroupStamp";
 import { useWorkTrackerGroupPaid } from "@/features/workTrackers/hooks/useWorkTrackerGroupPaid";
 import { DateTime } from "luxon";
 import { buildReleaseAllNotification } from "@/features/workTrackers/db/notifications";
@@ -89,6 +92,11 @@ export default function WorkTrackersForUserPage() {
     driverMeta?.driver_uuid ?? null,
     startDate,
   );
+  // The week's status is read from Supabase above; read it again when the synced row changes.
+  const groupStamp = useWorkTrackerGroupStamp(driverMeta?.driver_uuid ?? null, startDate);
+  useEffect(() => {
+    if (groupStamp) invalidateGroupQueries(queryClient);
+  }, [groupStamp, queryClient]);
   const access = useUserAccess();
   const roles = access.status === "active" ? access.roles : [];
   const canMarkPaid = canMarkGroupPaid({
@@ -106,15 +114,7 @@ export default function WorkTrackersForUserPage() {
   const { data: draftTripCount = 0 } = useQuery({
     queryKey: ["draft-work-trackers-count", userUuid, startDate],
     enabled: showReleaseModal && !!supabase,
-    queryFn: async () => {
-      const result = await fetchWorkTrackersForUserUuidAndStartDate(
-        supabase,
-        userUuid,
-        startDate,
-        false,
-      );
-      return result.workTrackers.filter((row) => row.workTracker.status === "draft").length;
-    },
+    queryFn: async () => (await fetchReleasableDrafts(supabase, userUuid, startDate)).length,
     refetchOnWindowFocus: false,
   });
 

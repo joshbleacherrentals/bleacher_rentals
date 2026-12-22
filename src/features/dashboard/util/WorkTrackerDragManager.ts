@@ -12,6 +12,8 @@ import { createErrorToast } from "@/components/toasts/ErrorToast";
 import { createSuccessToast } from "@/components/toasts/SuccessToast";
 import { moveWorkTracker } from "@/features/dashboard/db/client/db";
 import { canEditWorkTrackerByUuid } from "@/features/workTrackers/db/workTrackerEditAccess";
+import { explainBilledWeekDrag } from "@/features/workTrackers/db/workTrackerBilledWeek";
+import { BILLED_WEEK_DRAG_MESSAGES } from "@/features/workTrackers/logic/workTrackerBilledWeek";
 import { useWorkTrackerDragConfirmStore } from "@/features/workTrackers/state/useWorkTrackerDragConfirmStore";
 
 interface GridInfo {
@@ -187,6 +189,17 @@ class _WorkTrackerDragManager {
 
     // No-op if dropped on same cell
     if (targetBleacherUuid === ctx.sourceBleacherUuid && targetDate === ctx.sourceDate) return;
+
+    // A week that has a QuickBooks bill is locked (docs/specs/work-tracker-billed-week-lock.md).
+    const billedBlock = await explainBilledWeekDrag({
+      driverUuid: ctx.tracker.driverUuid ?? null,
+      sourceDate: ctx.sourceDate,
+      targetDate,
+    });
+    if (billedBlock) {
+      createErrorToast([BILLED_WEEK_DRAG_MESSAGES[billedBlock]]);
+      return;
+    }
 
     const canEdit = await canEditWorkTrackerByUuid(ctx.tracker.workTrackerUuid);
     if (!canEdit) {

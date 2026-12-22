@@ -8,6 +8,7 @@ export const JSON_COLUMNS: Record<string, readonly string[]> = {
   AutoWorkTrackerRuns: ["settings", "result"],
   AutoWorkTrackerRunTrips: ["snapshot"],
   AddressBackfillChanges: ["before", "after"],
+  WorkTrackerLockedEdits: ["changes"],
 };
 
 /** An upload's data with the table's JSON columns parsed. Text that is not valid JSON is left as is. */

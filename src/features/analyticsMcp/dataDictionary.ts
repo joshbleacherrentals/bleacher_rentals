@@ -134,8 +134,9 @@ export const BUSINESS_RULES: BusinessRule[] = [
   },
   {
     topic: "Weekly pay groups",
-    rule: "WorkTrackerGroups = one driver's pay for one Monday–Sunday week (auto-created). status tracks the QuickBooks bill (draft, qbo_bill_creating, qbo_bill_created, qbo_bill_error, no_bill_ready_for_payment = 'Ready for Payment' without a bill). Whether the money actually went out is is_paid, set by hand — use is_paid for 'paid'.",
-    source: "src/features/workTrackers/components/WorkTrackerGroupModal.tsx",
+    rule: "WorkTrackerGroups = one driver's pay for one Monday–Sunday week (auto-created). status tracks the QuickBooks bill (draft, qbo_bill_creating, qbo_bill_created, qbo_bill_error, no_bill_ready_for_payment = 'Ready for Payment' without a bill). Whether the money actually went out is is_paid, set by hand — use is_paid for 'paid'. A week is billed (and ALL its work trackers are locked: nobody edits, deletes, releases or adds to it, except an administrator who unlocks one tracker for one Save with a reason) when qbo_bill_id is set, whatever the status. bill_needs_update = true means such a locked tracker was changed after the bill was made, in a way that touches the bill, and Update Bill has not run since. WorkTrackerLockedEdits records each such unlocked Save. A billed tracker keeps the address it was billed with: when an event's or venue's address it shared is changed, it gets a copy of the old Addresses row, so its pickup/dropoff_address_uuid may then differ from the event's. A billed week whose last tracker was deleted keeps its bill, which Update Bill brings to $0.",
+    source:
+      "src/features/workTrackers/components/WorkTrackerGroupModal.tsx, src/features/workTrackers/logic/workTrackerBilledWeek.ts, supabase/migrations/20261221130000_work_tracker_billed_week_lock.sql",
   },
   {
     topic: "Employee vs contractor",
@@ -492,6 +493,25 @@ export const DATA_DICTIONARY: DataDictionary = {
     columns: {
       status: "QuickBooks bill state — see the Weekly pay groups rule.",
       is_paid: "Set by hand when the money went out. Use this for 'paid'.",
+      qbo_bill_id:
+        "The QuickBooks bill of the week. Set = the week is billed and its work trackers are locked.",
+      bill_needs_update:
+        "True when an administrator changed a locked work tracker after the bill was made, in a way that touches the bill (pay, type, an address, leaving the week, a delete). Cleared by Update Bill.",
+    },
+  },
+  WorkTrackerLockedEdits: {
+    purpose:
+      "One row per Save of a work tracker in a week that has a QuickBooks bill, made by an administrator with a reason (the lock is described under Weekly pay groups).",
+    columns: {
+      work_tracker_uuid:
+        "The work tracker that was changed. It may no longer exist: the Save may have deleted it.",
+      reason: "Why the administrator unlocked it, in their words.",
+      changes:
+        "What the database recorded: a list of {table, op, fields (from/to) or row}. Written by the database, not the app. An address is recorded as pickup_address / dropoff_address, its line of text, not as an id.",
+      bill_changed: "True when the change touches what the QuickBooks bill holds.",
+      closed_at: "Empty while the Save is running.",
+      emailed_at:
+        "When finance@ was emailed about it. Empty = never emailed (the tab was closed or the send failed).",
     },
   },
   WorkTrackerTypes: {

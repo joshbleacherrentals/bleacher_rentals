@@ -128,6 +128,8 @@ export type DriverWithMeta = Tables<"Users"> & {
     week_end: string;
     /** Only the week's driver list reads this; the page and the payment window use useWorkTrackerGroupPaid. */
     is_paid?: boolean;
+    /** An administrator changed a locked work tracker after the bill was made (spec: billed-week lock). */
+    bill_needs_update?: boolean;
   } | null;
 };
 
@@ -169,7 +171,7 @@ export async function fetchDriverWithMetaForWeek(
 
   const { data: workTrackerGroup } = await supabase
     .from("WorkTrackerGroups")
-    .select("id, driver_uuid, status, qbo_bill_id, week_start, week_end")
+    .select("id, driver_uuid, status, qbo_bill_id, week_start, week_end, bill_needs_update")
     .eq("driver_uuid", driver.id)
     .eq("week_start", weekStart)
     .eq("week_end", weekEnd!)

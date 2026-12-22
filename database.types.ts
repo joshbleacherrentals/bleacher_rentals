@@ -2937,14 +2937,14 @@ isOneToOne: false
                   ]
                 },"WorkTrackerGroups": {
                   Row: {
-                    "created_at": string,"driver_uuid": string,"id": string,"is_paid": boolean,"qbo_bill_id": string | null,"status": Database["public"]['Enums']["worktracker_group_status"],"week_end": string,"week_start": string
+                    "bill_needs_update": boolean,"created_at": string,"driver_uuid": string,"id": string,"is_paid": boolean,"qbo_bill_id": string | null,"status": Database["public"]['Enums']["worktracker_group_status"],"week_end": string,"week_start": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"driver_uuid": string,"id"?: string,"is_paid"?: boolean,"qbo_bill_id"?: string | null,"status"?: Database["public"]['Enums']["worktracker_group_status"],"week_end": string,"week_start": string
+                    "bill_needs_update"?: boolean,"created_at"?: string,"driver_uuid": string,"id"?: string,"is_paid"?: boolean,"qbo_bill_id"?: string | null,"status"?: Database["public"]['Enums']["worktracker_group_status"],"week_end": string,"week_start": string
                   }
                   Update: {
-                    "created_at"?: string,"driver_uuid"?: string,"id"?: string,"is_paid"?: boolean,"qbo_bill_id"?: string | null,"status"?: Database["public"]['Enums']["worktracker_group_status"],"week_end"?: string,"week_start"?: string
+                    "bill_needs_update"?: boolean,"created_at"?: string,"driver_uuid"?: string,"id"?: string,"is_paid"?: boolean,"qbo_bill_id"?: string | null,"status"?: Database["public"]['Enums']["worktracker_group_status"],"week_end"?: string,"week_start"?: string
                   }
                   Relationships: [
                     {
@@ -2992,6 +2992,32 @@ isOneToOne: false
       columns: ["work_tracker_uuid"]
 isOneToOne: false
       referencedRelation: "WorkTrackers"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"WorkTrackerLockedEdits": {
+                  Row: {
+                    "bill_changed": boolean,"changes": NonNullable<Json>,"closed_at": string | null,"created_at": string,"edited_by_user_uuid": string,"emailed_at": string | null,"id": string,"reason": string,"work_tracker_uuid": string,"worktracker_group_uuid": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "bill_changed"?: boolean,"changes"?: NonNullable<Json>,"closed_at"?: string | null,"created_at"?: string,"edited_by_user_uuid": string,"emailed_at"?: string | null,"id"?: string,"reason": string,"work_tracker_uuid": string,"worktracker_group_uuid": string
+                  }
+                  Update: {
+                    "bill_changed"?: boolean,"changes"?: NonNullable<Json>,"closed_at"?: string | null,"created_at"?: string,"edited_by_user_uuid"?: string,"emailed_at"?: string | null,"id"?: string,"reason"?: string,"work_tracker_uuid"?: string,"worktracker_group_uuid"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "WorkTrackerLockedEdits_edited_by_user_uuid_fkey"
+      columns: ["edited_by_user_uuid"]
+isOneToOne: false
+      referencedRelation: "Users"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "WorkTrackerLockedEdits_worktracker_group_uuid_fkey"
+      columns: ["worktracker_group_uuid"]
+isOneToOne: false
+      referencedRelation: "WorkTrackerGroups"
       referencedColumns: ["id"]
     }
                   ]
@@ -3211,7 +3237,10 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "address_text_matches":
+            "address_has_other_users":
+{ Args: { "p_address": string }; Returns: boolean
+                           },
+"address_text_matches":
 { Args: { "a_street": string,"a_zip": string,"b_street": string,"b_zip": string }; Returns: boolean
                            },
 "address_zip_index":
@@ -3247,6 +3276,9 @@ isOneToOne: false
                            },
 "backfill_first_installment_on_signing":
 { Args: Record<PropertyKey, never>; Returns: number
+                           },
+"billed_work_trackers_using_address":
+{ Args: { "p_address": string }; Returns: (string)[]
                            },
 "bleacher_change_reason_label":
 { Args: { "code": string }; Returns: string
@@ -3343,6 +3375,9 @@ isOneToOne: false
 "is_work_tracker_finished":
 { Args: { "tracker": Omit<Database["public"]['Tables']["WorkTrackers"]['Row'], Database["public"]['Tables']["WorkTrackers"]['ComputedFields']> }; Returns: boolean
                            },
+"keep_billed_address":
+{ Args: { "p_old": Omit<Database["public"]['Tables']["Addresses"]['Row'], Database["public"]['Tables']["Addresses"]['ComputedFields']>,"p_trackers": (string)[] }; Returns: undefined
+                           },
 "mark_contact_emails_pulled":
 { Args: { "p_address": string,"p_contact": string }; Returns: boolean
                            },
@@ -3391,6 +3426,9 @@ isOneToOne: false
 "recompute_quote_hashes":
 { Args: { "p_event_id": string }; Returns: undefined
                            },
+"record_locked_edit":
+{ Args: { "p_bill_changed": boolean,"p_change": Json,"p_unlock": string }; Returns: undefined
+                           },
 "refresh_work_tracker_event_links":
 { Args: { "tracker_ids": (string)[] }; Returns: undefined
                            },
@@ -3413,6 +3451,24 @@ isOneToOne: false
                            },
 "user_shares_zone_with_driver":
 { Args: { "p_driver_uuid": string }; Returns: boolean
+                           },
+"work_tracker_address_line":
+{ Args: { "p_city": string,"p_state": string,"p_street": string,"p_zip": string }; Returns: string
+                           },
+"work_tracker_address_text":
+{ Args: { "p_address": string }; Returns: string
+                           },
+"work_tracker_group_is_billed":
+{ Args: { "p_group": string }; Returns: boolean
+                           },
+"work_tracker_is_in_billed_week":
+{ Args: { "p_tracker": string }; Returns: boolean
+                           },
+"work_tracker_open_unlock":
+{ Args: { "p_tracker": string }; Returns: string
+                           },
+"work_tracker_week_is_billed":
+{ Args: { "p_date": string,"p_driver": string }; Returns: boolean
                            }
           }
           Enums: {

@@ -6,7 +6,23 @@ vi.mock("@/components/providers/SystemProvider", async () => {
   return { db: new Kysely<any>({ dialect: new SqliteDialect({ database: {} as any }) }) };
 });
 
-import { ownedAddressWrites, type PickedAddress } from "./saveOwnedAddress";
+const stored = vi.hoisted(() => ({
+  trackers: [] as object[],
+  groups: [] as object[],
+  references: [] as object[],
+  execute: vi.fn(),
+}));
+vi.mock("@/lib/powersync/typedQuery", () => ({
+  expect: () => ({}),
+  typedExecute: stored.execute,
+  typedGetAll: async (query: { sql: string }) => {
+    if (query.sql.includes('"WorkTrackerGroups"')) return stored.groups;
+    if (query.sql.includes("union all")) return stored.references;
+    return stored.trackers;
+  },
+}));
+
+import { ownedAddressWrites, saveOwnedAddress, type PickedAddress } from "./saveOwnedAddress";
 
 const DRIVER = { table: "Drivers" as const, id: "d1" };
 
@@ -59,5 +75,60 @@ describe("ownedAddressWrites", () => {
     const writes = ownedAddressWrites({ table: "Events", id: "e1" }, null, PICKED, "new");
     expect(writes[1].sql).toMatch(/^update "Events" set "address_uuid" = \? where "id" = \?$/);
     expect(writes[1].parameters).toEqual(["new", "e1"]);
+  });
+});
+
+describe("saveOwnedAddress and a week with a QuickBooks bill", () => {
+  const EVENT = { table: "Events" as const, id: "e1" };
+  const tracker = (date: string) => ({
+    driver_uuid: "d1",
+    date,
+    pickup_address_uuid: "a1",
+    dropoff_address_uuid: null,
+  });
+  const billedWeek = { id: "g1", driver_uuid: "d1", week_start: "2026-12-28" };
+  const reset = (over: Partial<Pick<typeof stored, "trackers" | "groups" | "references">>) => {
+    Object.assign(stored, { trackers: [], groups: [], references: [] }, over);
+    stored.execute.mockClear();
+  };
+
+  // The database refuses that write at upload, so saying "saved" here would not be true.
+  it("refuses the address only a billed week's work tracker uses", async () => {
+    reset({ trackers: [tracker("2026-12-29")], groups: [billedWeek], references: [{ id: "a1" }] });
+    await expect(saveOwnedAddress(EVENT, "a1", PICKED)).rejects.toThrow(/QuickBooks bill/);
+    expect(stored.execute).not.toHaveBeenCalled();
+  });
+
+  // The database keeps the billed tracker's own copy.
+  it("saves an address an event uses too", async () => {
+    reset({
+      trackers: [tracker("2026-12-29")],
+      groups: [billedWeek],
+      references: [{ id: "a1" }, { id: "a1" }],
+    });
+    await saveOwnedAddress(EVENT, "a1", PICKED);
+    expect(stored.execute).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves an address a tracker of an open week uses too", async () => {
+    reset({
+      trackers: [tracker("2026-12-29"), tracker("2027-01-05")],
+      groups: [billedWeek],
+      references: [{ id: "a1" }, { id: "a1" }],
+    });
+    await saveOwnedAddress(EVENT, "a1", PICKED);
+    expect(stored.execute).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves an address no billed week uses", async () => {
+    reset({ trackers: [tracker("2027-01-05")], references: [{ id: "a1" }] });
+    await saveOwnedAddress(EVENT, "a1", PICKED);
+    expect(stored.execute).toHaveBeenCalledTimes(1);
+  });
+
+  it("adds a first address without looking for a lock", async () => {
+    reset({});
+    await saveOwnedAddress(EVENT, null, PICKED);
+    expect(stored.execute).toHaveBeenCalledTimes(2);
   });
 });

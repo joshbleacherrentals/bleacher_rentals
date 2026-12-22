@@ -17,6 +17,8 @@ import { MarkPaidButton } from "./MarkPaidButton";
 import { useWorkTrackerGroupPaid } from "../hooks/useWorkTrackerGroupPaid";
 import { canMarkGroupPaid } from "../util/workTrackerPageAccess";
 import { invalidateGroupQueries } from "../util/invalidateGroupQueries";
+import { billNeedsUpdate } from "../logic/workTrackerBilledWeek";
+import { setWorkTrackerGroupStatus } from "../db/setWorkTrackerGroupStatus";
 import { Database } from "../../../../database.types";
 import { useUserAccess } from "@/features/userAccess/client";
 import { canAccessPath } from "@/features/userAccess/accessConfig";
@@ -32,6 +34,7 @@ type WorkTrackerGroupModalProps = {
     id: string;
     status: Database["public"]["Enums"]["worktracker_group_status"];
     qbo_bill_id: string | null;
+    bill_needs_update?: boolean;
   } | null;
 };
 
@@ -233,12 +236,7 @@ export function WorkTrackerGroupModal({
     setIsProcessing(true);
     try {
       if (workTrackerGroupId) {
-        const { error: updateError } = await supabase
-          .from("WorkTrackerGroups")
-          .update({ status: "no_bill_ready_for_payment" })
-          .eq("id", workTrackerGroupId);
-
-        if (updateError) throw new Error(updateError.message);
+        await setWorkTrackerGroupStatus(supabase, workTrackerGroupId, "no_bill_ready_for_payment");
 
         await invalidateGroupQueries(queryClient);
 
@@ -259,12 +257,7 @@ export function WorkTrackerGroupModal({
     setIsProcessing(true);
     try {
       if (workTrackerGroupId) {
-        const { error: updateError } = await supabase
-          .from("WorkTrackerGroups")
-          .update({ status: "draft" })
-          .eq("id", workTrackerGroupId);
-
-        if (updateError) throw new Error(updateError.message);
+        await setWorkTrackerGroupStatus(supabase, workTrackerGroupId, "draft");
 
         await invalidateGroupQueries(queryClient);
 
@@ -318,7 +311,8 @@ export function WorkTrackerGroupModal({
 
       setCurrentStatus("qbo_bill_created");
       createSuccessToast([
-        `Bill created successfully!`,
+        // A week that already has a bill has that one updated, never a second one made.
+        `Bill ${data.updated ? "updated" : "created"} successfully!`,
         `${driverName} - $${totalAmount.toFixed(2)}`,
         `Bill #${billNumber}`,
       ]);
@@ -386,6 +380,17 @@ export function WorkTrackerGroupModal({
           </div>
         ) : (
           <div className="py-4 space-y-6">
+            {/* A locked work tracker of this week was changed after the bill was made */}
+            {billNeedsUpdate(currentStatus, groupData?.bill_needs_update) && (
+              <div
+                className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+                data-testid="bill-needs-update-notice"
+              >
+                A work tracker of this week was changed after the bill was made. Press Update Bill
+                so the bill matches.
+              </div>
+            )}
+
             {/* Show Bill Preview if bill created */}
             {currentStatus === "qbo_bill_created" && groupData?.qbo_bill_id && (
               <QboBillPreview
@@ -540,8 +545,10 @@ export function WorkTrackerGroupModal({
                     {isProcessing ? (
                       <>
                         <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                        Creating Bill...
+                        {groupData?.qbo_bill_id ? "Updating Bill..." : "Creating Bill..."}
                       </>
+                    ) : groupData?.qbo_bill_id ? (
+                      "Update QuickBooks Bill"
                     ) : (
                       "Create QuickBooks Bill"
                     )}
