@@ -13,7 +13,12 @@ import { quoteText } from "./quoteStrings";
 import { LineItemDescription } from "../components/LineItemDescription";
 import { ChecksPayableBox } from "./ChecksPayableBox";
 import { isInvoiceStatus } from "../utils/isInvoiceStatus";
-import { PaidInFullNote, QuoteCtaButton, type QuoteNextStepProps } from "./QuoteNextStep";
+import {
+  NothingDueNote,
+  PaidInFullNote,
+  QuoteCtaButton,
+  type QuoteNextStepProps,
+} from "./QuoteNextStep";
 
 /**
  * Server component — renders the quote as HTML for the public page.
@@ -43,6 +48,23 @@ export function QuotePublicView({
     : s.quoteNumber(data.quoteNumber);
   const formatMoney = (cents: number) => formatQuoteMoney(cents, currency, language);
   const formatDate = (d: string) => formatQuoteDate(d, language);
+  // Someone may pay by cheque or wire from this page alone, so it lists only what is still owed.
+  const hasPaid = data.paidCents !== 0;
+  const owedInstallments = data.paymentSchedule.flatMap((p, i) =>
+    p.status === "paid"
+      ? []
+      : [
+          {
+            owedCents: p.amountCents - p.allocatedCents,
+            label:
+              i === 0
+                ? s.dueNow
+                : i === data.paymentSchedule.length - 1
+                  ? s.finalDueOn(formatDate(p.dueDate))
+                  : s.dueOn(formatDate(p.dueDate)),
+          },
+        ],
+  );
 
   return (
     <div className="max-w-4xl mx-auto py-8 px-4">
@@ -115,6 +137,11 @@ export function QuotePublicView({
             {cta?.kind === "paid" && (
               <div className="mt-3">
                 <PaidInFullNote language={language} />
+              </div>
+            )}
+            {cta?.kind === "upToDate" && cta.nextDueDate && (
+              <div className="mt-3">
+                <NothingDueNote until={cta.nextDueDate} language={language} />
               </div>
             )}
             {(cta?.kind === "approve" || cta?.kind === "pay") && (
@@ -249,28 +276,27 @@ export function QuotePublicView({
               </div>
 
               {/* Payment schedule under totals */}
-              {data.paymentSchedule.length > 0 && (
+              {(data.paymentSchedule.length > 0 || hasPaid) && (
                 <div className="mt-4 space-y-2 text-sm">
-                  {data.paymentSchedule.map((p, i) => {
-                    const isFirst = i === 0;
-                    const isLast = i === data.paymentSchedule.length - 1;
-                    const label = isFirst
-                      ? s.dueNow
-                      : isLast
-                        ? s.finalDueOn(formatDate(p.dueDate))
-                        : s.dueOn(formatDate(p.dueDate));
-                    return (
-                      <div key={i} className="flex justify-between">
-                        <span>{label}</span>
-                        <span className="font-medium">{formatMoney(p.amountCents)}</span>
-                      </div>
-                    );
-                  })}
+                  {hasPaid && (
+                    <div className="flex justify-between text-green-700">
+                      <span>{s.totalPaid}</span>
+                      <span className="font-medium">{formatMoney(-data.paidCents)}</span>
+                    </div>
+                  )}
+                  {owedInstallments.map(({ label, owedCents }, i) => (
+                    <div key={i} className="flex justify-between">
+                      <span>{label}</span>
+                      <span className="font-medium">{formatMoney(owedCents)}</span>
+                    </div>
+                  ))}
                   <div className="flex justify-between font-bold border-t pt-2">
                     <span>{s.remainingBalance}</span>
-                    <span>{formatMoney(data.totalCents)}</span>
+                    <span>{formatMoney(data.remainingCents)}</span>
                   </div>
-                  <p className="text-xs text-gray-400 mt-1">{s.convenienceFeesNote}</p>
+                  {data.remainingCents > 0 && (
+                    <p className="text-xs text-gray-400 mt-1">{s.convenienceFeesNote}</p>
+                  )}
                 </div>
               )}
 

@@ -18,6 +18,7 @@ import { quoteText, paymentMethodLabel, statusLabel } from "./quoteStrings";
 import { allocatePayments } from "../utils/allocatePayments";
 import { currencySymbol } from "../utils/formatMoney";
 import { computeAmountDue } from "../utils/computeAmountDue";
+import { todayDate } from "./quoteCta";
 
 type PaymentHistoryRow = {
   id: string;
@@ -32,10 +33,6 @@ type PaymentHistoryRow = {
   paid_at: string | null;
   created_at: string;
 };
-
-function todayDate(): string {
-  return new Date().toISOString().split("T")[0];
-}
 
 /**
  * Sends the person to Stripe Checkout. Inside the invoice page's frame (`embedded`) Stripe's page
@@ -146,6 +143,10 @@ export function PayInvoiceTab({
     [allocation],
   );
 
+  const nextDue = data.paymentSchedule.find((i) => allocationById.get(i.id)?.status !== "paid");
+  const upToDateUntil =
+    paidCents > 0 && nextDue && nextDue.dueDate > today ? nextDue.dueDate : null;
+
   // Custom amount in cents
   const customCents = Math.round((parseFloat(customAmountInput) || 0) * 100);
   const payAmountCents = useCustomAmount ? customCents : defaultPayCents;
@@ -248,7 +249,9 @@ export function PayInvoiceTab({
           {/* Amount Due Card */}
           <div className="bg-white border rounded-lg p-6">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="font-semibold text-lg">{s.amountDue}</h3>
+              <h3 className="font-semibold text-lg">
+                {upToDateUntil ? s.remainingBalance : s.amountDue}
+              </h3>
               <span className="text-2xl font-bold text-[#405daa]">
                 {formatMoney(remainingCents)}
               </span>
@@ -261,6 +264,14 @@ export function PayInvoiceTab({
               </div>
             ) : (
               <>
+                {/* The deposit is in and the rest is for later: say so, before the form to pay early. */}
+                {upToDateUntil && (
+                  <div className="bg-green-50 border border-green-200 rounded-lg p-3 mb-4 flex items-center gap-2 text-sm text-green-800">
+                    <CheckCircle className="w-4 h-4 shrink-0" />
+                    {s.nothingDueUntil(formatDate(upToDateUntil))}
+                  </div>
+                )}
+
                 {/* Overdue summary */}
                 {hasSchedule && overdueOwedCents > 0 && (
                   <div className="bg-red-50 border border-red-200 rounded-lg p-3 mb-4 text-sm text-red-800">
@@ -381,7 +392,7 @@ export function PayInvoiceTab({
                   const isFirst = i === 0;
                   const isLast = i === data.paymentSchedule.length - 1;
                   let label = s.dueOn(formatDate(inst.dueDate));
-                  if (isFirst) label = s.dueNow;
+                  if (isFirst && !isPaid) label = s.dueNow;
                   else if (isLast) label = s.finalDueOn(formatDate(inst.dueDate));
 
                   return (

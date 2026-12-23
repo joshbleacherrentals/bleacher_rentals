@@ -165,6 +165,10 @@ export const quoteStrings = {
   },
   amountDue: { en: "Amount Due", fr: "Montant dû" },
   paidInFull: { en: "Paid in Full", fr: "Payé en totalité" },
+  nothingDueUntil: {
+    en: (date: string) => `Nothing due until ${date}`,
+    fr: (date: string) => `Rien à payer avant le ${date}`,
+  },
   // Rendered after the due amount, which is bolded on its own:
   //   "<b>$500.00</b> is due based on your payment schedule."
   dueNoticeSuffix: {
