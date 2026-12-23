@@ -23,6 +23,21 @@ test.describe("Changelog (admin)", () => {
     await expect(page).toHaveURL(/\/changelog\/1\.16\.0#mark-paid$/);
   });
 
+  test("a release stays unread until it is opened", async ({ page }) => {
+    await page.goto("/changelog");
+    // Someone who never looked gets only the newest one marked.
+    const unread = page.getByTestId("release-unread");
+    await expect(unread).toHaveCount(1);
+    await page.reload();
+    await expect(unread).toHaveCount(1);
+
+    await page.getByTestId("release-feed").getByRole("link").filter({ has: unread }).click();
+    await expect(page.getByTestId("release-page")).toBeVisible();
+    await page.goBack();
+    await expect(page.getByTestId("release-feed")).toBeVisible();
+    await expect(unread).toHaveCount(0);
+  });
+
   test("unread indicator clears after visiting and stays cleared", async ({ page }) => {
     // Land somewhere else first so the sidebar renders without marking as read.
     await page.goto("/dashboard");

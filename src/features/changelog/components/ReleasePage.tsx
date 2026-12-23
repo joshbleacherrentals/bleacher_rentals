@@ -10,6 +10,7 @@ import {
 import type { Release, ReleaseChange } from "../releases/types";
 import { AreaTag } from "./AreaTag";
 import { ChangeLogMarkdown } from "./ChangeLogMarkdown";
+import { MarkReleaseOpened } from "./MarkReleaseOpened";
 import { ReleaseContents } from "./ReleaseContents";
 import { ReleaseDate } from "./ReleaseDate";
 
@@ -24,6 +25,7 @@ export function ReleasePage({ release, basePath }: { release: Release; basePath:
       className="h-full overflow-auto p-4 motion-safe:scroll-smooth sm:p-6"
       data-testid="release-page"
     >
+      <MarkReleaseOpened version={release.version} />
       <div className="mx-auto max-w-5xl">
         <PageHeaderWithBreadCrumbs
           crumbs={[{ label: "What's new", href: basePath }, { label: release.title }]}

@@ -4,8 +4,9 @@ import { useMemo } from "react";
 import { db } from "@/components/providers/SystemProvider";
 import { expect, useTypedQuery } from "@/lib/powersync/typedQuery";
 import { releaseDay } from "../releases/releaseList";
+import type { ReleaseRow } from "../util/unreadReleases";
 
-type Row = { version: string | null; released_at: string | null };
+const NO_ROWS: ReleaseRow[] = [];
 
 /**
  * The day each version reached this environment, as YYYY-MM-DD. The deploy writes it
@@ -16,7 +17,7 @@ export function useReleaseDates() {
     () => db.selectFrom("ChangeLog").select(["version", "released_at"]).compile(),
     [],
   );
-  const { data, isLoading } = useTypedQuery(compiled, expect<Row>());
+  const { data, isLoading } = useTypedQuery(compiled, expect<ReleaseRow>());
 
   const dates = useMemo(() => {
     const days = new Map<string, string>();
@@ -27,5 +28,5 @@ export function useReleaseDates() {
     return days;
   }, [data]);
 
-  return { dates, isLoading };
+  return { dates, rows: data ?? NO_ROWS, isLoading };
 }

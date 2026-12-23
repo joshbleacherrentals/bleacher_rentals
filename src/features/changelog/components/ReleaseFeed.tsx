@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { ChevronRight, Search } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
-import { useCurrentUser } from "@/hooks/db/useCurrentUser";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { markChangelogRead } from "../db/markChangelogRead";
 import { useReleaseDates } from "../hooks/useReleaseDates";
+import { useUnreadReleases } from "../hooks/useUnreadReleases";
 import { AREAS, type AreaKey } from "../releases/areas";
 import {
   areasOf,
@@ -35,15 +35,11 @@ export function ReleaseFeed({
   releases: ListedRelease[];
   basePath: string;
 }) {
-  const releases = withReleaseDates(written, useReleaseDates());
-  const userUuid = useCurrentUser().data?.[0]?.id;
+  const released = useReleaseDates();
+  const releases = withReleaseDates(written, released);
+  const { unread, markAllRead } = useUnreadReleases(released.rows);
   const [area, setArea] = useState<AreaKey | null>(null);
   const [search, setSearch] = useState("");
-
-  // Opening the page marks everything up to now as seen, which clears the "New" badge.
-  useEffect(() => {
-    if (userUuid) void markChangelogRead(userUuid);
-  }, [userUuid]);
 
   const filtering = area !== null || search.trim() !== "";
   const shown = filterReleases(releases, { area, search });
@@ -51,7 +47,17 @@ export function ReleaseFeed({
   return (
     <main className="h-full overflow-auto p-4 sm:p-6" data-testid="release-feed">
       <div className="mx-auto max-w-3xl">
-        <PageHeader title="What's new" subtitle="Everything that changed in Dash, newest first." />
+        <PageHeader
+          title="What's new"
+          subtitle="Everything that changed in Dash, newest first."
+          action={
+            releases.some((release) => unread.has(release.version)) && (
+              <Button variant="outline" size="sm" className="cursor-pointer" onClick={markAllRead}>
+                Mark all as read
+              </Button>
+            )
+          }
+        />
 
         <label className="relative mb-3 block">
           <span className="sr-only">Search the releases</span>
@@ -87,13 +93,14 @@ export function ReleaseFeed({
         )}
 
         {filtering ? (
-          <ReleaseCards releases={shown} basePath={basePath} withChanges />
+          <ReleaseCards releases={shown} unread={unread} basePath={basePath} withChanges />
         ) : (
           groupByMonth(shown).map(({ month, releases: inMonth }, index) => (
             <Month
               key={month}
               month={month}
               releases={inMonth}
+              unread={unread}
               basePath={basePath}
               startsOpen={index < OPEN_MONTHS}
             />
@@ -107,15 +114,18 @@ export function ReleaseFeed({
 function Month({
   month,
   releases,
+  unread,
   basePath,
   startsOpen,
 }: {
   month: string;
   releases: ListedRelease[];
+  unread: Set<string>;
   basePath: string;
   startsOpen: boolean;
 }) {
   const [all, setAll] = useState(releases.length <= FIRST_IN_MONTH + 1);
+  const unreadCount = releases.filter((release) => unread.has(release.version)).length;
   return (
     <details open={startsOpen} className="group/month mb-4">
       <summary className="mb-2 flex cursor-pointer list-none items-center gap-1.5 rounded-md py-1 text-sm font-semibold text-gray-900 hover:text-lightBlue focus-visible:ring-2 focus-visible:ring-lightBlue focus-visible:outline-none [&::-webkit-details-marker]:hidden">
@@ -127,9 +137,16 @@ function Month({
         <span className="font-normal text-gray-500">
           {releases.length} {releases.length === 1 ? "release" : "releases"}
         </span>
+        {unreadCount > 0 && (
+          <span className="flex items-center gap-1.5 pl-1 font-normal text-blue-600">
+            <UnreadDot />
+            {unreadCount} unread
+          </span>
+        )}
       </summary>
       <ReleaseCards
         releases={all ? releases : releases.slice(0, FIRST_IN_MONTH)}
+        unread={unread}
         basePath={basePath}
       />
       {!all && (
@@ -147,10 +164,12 @@ function Month({
 
 function ReleaseCards({
   releases,
+  unread,
   basePath,
   withChanges = false,
 }: {
   releases: ListedRelease[];
+  unread: Set<string>;
   basePath: string;
   /** Also a line for each change, which opens the release at that change. */
   withChanges?: boolean;
@@ -175,6 +194,12 @@ function ReleaseCards({
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold text-darkBlue group-hover:text-lightBlue">
                   {release.title}
+                  {unread.has(release.version) && (
+                    <span className="ml-2 inline-block align-middle" data-testid="release-unread">
+                      <UnreadDot />
+                      <span className="sr-only">Unread</span>
+                    </span>
+                  )}
                 </span>
                 <span className="mt-0.5 block text-sm text-gray-700">{release.blurb}</span>
                 {!withChanges && (
@@ -211,6 +236,9 @@ function ReleaseCards({
     </ul>
   );
 }
+
+/** The same dot as next to "What's New" in the sidebar. */
+const UnreadDot = () => <span className="block size-2 rounded-full bg-blue-600" aria-hidden />;
 
 function AreaPill({ label, on, onClick }: { label: string; on: boolean; onClick: () => void }) {
   return (
