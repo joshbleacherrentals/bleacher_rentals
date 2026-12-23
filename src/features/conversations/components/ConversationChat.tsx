@@ -44,6 +44,7 @@ import { ChatComposer } from "./ChatComposer";
 import { ChatReplyPreview } from "./ChatReplyPreview";
 import { replyQuotePreview } from "./MessageReplyQuote";
 import { ScrollToBottomButton } from "./ScrollToBottomButton";
+import { TypingLine } from "./TypingLine";
 
 import { cn } from "@/lib/utils";
 import { AppTooltip } from "@/components/AppTooltip";
@@ -658,7 +659,7 @@ function Chat({ conversation, className, showConversationActions = false }: Prop
       </div>
 
       <div className="relative flex-1 min-h-0">
-        <div ref={scrollContainerRef} className="absolute inset-0 overflow-y-auto py-3">
+        <div ref={scrollContainerRef} className="absolute inset-0 overflow-y-auto pt-3">
           <MessageFeed
             messages={messages}
             dividerId={dividerId}
@@ -681,26 +682,6 @@ function Chat({ conversation, className, showConversationActions = false }: Prop
             onJump={jumpToMessage}
           />
 
-          {typingNames.length > 0 && (
-            <div className="flex items-center gap-2 px-4 pt-2 text-xs text-gray-500 italic">
-              <div className="flex gap-0.5">
-                <span
-                  className="animate-bounce size-1.5 rounded-full bg-gray-400"
-                  style={{ animationDelay: "0ms" }}
-                />
-                <span
-                  className="animate-bounce size-1.5 rounded-full bg-gray-400"
-                  style={{ animationDelay: "150ms" }}
-                />
-                <span
-                  className="animate-bounce size-1.5 rounded-full bg-gray-400"
-                  style={{ animationDelay: "300ms" }}
-                />
-              </div>
-              {typingNames.join(", ")} {typingNames.length === 1 ? "is" : "are"} typing…
-            </div>
-          )}
-
           <div ref={bottomRef} />
         </div>
 
@@ -708,6 +689,8 @@ function Chat({ conversation, className, showConversationActions = false }: Prop
           <ScrollToBottomButton unreadCount={unreadCount} onClick={handleScrollToBottom} />
         )}
       </div>
+
+      <TypingLine names={typingNames} />
 
       {canWrite && editingMessageId ? (
         <ChatComposer
