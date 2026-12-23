@@ -2,12 +2,12 @@
 --
 -- Spec: docs/specs/work-tracker-billed-week-lock.md (D25, amends D3)
 --
--- 20261221130000 refused every write of the driver on a tracker of a billed week. The mobile app
+-- 20261224130000 refused every write of the driver on a tracker of a billed week. The mobile app
 -- (br_driver) uploads up to 500 queued writes as one batch and, on a refusal (42501), drops the
 -- whole batch, so accepting one old trip could silently lose inspections, photo rows and damage
 -- reports queued after it. The guard now lets the tracker's own driver write what the app writes.
 --
--- The function is that of 20261221130000 with one branch added after the Bill of Lading exception.
+-- The function is that of 20261224130000 with one branch added after the Bill of Lading exception.
 -- The office is judged as before, and so is a delete or an insert. The trigger is unchanged.
 
 CREATE OR REPLACE FUNCTION public.guard_work_tracker_billed_week()

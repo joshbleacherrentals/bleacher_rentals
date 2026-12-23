@@ -29,6 +29,7 @@ declare
     'avatar_image_url',
     'expo_push_token',
     'changelog_last_read_at',
+    'changelog_announcement_seen',
     'inspection_queue_last_seen_at'
   ];
 begin

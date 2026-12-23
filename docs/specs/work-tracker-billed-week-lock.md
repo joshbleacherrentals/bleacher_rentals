@@ -219,7 +219,7 @@ review; amends D3).
   and its moments, links the inspections, sets the bleacher actually taken and its reason, and
   writes the Bill of Lading number. None of it is on the bill. Everything else, and everybody
   else, is judged as in D3.
-- Migration: `20261223130000_work_tracker_billed_week_driver_status.sql`.
+- Migration: `20261224150000_work_tracker_billed_week_driver_status.sql`.
 
 ## 2. Research findings (checked 2026-12-21 on the code and the migrations)
 
@@ -282,9 +282,9 @@ the Monday of that date has a non-empty `qbo_bill_id`. The same test is written 
 the database is the gate and the app only shows it: a SQL helper (§3.2) and a TypeScript function
 (§3.3). Both read only `driver_uuid`, `date` and the group's `qbo_bill_id`.
 
-### 3.2 Database: `supabase/migrations/20261221130000_work_tracker_billed_week_lock.sql`
+### 3.2 Database: `supabase/migrations/20261224130000_work_tracker_billed_week_lock.sql`
 
-One migration (the latest is `20261221120000`; renumber if `develop` moves). No data copy.
+One migration (numbered after the newest one on `main`; renumber if `develop` moves). No data copy.
 
 **New table `WorkTrackerLockedEdits`: one row per unlocked Save.**
 
@@ -544,7 +544,7 @@ Order: the SQL tests first (red), then the migration, then the logic and the app
 Counted: 14, over the usual 10, because the lock, its unlock record and its email are one logic
 that cannot be cut without leaving a hole (the same reason as in the earlier specs).
 
-1. `supabase/migrations/20261221130000_work_tracker_billed_week_lock.sql`
+1. `supabase/migrations/20261224130000_work_tracker_billed_week_lock.sql`
 2. `src/features/workTrackers/logic/workTrackerBilledWeek.ts` (new)
 3. `src/features/workTrackers/hooks/useWorkTrackerWeekBilled.ts` (new)
 4. `src/features/workTrackers/db/workTrackerLockedEdit.ts` (new)

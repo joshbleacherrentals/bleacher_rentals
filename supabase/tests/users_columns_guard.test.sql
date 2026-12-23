@@ -1,6 +1,6 @@
 -- ============================================================================
 -- Tests for the column guard on Users: nobody gives themselves a role
--- Migration: 20261223120000_guard_users_columns.sql
+-- Migration: 20261224140000_guard_users_columns.sql
 -- ============================================================================
 --   psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
 --     -v ON_ERROR_STOP=1 -f supabase/tests/users_columns_guard.test.sql
@@ -114,6 +114,7 @@ SELECT lives_ok(
   $q$UPDATE public."Users"
         SET first_name = 'New', last_name = 'Name', phone = '555', avatar_image_url = 'a.png',
             expo_push_token = 'token', changelog_last_read_at = now(),
+            changelog_announcement_seen = '1.52.0',
             inspection_queue_last_seen_at = now()
       WHERE clerk_user_id = 'clerk_ug_plain'$q$,
   'their own name, phone, avatar, push token and read stamps still save');

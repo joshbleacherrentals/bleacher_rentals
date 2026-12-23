@@ -1,6 +1,6 @@
 -- ============================================================================
 -- Tests for the addresses of a work tracker in a week that has a QuickBooks bill
--- Migration: 20261221130000_work_tracker_billed_week_lock.sql
+-- Migration: 20261224130000_work_tracker_billed_week_lock.sql
 -- Spec:      docs/specs/work-tracker-billed-week-lock.md (D17, D18)
 -- ============================================================================
 --   psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \

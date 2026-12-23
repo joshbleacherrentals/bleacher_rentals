@@ -1,6 +1,6 @@
 -- ============================================================================
 -- Tests for the lock of a week that has a QuickBooks bill
--- Migration: 20261221130000_work_tracker_billed_week_lock.sql
+-- Migration: 20261224130000_work_tracker_billed_week_lock.sql
 -- Spec:      docs/specs/work-tracker-billed-week-lock.md
 -- ============================================================================
 --   psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
@@ -17,7 +17,7 @@
 --     change touches what the bill holds;
 --   * a Bill of Lading write (bol_number, updated_at) is the one exception for the office;
 --   * the tracker's own driver also changes its status and links its inspections (D25,
---     20261223130000_work_tracker_billed_week_driver_status.sql);
+--     20261224150000_work_tracker_billed_week_driver_status.sql);
 --   * the group of a week with a bill cannot be deleted, detached from its bill, or moved to
 --     another driver or week;
 --   * nobody calls record_locked_edit directly: only the guards write the record;
