@@ -7,6 +7,8 @@ import { Tile, DamageSeverity } from "../ui/Tile";
 import { computeDamageOverlayRanges, type DamageOverlayRange } from "../util/damageOverlayRanges";
 import { FirstCellNotPinned } from "../ui/event/FirstCellNotPinned";
 import { PinnableSection } from "../ui/event/PinnableSection";
+import { attachDepositCoin } from "../ui/event/attachDepositCoin";
+import { stripeInnerHeight } from "../util/depositCoinPlacement";
 import { CELL_WIDTH } from "../values/constants";
 import { CellEditor } from "../util/CellEditor";
 import { Graphics } from "pixi.js";
@@ -27,6 +29,7 @@ import {
 } from "@/features/workTrackers/util/createWorkTrackerDraft";
 import { usePermissionsStore } from "@/features/userAccess/state/usePermissionsStore";
 import { createErrorToast } from "@/components/toasts/ErrorToast";
+import { DELETED_ROW_MESSAGE, isReadOnlyRow } from "../util/deletedRow";
 
 /**
  * CellRenderer for the main scrollable grid area
@@ -507,6 +510,7 @@ export class MainGridCellRenderer implements ICellRenderer {
               this.baker,
               spanWidth,
               isAccessible,
+              stripeInnerHeight(ov.height),
             );
             label.position.set(4, ov.topOffset + 4);
             labelWrapper.addChild(label);
@@ -517,6 +521,19 @@ export class MainGridCellRenderer implements ICellRenderer {
             labelWrapper.mask = stripeMask;
             labelWrapper.zIndex = ov.zIndex * 2 + 1;
             parent.addChild(labelWrapper);
+
+            // The deposit coin of an event that shares its cell with others: live, above its own
+            // label, and kept inside the event's own stripe.
+            attachDepositCoin({
+              owner: parent,
+              span: eventInfo.span,
+              baker: this.baker,
+              availableWidth: spanWidth,
+              isAccessible,
+              origin: { x: 4, y: ov.topOffset + 4 },
+              innerHeight: stripeInnerHeight(ov.height),
+              zIndex: ov.zIndex * 2 + 1.5,
+            });
           }
         }
       }
@@ -749,7 +766,8 @@ export class MainGridCellRenderer implements ICellRenderer {
     const bleacher = this.latestBleachersByUuid.get(bleacherUuid) ?? this.bleachers[rowIndex];
     const date = this.dates[columnIndex];
 
-    if (!bleacher || !date) return false;
+    // A deleted row is refused by handleLoadBlock, which the caller falls back to.
+    if (!bleacher || !date || isReadOnlyRow(bleacher)) return false;
 
     // Empty means "no work tracker on this date". A cell that only holds an event is still
     // empty — that is the main case, since the event is where the POC gets copied from.
@@ -791,6 +809,11 @@ export class MainGridCellRenderer implements ICellRenderer {
     const date = this.dates[columnIndex];
 
     if (!bleacher || !date) return;
+
+    if (isReadOnlyRow(bleacher)) {
+      createErrorToast([DELETED_ROW_MESSAGE]);
+      return;
+    }
 
     // Find existing block for this date (exact match)
     const existingBlock = bleacher.blocks.find((b) => b.date === date);

@@ -15,6 +15,8 @@ import {
 import { buildSolve, pairsToLookUp, type UnplacedReason } from "./buildSolve";
 import { readSolve } from "./fromSolve";
 import { withoutDuplicates } from "./duplicates";
+import { withoutBilledWeeks } from "./billedWeeks";
+import { fetchBilledWeekKeys } from "@/features/workTrackers/db/workTrackerBilledWeek";
 import { loadPlanningInputs } from "./loadInputs";
 import { pairKey, type Pair, type RoadLeg } from "./roadTimes";
 import { callSolve, type SolveResponse } from "./solveContract";
@@ -33,6 +35,11 @@ export type PlanWeekResult = {
   bleachers: number;
   /** Trips left out because a work tracker already makes them (re-run protection). */
   alreadyPlanned: number;
+  /**
+   * Trips left out because the driver's week already has a QuickBooks bill, which locks the week
+   * (docs/specs/work-tracker-billed-week-lock.md). Absent in runs made before the lock.
+   */
+  inBilledWeeks?: number;
   unplaced: { reason: UnplacedReason }[];
   /** Where the run's road legs came from. */
   road: { google: number; cached: number; estimated: number };
@@ -155,7 +162,13 @@ export async function planWeek(input: {
         ? await callSolve(built.request)
         : { routes: [], unplaced: [] };
     const read = readSolve(built, response, input.tz);
-    const { keep, skipped } = withoutDuplicates(read.planned, inputs.existing);
+    const unduplicated = withoutDuplicates(read.planned, inputs.existing);
+    const skipped = unduplicated.skipped;
+    // A week that has a QuickBooks bill is locked: the database refuses a tracker added to it.
+    const billedKeys = await fetchBilledWeekKeys(
+      unduplicated.keep.map((t) => ({ driverUuid: t.driverUuid, date: t.date })),
+    );
+    const { keep, skipped: inBilledWeeks } = withoutBilledWeeks(unduplicated.keep, billedKeys);
     step("writing");
 
     const { pay, siteRates } = await loadPay(
@@ -198,6 +211,7 @@ export async function planWeek(input: {
       driverDays: new Set(keep.map((p) => `${p.driverUuid}|${p.date}`)).size,
       bleachers: new Set(keep.map((p) => p.trip.bleacherUuid)).size,
       alreadyPlanned: skipped.length,
+      inBilledWeeks: inBilledWeeks.length,
       unplaced: read.unplaced.map((u) => ({ reason: u.reason })),
       road: { google: road.google, cached: road.cached, estimated: pairs.length - answered },
       withHauling: hauling.length,

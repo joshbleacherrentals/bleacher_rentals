@@ -22,10 +22,27 @@ describe("countModelTrackers", () => {
         ],
         key,
       ),
-    ).toEqual({ model: 3, modelDrafts: 2, manual: 2 });
+    ).toEqual({ model: 3, modelDrafts: 2, billedDrafts: 0, manual: 2 });
+  });
+
+  it("does not offer to delete a draft of a week that has a QuickBooks bill", () => {
+    expect(
+      countModelTrackers(
+        [
+          { auto_work_tracker_id: key, status: "draft", qbo_bill_id: "208" },
+          { auto_work_tracker_id: key, status: "draft", qbo_bill_id: "" },
+        ],
+        key,
+      ),
+    ).toEqual({ model: 2, modelDrafts: 1, billedDrafts: 1, manual: 0 });
   });
 
   it("is all zeros for an empty week", () => {
-    expect(countModelTrackers([], key)).toEqual({ model: 0, modelDrafts: 0, manual: 0 });
+    expect(countModelTrackers([], key)).toEqual({
+      model: 0,
+      modelDrafts: 0,
+      billedDrafts: 0,
+      manual: 0,
+    });
   });
 });

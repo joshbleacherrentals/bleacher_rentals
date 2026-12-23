@@ -195,6 +195,13 @@ export function AutoPlanLanding() {
                   left {phase.result.alreadyPlanned === 1 ? "it" : "them"} alone.
                 </p>
               )}
+              {(phase.result.inBilledWeeks ?? 0) > 0 && (
+                <p className="text-sm text-amber-700">
+                  {`${phase.result.inBilledWeeks} trip${
+                    phase.result.inBilledWeeks === 1 ? " was" : "s were"
+                  } left out because the driver's week already has a QuickBooks bill.`}
+                </p>
+              )}
               {phase.result.unplaced.length > 0 && (
                 <p className="text-sm text-amber-700">
                   {summarizeUnassigned(phase.result.unplaced)}

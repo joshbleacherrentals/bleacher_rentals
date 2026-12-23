@@ -84,6 +84,7 @@ const psBleacher = (overrides: Partial<PsBleacherRow> = {}): PsBleacherRow => ({
   winter_home_base_uuid: null,
   zone_uuid: null,
   storage_location_uuid: null,
+  deleted: 0,
   ...overrides,
 });
 

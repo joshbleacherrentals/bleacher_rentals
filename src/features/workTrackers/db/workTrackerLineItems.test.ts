@@ -3,6 +3,8 @@ import {
   calculateWorkTrackerLineItemsTotalCents,
   reconcileRequirementLineItems,
   type DraftWorkTrackerLineItem,
+  lineItemsForSavedTracker,
+  isAwaitingLineItems,
 } from "./workTrackerLineItems";
 
 const item = (
@@ -116,5 +118,76 @@ describe("reconcileRequirementLineItems", () => {
     );
 
     expect(result).toEqual([custom, userSetup]);
+  });
+});
+
+describe("lineItemsForSavedTracker", () => {
+  const ids = () => {
+    let n = 0;
+    return () => `id-${++n}`;
+  };
+  const tracker = { payCents: 8000, setupRequired: false, teardownRequired: false };
+
+  it("shows pay that was saved without line items as a line, so a Save keeps it", () => {
+    const lines = lineItemsForSavedTracker([], tracker, ids());
+    expect(lines).toEqual([
+      {
+        id: "id-1",
+        type: "custom",
+        qtyDecimal: 1,
+        unitAmtCents: 8000,
+        description: "Pay saved without line items",
+        isAutomaticallyManaged: false,
+      },
+    ]);
+    expect(calculateWorkTrackerLineItemsTotalCents(lines)).toBe(8000);
+  });
+
+  it("does not add setup or teardown money on top of the saved pay", () => {
+    const loaded = lineItemsForSavedTracker(
+      [],
+      { payCents: 8000, setupRequired: true, teardownRequired: true },
+      ids(),
+    );
+    const reconciled = reconcileRequirementLineItems(loaded, {
+      setupRequired: true,
+      teardownRequired: true,
+      setupCents: 5000,
+      teardownCents: 3000,
+    });
+    expect(calculateWorkTrackerLineItemsTotalCents(reconciled)).toBe(8000);
+  });
+
+  it("leaves stored line items alone", () => {
+    const stored = [
+      {
+        id: "a",
+        type: "hauling" as const,
+        qtyDecimal: 1,
+        unitAmtCents: 100,
+        description: null,
+        isAutomaticallyManaged: false,
+      },
+    ];
+    expect(lineItemsForSavedTracker(stored, tracker, ids())).toBe(stored);
+  });
+
+  it("adds nothing to a tracker with no pay", () => {
+    expect(lineItemsForSavedTracker([], { ...tracker, payCents: 0 }, ids())).toEqual([]);
+    expect(lineItemsForSavedTracker([], { ...tracker, payCents: null }, ids())).toEqual([]);
+  });
+});
+
+describe("isAwaitingLineItems", () => {
+  it("holds Save until a saved tracker's lines are in hand, whatever the query says it is doing", () => {
+    expect(isAwaitingLineItems(false, undefined)).toBe(true);
+  });
+
+  it("does not hold it once the lines were read, even when there are none", () => {
+    expect(isAwaitingLineItems(false, [])).toBe(false);
+  });
+
+  it("does not hold a new tracker, which has nothing to read", () => {
+    expect(isAwaitingLineItems(true, undefined)).toBe(false);
   });
 });

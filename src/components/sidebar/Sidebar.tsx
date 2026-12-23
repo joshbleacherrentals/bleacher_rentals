@@ -11,6 +11,7 @@ import { useHasUnreadChangelog } from "@/features/changelog/hooks/useHasUnreadCh
 import { useUnseenInspectionCount } from "@/features/annualInspections/db/annualInspections";
 import { useAttentionCount } from "@/features/workTrackers/db/attentionTrackers";
 import { useInvoiceAlerts } from "@/features/quotesAndBookings/hooks/useInvoiceAlerts";
+import { ThemeToggle } from "@/features/theme/ThemeToggle";
 
 const SideBar = () => {
   const access = useUserAccess();
@@ -41,6 +42,10 @@ const SideBar = () => {
         {items.map((item) =>
           renderItem(item, pathname, hasUnreadChangelog, badges, attentionTrackers, invoiceAlerts),
         )}
+        {/* Scrolls with the pages, and stays after them: a new page goes into `items` above. */}
+        <div className="mt-2 border-t border-gray-200 py-3">
+          <ThemeToggle />
+        </div>
       </nav>
     </div>
   );

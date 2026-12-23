@@ -8,10 +8,13 @@ import {
 import type { BleacherWorkTracker } from "../types";
 import { STATUS_TINT } from "../ui/event/worktracker/statusTint";
 import { useDashboardBleachersStore } from "../state/useDashboardBleachersStore";
+import { DELETED_ROW_MESSAGE, isReadOnlyRow } from "./deletedRow";
 import { createErrorToast } from "@/components/toasts/ErrorToast";
 import { createSuccessToast } from "@/components/toasts/SuccessToast";
 import { moveWorkTracker } from "@/features/dashboard/db/client/db";
 import { canEditWorkTrackerByUuid } from "@/features/workTrackers/db/workTrackerEditAccess";
+import { explainBilledWeekDrag } from "@/features/workTrackers/db/workTrackerBilledWeek";
+import { BILLED_WEEK_DRAG_MESSAGES } from "@/features/workTrackers/logic/workTrackerBilledWeek";
 import { useWorkTrackerDragConfirmStore } from "@/features/workTrackers/state/useWorkTrackerDragConfirmStore";
 
 interface GridInfo {
@@ -187,6 +190,25 @@ class _WorkTrackerDragManager {
 
     // No-op if dropped on same cell
     if (targetBleacherUuid === ctx.sourceBleacherUuid && targetDate === ctx.sourceDate) return;
+
+    const targetsDeletedRow = useDashboardBleachersStore
+      .getState()
+      .data.some((b) => b.bleacherUuid === targetBleacherUuid && isReadOnlyRow(b));
+    if (targetsDeletedRow) {
+      createErrorToast([DELETED_ROW_MESSAGE]);
+      return;
+    }
+
+    // A week that has a QuickBooks bill is locked (docs/specs/work-tracker-billed-week-lock.md).
+    const billedBlock = await explainBilledWeekDrag({
+      driverUuid: ctx.tracker.driverUuid ?? null,
+      sourceDate: ctx.sourceDate,
+      targetDate,
+    });
+    if (billedBlock) {
+      createErrorToast([BILLED_WEEK_DRAG_MESSAGES[billedBlock]]);
+      return;
+    }
 
     const canEdit = await canEditWorkTrackerByUuid(ctx.tracker.workTrackerUuid);
     if (!canEdit) {

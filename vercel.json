@@ -16,6 +16,10 @@
     {
       "path": "/api/cron/contact-history",
       "schedule": "30 6 * * *"
+    },
+    {
+      "path": "/api/cron/locked-edit-notices",
+      "schedule": "0 12 * * *"
     }
   ]
 }

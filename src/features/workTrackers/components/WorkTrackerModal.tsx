@@ -11,7 +11,7 @@ import {
   deleteWorkTracker,
 } from "../../dashboard/db/client/db";
 import { AddressData } from "../../eventConfiguration/state/useCurrentEventStore";
-import { createErrorToast } from "@/components/toasts/ErrorToast";
+import { createErrorToast, createErrorToastNoThrow } from "@/components/toasts/ErrorToast";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { Tables } from "../../../../database.types";
@@ -53,6 +53,11 @@ import {
   type WorkTrackerSnapshot,
 } from "@/features/workTrackers/util/workTrackerEditPolicy";
 import BillOfLadingButton from "./billOfLading/BillOfLadingButton";
+import { WorkTrackerLockBanner } from "./WorkTrackerLockBanner";
+import { UnlockWorkTrackerDialog } from "./UnlockWorkTrackerDialog";
+import { useWorkTrackerLock } from "../hooks/useWorkTrackerLock";
+import { sendLockedEditNotice, withLockedEdit } from "../db/workTrackerLockedEdit";
+import { mondayOf } from "../logic/workTrackerBilledWeek";
 import { useTeamPermissions } from "@/features/manageTeam/hooks/useTeamPermissions";
 import {
   canEditWorkTracker,
@@ -74,6 +79,8 @@ import {
   calculateWorkTrackerLineItemsTotalCents,
   fetchWorkTrackerLineItems,
   reconcileRequirementLineItems,
+  lineItemsForSavedTracker,
+  isAwaitingLineItems,
   syncWorkTrackerLineItems,
   type DraftWorkTrackerLineItem,
 } from "../db/workTrackerLineItems";
@@ -329,6 +336,8 @@ export default function WorkTrackerModal({
       return readWorkTrackerForModal(selectedWorkTracker!.id);
     },
     enabled: !!selectedWorkTracker && selectedWorkTracker.id !== "-1",
+    // Read from the local database: offline must not pause it.
+    networkMode: "always",
     refetchOnWindowFocus: false,
   });
 
@@ -340,9 +349,16 @@ export default function WorkTrackerModal({
   const [askWhy, setAskWhy] = useState<"edit" | "delete" | null>(null);
   const askedWhyRef = useRef(false);
   const whyRef = useRef("");
+  // Front end only: an administrator pressed "Unlock to edit" and gave a reason. Nothing is written
+  // until Save, which opens the database for that one write and closes it again
+  // (docs/specs/work-tracker-billed-week-lock.md D6, D7). Closing the window drops it.
+  const [unlockReason, setUnlockReason] = useState<string | null>(null);
+  const [showUnlockDialog, setShowUnlockDialog] = useState(false);
   useEffect(() => {
     askedWhyRef.current = false;
     whyRef.current = "";
+    setUnlockReason(null);
+    setShowUnlockDialog(false);
   }, [selectedWorkTracker?.id]);
   const recordWhy = async (kind: "edit" | "delete", workTrackerUuid: string) => {
     const reason = whyRef.current;
@@ -368,7 +384,16 @@ export default function WorkTrackerModal({
     queryFn: () => fetchWorkTrackerLineItems(selectedWorkTracker!.id),
     enabled: !!selectedWorkTracker && !isNew,
     refetchOnWindowFocus: false,
+    // Read from the local database: offline must not pause it.
+    networkMode: "always",
   });
+
+  // What the database holds, as opposed to what is being typed in this window.
+  const storedTracker = fetchedWorkTracker?.workTracker ?? selectedWorkTracker;
+  const hasStoredLines = !!fetchedLineItems?.length;
+  const storedPayCents = hasStoredLines ? null : (storedTracker?.pay_cents ?? null);
+  const storedSetupRequired = !hasStoredLines && !!storedTracker?.setup_required;
+  const storedTeardownRequired = !hasStoredLines && !!storedTracker?.teardown_required;
 
   useEffect(() => {
     if (isNew) {
@@ -396,14 +421,28 @@ export default function WorkTrackerModal({
           isAutomaticallyManaged: false,
         },
       ]);
-    } else if (fetchedLineItems) {
+    } else if (fetchedLineItems && !isWorkTrackerLoading) {
       autoHaulingLineItemIdRef.current =
         fetchedLineItems.find((item) => item.type === "hauling")?.id ?? null;
       autoDeadheadLineItemIdRef.current =
         fetchedLineItems.find((item) => item.type === "deadhead")?.id ?? null;
-      setLineItems(fetchedLineItems);
+      setLineItems(
+        lineItemsForSavedTracker(fetchedLineItems, {
+          payCents: storedPayCents,
+          setupRequired: storedSetupRequired,
+          teardownRequired: storedTeardownRequired,
+        }),
+      );
     }
-  }, [selectedWorkTracker?.id, isNew, fetchedLineItems]);
+  }, [
+    selectedWorkTracker?.id,
+    isNew,
+    fetchedLineItems,
+    isWorkTrackerLoading,
+    storedPayCents,
+    storedSetupRequired,
+    storedTeardownRequired,
+  ]);
 
   useEffect(() => {
     const selectedDriver = drivers?.find(
@@ -628,13 +667,27 @@ export default function WorkTrackerModal({
 
   // A maintainer edits and releases a Repair / Maintenance tracker, and no other type
   // (docs/specs/repair-work-tracker.md D4, D8, D12); the union with the other roles.
-  const canEdit =
+  const roleAllowsEdit =
     roleCanEdit ||
     canMaintainerEditWorkTracker({
       isMaintainer: permissions.isMaintainer,
       isNew,
       isRepairType,
     });
+
+  // A week that has a QuickBooks bill locks its trackers for everyone; an administrator can unlock
+  // one for one Save (docs/specs/work-tracker-billed-week-lock.md). The week the tracker is stored
+  // in decides the lock; the week it is about to be saved into decides whether it may go there.
+  const lock = useWorkTrackerLock({
+    workTrackerId: isNew ? null : (selectedWorkTracker?.id ?? null),
+    isAdmin: permissions.isAdmin,
+    unlocked: unlockReason !== null,
+    next: { driverUuid: workTracker?.driver_uuid ?? null, date: workTracker?.date ?? null },
+  });
+  const { lockState, intoBilledWeek } = lock;
+  // Nothing is editable until the lock is known: a Delete pressed early would reach the driver.
+  const canEdit = roleAllowsEdit && lock.isReady && lockState === "open";
+  const intoBilledWeekMessage = `This driver's week of ${mondayOf(workTracker?.date) ?? ""} already has a QuickBooks bill, so a work tracker cannot be added to it or moved into it.`;
 
   const canRelease =
     canReleaseWorkTracker({
@@ -814,6 +867,43 @@ export default function WorkTrackerModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoPopulate, selectedWorkTracker, workTracker?.bleacher_uuid, workTracker?.date]);
 
+  // A Save or a Delete of a tracker in a billed week runs inside the administrator's unlock: the
+  // unlock row is written first and closed last, even when the work throws.
+  const underUnlock = async <T,>(
+    trackerUuid: string,
+    run: () => Promise<T>,
+  ): Promise<{ result: T; unlockId: string | null }> => {
+    if (!lock.billed || unlockReason === null) {
+      return { result: await run(), unlockId: null };
+    }
+    if (!lock.groupUuid || !perms.userId) {
+      throw new Error("The week of this work tracker or your user has not loaded yet.");
+    }
+    const { id, result } = await withLockedEdit(
+      {
+        reason: unlockReason,
+        workTrackerUuid: trackerUuid,
+        groupUuid: lock.groupUuid,
+        userUuid: perms.userId,
+      },
+      run,
+    );
+    return { result, unlockId: id };
+  };
+
+  // After the change has been uploaded the server emails finance. Never fails the Save: the row
+  // stays with `emailed_at` empty when this cannot be done (spec D12).
+  const emailFinanceAbout = (unlockId: string) => {
+    void sendLockedEditNotice(unlockId).then((sent) => {
+      if (!sent) {
+        createErrorToastNoThrow([
+          "The change was saved, but the email to finance could not be sent.",
+          "It is sent again by the daily job.",
+        ]);
+      }
+    });
+  };
+
   const handleSaveWorkTracker = async () => {
     if (isSaving) return;
     setIsSaving(true);
@@ -842,11 +932,8 @@ export default function WorkTrackerModal({
                 : workTracker.drive_minutes,
           }
         : workTracker;
-      const savedWorkTrackerUuid = await saveWorkTracker(
-        trackerToSave,
-        pickUpAddress,
-        dropOffAddress,
-        {
+      const persist = async () => {
+        const savedUuid = await saveWorkTracker(trackerToSave, pickUpAddress, dropOffAddress, {
           previousStatus: initialStatus,
           changeType,
           driverUserUuid: selectedDriver?.user_uuid ?? null,
@@ -856,12 +943,18 @@ export default function WorkTrackerModal({
           previousDropoffAddress:
             initialSnapshotRef.current?.dropoffAddress?.address ?? "an unknown dropoff location",
           previousDropoffCity: initialSnapshotRef.current?.dropoffAddress?.city ?? "",
-        },
+        });
+        // Line items are only held in memory until now — persist the current draft
+        // list against the (possibly newly created) work tracker id.
+        await syncWorkTrackerLineItems(savedUuid, lineItems);
+        return savedUuid;
+      };
+      const { result: savedWorkTrackerUuid, unlockId } = await underUnlock(
+        workTracker?.id ?? "",
+        persist,
       );
-      // Line items are only held in memory until now — persist the current draft
-      // list against the (possibly newly created) work tracker id.
-      await syncWorkTrackerLineItems(savedWorkTrackerUuid, lineItems);
       await recordWhy("edit", savedWorkTrackerUuid);
+      if (unlockId) emailFinanceAbout(unlockId);
       setShowSaveConfirmModal(false);
       // Invalidate this specific work tracker's cache so re-opening shows fresh data
       await queryClient.invalidateQueries({ queryKey: ["workTracker", workTracker?.id] });
@@ -899,18 +992,21 @@ export default function WorkTrackerModal({
     if (!workTracker?.id) return;
 
     try {
-      await deleteWorkTracker(workTracker.id, {
-        driverUserUuid: selectedDriver?.user_uuid ?? null,
-        driverUuid: workTracker.driver_uuid,
-        pickupAddress:
-          pickUpAddress?.address ?? pickupAddress?.address ?? "an unknown pickup location",
-        pickupCity: pickUpAddress?.city ?? pickupAddress?.city ?? "",
-        dropoffAddress:
-          dropOffAddress?.address ?? dropoffAddress?.address ?? "an unknown dropoff location",
-        dropoffCity: dropOffAddress?.city ?? dropoffAddress?.city ?? "",
-        date: workTracker.date,
-      });
+      const { unlockId } = await underUnlock(workTracker.id, () =>
+        deleteWorkTracker(workTracker.id, {
+          driverUserUuid: selectedDriver?.user_uuid ?? null,
+          driverUuid: workTracker.driver_uuid,
+          pickupAddress:
+            pickUpAddress?.address ?? pickupAddress?.address ?? "an unknown pickup location",
+          pickupCity: pickUpAddress?.city ?? pickupAddress?.city ?? "",
+          dropoffAddress:
+            dropOffAddress?.address ?? dropoffAddress?.address ?? "an unknown dropoff location",
+          dropoffCity: dropOffAddress?.city ?? dropoffAddress?.city ?? "",
+          date: workTracker.date,
+        }),
+      );
       await recordWhy("delete", workTracker.id);
+      if (unlockId) emailFinanceAbout(unlockId);
       await queryClient.invalidateQueries({ queryKey: ["work-trackers"], refetchType: "active" });
       setSelectedWorkTracker(null);
       setSelectedBlock(null);
@@ -1063,6 +1159,11 @@ export default function WorkTrackerModal({
       return;
     }
 
+    if (intoBilledWeek) {
+      createErrorToast([intoBilledWeekMessage]);
+      return;
+    }
+
     // Before the "no changes" check: typed text is not a change until it is picked, and saying so is
     // the real reason nothing would be saved.
     if (pickupTextUnselected || dropoffTextUnselected) {
@@ -1162,11 +1263,21 @@ export default function WorkTrackerModal({
                 onClick={() => setSelectedWorkTracker(null)}
               />
             </div>
-            {/* Read-only banner for non-owners */}
-            {!canEdit && !isNew && (
-              <div className="mb-2 rounded border border-yellow-300 bg-yellow-50 px-3 py-2 text-sm text-yellow-800">
-                You have read-only access to this work tracker.
-              </div>
+            {/* A week with a QuickBooks bill locks its trackers; otherwise the read-only banner */}
+            {lock.billed && !isNew ? (
+              <WorkTrackerLockBanner
+                state={lockState}
+                reason={unlockReason}
+                onUnlockClick={() => setShowUnlockDialog(true)}
+              />
+            ) : (
+              !canEdit &&
+              lock.isReady &&
+              !isNew && (
+                <div className="mb-2 rounded border border-yellow-300 bg-yellow-50 px-3 py-2 text-sm text-yellow-800">
+                  You have read-only access to this work tracker.
+                </div>
+              )
             )}
             {isInProgress && canEdit && (
               <div className="mb-2 rounded border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">
@@ -1731,11 +1842,21 @@ export default function WorkTrackerModal({
               {typesMissing && (
                 <span className="text-sm text-gray-500">Work tracker types are still loading.</span>
               )}
+              {canEditFields && intoBilledWeek && (
+                <span className="text-sm text-red-600" data-testid="into-billed-week-message">
+                  {intoBilledWeekMessage}
+                </span>
+              )}
               {canEditFields && (
                 <button
                   className="text-sm px-3 py-1 rounded bg-darkBlue text-white cursor-pointer hover:bg-lightBlue transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:bg-darkBlue"
                   onClick={handleSaveClick}
-                  disabled={isSaving || typesMissing}
+                  disabled={
+                    isSaving ||
+                    typesMissing ||
+                    intoBilledWeek ||
+                    isAwaitingLineItems(isNew, fetchedLineItems)
+                  }
                 >
                   {isSaving ? "Saving..." : "Save"}
                 </button>
@@ -1769,6 +1890,15 @@ export default function WorkTrackerModal({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <UnlockWorkTrackerDialog
+        open={showUnlockDialog}
+        onCancel={() => setShowUnlockDialog(false)}
+        onUnlock={(reason) => {
+          setUnlockReason(reason);
+          setShowUnlockDialog(false);
+        }}
+      />
 
       <ModelFeedbackDialog
         kind={askWhy}

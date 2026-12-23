@@ -6,6 +6,7 @@ import { BLEACHER_COLUMN_WIDTH, CELL_HEIGHT, SUBRENTAL_COLOR } from "../values/c
 import { Bleacher } from "../types";
 import { MapPinIcon } from "./event/MapPinIcon";
 import { PngManager } from "../util/PngManager";
+import { isReadOnlyRow } from "../util/deletedRow";
 
 /**
  * A lightweight, scroll-friendly **row widget** for the sticky left column.
@@ -47,6 +48,10 @@ export class BleacherCell extends Container {
   private onToggle?: (bleacherUuid: string) => void;
   private onMapPinClick?: (bleacherUuid: string) => void;
   private onSwap?: (bleacherUuid: string) => void;
+  /** What the panels ask for; a deleted bleacher's row shows neither button whatever they ask. */
+  private formExpanded = false;
+  private swapState: SwapButtonState = "hidden";
+  private readOnly = false;
 
   // Map bleacherRows to Tailwind-like colors:
   // 7 -> green-700 (#15803d), 10 -> red-700 (#b91c1c), 15 -> yellow-500 (#eab308), else black
@@ -136,9 +141,16 @@ export class BleacherCell extends Container {
     this.bleacherUuid = b.bleacherUuid;
     // Include zoneUuid in the key so subrental rows (same bleacherUuid, different zone)
     // get their own texture rather than reusing the normal row's cached texture.
-    const key = `${b.bleacherUuid}:${b.zoneUuid ?? "nz"}:${(b.storageLocationName ?? "ns").slice(0, 15)}:${isAccessible ? "acc" : "noacc"}`;
+    const key = `${b.bleacherUuid}:${b.zoneUuid ?? "nz"}:${(b.storageLocationName ?? "ns").slice(0, 15)}:${isAccessible ? "acc" : "noacc"}${b.isDeleted ? ":del" : ""}`;
 
     this.bg.visible = !isAccessible;
+
+    // The cell is pooled by row, so the next bleacher in it may have its buttons again.
+    if (isReadOnlyRow(b) !== this.readOnly) {
+      this.readOnly = isReadOnlyRow(b);
+      this.setFormExpanded(this.formExpanded);
+      this.setSwapState(this.swapState);
+    }
 
     // Show/hide map pin based on whether device is assigned
     this.mapPinIcon.visible = !!b.linxupDeviceId;
@@ -163,11 +175,13 @@ export class BleacherCell extends Container {
 
   setFormExpanded(expanded: boolean) {
     if (!this.toggle) return; // defensive
-    const targetX = expanded
+    this.formExpanded = expanded;
+    const shown = expanded && !this.readOnly;
+    const targetX = shown
       ? BLEACHER_COLUMN_WIDTH - this.toggle.buttonSize - 6
       : BLEACHER_COLUMN_WIDTH - this.toggle.buttonSize - 6 - 40;
 
-    if (expanded) {
+    if (shown) {
       if (!this.toggle.destroyed) {
         this.toggle.visible = true;
         this.toggle.animateX(targetX, 220);
@@ -189,7 +203,8 @@ export class BleacherCell extends Container {
   }
 
   setSwapState(state: SwapButtonState) {
-    this.swapButton.setState(state);
+    this.swapState = state;
+    this.swapButton.setState(this.readOnly ? "hidden" : state);
   }
 
   /**
@@ -251,8 +266,10 @@ export class BleacherCell extends Container {
       c.addChild(zoneLabel);
     } else {
       const zoneLabel = new Text({
-        text: b.zoneName ?? "",
-        style: { fill: 0x6b6b6b, fontSize: 11 },
+        text: b.isDeleted ? "Deleted" : (b.zoneName ?? ""),
+        style: b.isDeleted
+          ? { fill: 0xc0392b, fontSize: 11, fontWeight: "600" }
+          : { fill: 0x6b6b6b, fontSize: 11 },
       });
       zoneLabel.position.set(3, 31);
       c.addChild(zoneLabel);

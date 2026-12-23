@@ -52,6 +52,11 @@ BEGIN
   -- SETUP: Create test users with different role combinations
   -- ==========================================================================
 
+  -- CI runs without the seed, and D3 invites a user.
+  INSERT INTO public."UserStatuses" (id, status)
+  VALUES ('75dfeb9e-6c28-4839-a91c-a7333b0921c6', 'Invited')
+  ON CONFLICT (id) DO NOTHING;
+
   -- User with no roles
   INSERT INTO public."Users" (first_name, last_name, email, clerk_user_id, is_admin, is_viewer)
   VALUES ('No', 'Roles', 'noroles@test.com', clerk_no_roles, false, false)
@@ -307,9 +312,11 @@ BEGIN
     format('D2 AM see all users: expected %s, got %s', v_total_users, v_count);
   RAISE NOTICE 'TEST D2 (AM → Users SELECT all: % users) ✓', v_count;
 
-  -- TEST D3: AM can INSERT into Users (create new team members)
-  INSERT INTO public."Users" (first_name, last_name, email, clerk_user_id, is_admin, is_viewer)
-  VALUES ('New', 'Driver', 'newdriver@test.com', 'clerk_new_driver', false, false);
+  -- TEST D3: AM can INSERT into Users (create new team members). An invite, as the Team page writes
+  -- it: what else an AM may not put in that row is in users_columns_guard.test.sql.
+  INSERT INTO public."Users" (first_name, last_name, email, is_admin, is_viewer, status_uuid)
+  VALUES ('New', 'Driver', 'newdriver@test.com', false, false,
+          '75dfeb9e-6c28-4839-a91c-a7333b0921c6');
   RAISE NOTICE 'TEST D3 (AM → Users INSERT allowed) ✓';
 
   -- TEST D4: AM CANNOT update other users (only self)

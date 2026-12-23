@@ -1,3 +1,4 @@
+import { releaseAllBlockedReason } from "./workTrackerPageAccess";
 import { describe, expect, it } from "vitest";
 import {
   canMarkGroupPaid,
@@ -69,5 +70,19 @@ describe("canMarkGroupPaid — the Mark Paid / Mark Unpaid button", () => {
 
   it.each(cases)("%s", (_name, isAdmin, isAccountant, expected) => {
     expect(canMarkGroupPaid({ isAdmin, isAccountant })).toBe(expected);
+  });
+});
+
+describe("releaseAllBlockedReason", () => {
+  it("blocks a week that has a bill", () => {
+    expect(releaseAllBlockedReason({ billed: true, isReady: true })).toMatch(/QuickBooks bill/);
+  });
+
+  it("blocks until it is known whether there is a bill", () => {
+    expect(releaseAllBlockedReason({ billed: false, isReady: false })).toMatch(/Checking/);
+  });
+
+  it("does not block a week without a bill", () => {
+    expect(releaseAllBlockedReason({ billed: false, isReady: true })).toBeNull();
   });
 });
