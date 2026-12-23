@@ -11,6 +11,7 @@ import { useClerkSupabaseClient } from "@/utils/supabase/useClerkSupabaseClient"
 import { DateTime } from "luxon";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { useQueryClient } from "@tanstack/react-query";
+import { BILL_BEHIND_MESSAGE } from "../logic/workTrackerBilledWeek";
 
 type CreateBillModalProps = {
   isOpen: boolean;
@@ -204,6 +205,8 @@ export function CreateBillModal({
         `${driverName} - $${totalAmount.toFixed(2)}`,
         `Bill #${billNumber}`,
       ]);
+
+      if (data.needsUpdate) createErrorToastNoThrow([BILL_BEHIND_MESSAGE]);
 
       // Call onSuccess with the bill ID and close
       onSuccess(data.billId as string);

@@ -2,9 +2,9 @@ import { Container } from "pixi.js";
 import { Baker } from "../../util/Baker";
 import { EventSpanType } from "../../util/Events";
 import { CELL_HEIGHT } from "../../values/constants";
-import { iconsEndX, placeDepositCoin, DEPOSIT_COIN_SIZE } from "../../util/depositCoinPlacement";
+import { stripeInnerHeight, DEPOSIT_COIN_SIZE } from "../../util/depositCoinPlacement";
 import type { Box } from "../../util/unionHitArea";
-import { LabelText } from "./LabelText";
+import { layoutLabelIcons } from "./labelIconsLayout";
 import { DepositOverdueIcon } from "./DepositOverdueIcon";
 
 /** Above the baked picture and the live content of the event, which sit at zIndex 0. */
@@ -28,6 +28,8 @@ export function attachDepositCoin({
   availableWidth,
   isAccessible,
   origin,
+  innerHeight = stripeInnerHeight(CELL_HEIGHT),
+  zIndex = COIN_Z_INDEX,
 }: {
   owner: Container;
   span: EventSpanType;
@@ -36,36 +38,40 @@ export function attachDepositCoin({
   isAccessible: boolean;
   /** Where the label section sits in `owner`. */
   origin: { x: number; y: number };
+  /**
+   * The height the coin may use inside the section's margins. Less than a cell when events overlap
+   * and each takes a stripe of it, so the coin never lands in another event's stripe.
+   */
+  innerHeight?: number;
+  /**
+   * Where the coin sits among the siblings of `owner` that are sorted by zIndex. It must be above
+   * the label it belongs to, and below the next event's label when events overlap.
+   */
+  zIndex?: number;
 }): Box | null {
   const days = span.ev.depositOverdueDays;
   if (days === undefined) return null;
 
-  // The same measurement `PinnableSection` makes, on a label that is thrown away.
-  const label = new LabelText(span, availableWidth, isAccessible);
-  const dims = label.getNameLabelDimensions();
-  label.destroy({ children: true });
-
-  const pos = placeDepositCoin({
-    nextX: iconsEndX({
-      labelWidth: dims.width,
-      hasGoodshuffle: !!span.ev.goodshuffleUrl,
-      alertCount: span.ev.alertCount ?? 0,
-    }),
-    labelHeight: dims.height,
+  // The same layout `PinnableSection` takes the width of the name from, so the two agree.
+  const { coin: pos, scale } = layoutLabelIcons({
+    span,
     availableWidth,
-    innerHeight: CELL_HEIGHT - 4,
+    isAccessible,
+    innerHeight,
   });
+  if (!pos) return null;
 
   const coin = new DepositOverdueIcon(baker, span.ev.eventUuid, days);
+  coin.scale.set(scale);
   coin.position.set(origin.x + pos.x, origin.y + pos.y);
-  coin.zIndex = COIN_Z_INDEX;
+  coin.zIndex = zIndex;
   owner.sortableChildren = true;
   owner.addChild(coin);
 
   return {
     x: origin.x + pos.x,
     y: origin.y + pos.y,
-    width: DEPOSIT_COIN_SIZE,
-    height: DEPOSIT_COIN_SIZE,
+    width: DEPOSIT_COIN_SIZE * scale,
+    height: DEPOSIT_COIN_SIZE * scale,
   };
 }

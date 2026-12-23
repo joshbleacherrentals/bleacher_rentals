@@ -558,6 +558,21 @@ export const PERMISSIONS: PermissionEntry[] = [
     },
   },
   {
+    label: "Deleted Bleachers on the Dashboard",
+    description:
+      "The Show deleted bleachers switch in the Dashboard's options, off until somebody turns it on. A deleted bleacher's row is greyed and read-only for everyone: it has no +/- or Swap button, no cell of it can be opened to write a note, no work tracker can be started on it with Ctrl/Cmd+click, and none can be dragged onto it. What is already on the row can still be opened.",
+    category: "Day to Day Operations",
+    roles: {
+      admin: read("Can show deleted bleachers. Their rows are read-only for administrators too."),
+      account_manager: read("Can show deleted bleachers. Their rows are read-only."),
+      developer: none("Has no Dashboard."),
+      viewer: read("Can show deleted bleachers."),
+      driver: none("Drivers only have access to the Driver Mobile App."),
+      maintainer: read("Can show deleted bleachers. Their rows are read-only."),
+      accountant: none(ACCOUNTANT_NO_ACCESS_NOTE),
+    },
+  },
+  {
     label: "Companies & Contacts",
     description:
       'This applies to the Companies & Contacts page, and to the contact, company and venue forms reached from the quote builder and the work tracker. Venues (named addresses like "Lincoln High School Stadium", picked or created from the quote form and the dashboard event modal) follow the exact same rule as contacts and companies.',
@@ -632,6 +647,21 @@ export const PERMISSIONS: PermissionEntry[] = [
       accountant: none(
         "The Parts Inventory page is hidden from accountants. It is for administrators and maintainers only.",
       ),
+    },
+  },
+  {
+    label: "Appearance (light or dark theme)",
+    description:
+      "The System, Light and Dark switch at the bottom of the sidebar. The choice changes only how the app looks to you, and is remembered in that browser. System follows your computer's setting. Everyone starts on Light.",
+    category: "Day to Day Operations",
+    roles: {
+      admin: full("Can choose their own theme."),
+      account_manager: full("Can choose their own theme."),
+      developer: full("Can choose their own theme."),
+      viewer: full("Can choose their own theme."),
+      driver: none("The driver app has its own Appearance switch."),
+      maintainer: full("Can choose their own theme."),
+      accountant: full("Can choose their own theme."),
     },
   },
   {
@@ -720,14 +750,14 @@ export const PERMISSIONS: PermissionEntry[] = [
     label: "Work Trackers",
 
     description:
-      "This applies to the Work Trackers Page and the Dashboard. A driver's week also has a Schedule button that shows that week as a grid, a row per day and the 24 hours across, with each trip's deadhead and haul drawn as long as their drive times and an hour for each teardown and setup it requires, and beside it a map of the selected day's route (click a day to choose it); it only reads, and is open to everyone who can open the driver's week.",
+      "This applies to the Work Trackers Page and the Dashboard. A driver's week also has a Schedule button that shows that week as a grid, a row per day and the 24 hours across, with each trip's deadhead and haul drawn as long as their drive times and an hour for each teardown and setup it requires, and beside it a map of the selected day's route (click a day to choose it); it only reads, and is open to everyone who can open the driver's week. Once a driver's week has a QuickBooks bill, every work tracker of that week is locked: nobody edits, deletes, releases or changes the status of it, and nobody adds a work tracker to that week or moves one into it. The one exception is the driver of the tracker, who still does the job in the mobile app. Only an administrator can unlock one tracker, for one Save, by giving a reason; an unlock lasts two minutes at most.",
     category: "Day to Day Operations",
     roles: {
       admin: full(
-        "should be able to create, update, delete, and edit any work trackers, regardless of who work tracker is assigned to. This includes the ability to reassign work trackers between drivers.",
+        "should be able to create, update, delete, and edit any work trackers, regardless of who work tracker is assigned to. This includes the ability to reassign work trackers between drivers. In a week that has a QuickBooks bill the tracker is locked: Unlock to edit asks for a reason and opens it for one Save. The change is recorded and emailed to finance@bleacherrentals.com (right away, or by a daily job when the browser could not send it), and the week shows Bill needs update until Update Bill is pressed. Nobody can clear that mark by hand. Even an administrator cannot add a work tracker to such a week or move one into it. Its pickup and drop-off addresses are locked with it: when an event's or venue's address it shares is changed, the tracker keeps the address it was billed with.",
       ),
       account_manager: custom(
-        "Account managers should be able to create work trackers only on bleachers that they own. They should be able to view all work trackers.",
+        "Account managers should be able to create work trackers only on bleachers that they own. They should be able to view all work trackers. They cannot change, delete, release or move a work tracker of a week that has a QuickBooks bill, nor its addresses, nor add one to such a week.",
       ),
       developer: none(
         "Unable to even access the pages where they can see work trackers, and developer is only meant to work on the developer roadmap.",
@@ -736,11 +766,11 @@ export const PERMISSIONS: PermissionEntry[] = [
         "This user will be able to see all the work trackers and every detail but not able to create, edit, or delete any work trackers.",
       ),
       driver: custom(
-        "(in the mobile app only) Drivers only have access to work trackers that have been released and are assigned to them. They only have the ability to change the status and submit inspection forms to this work tracker. They cannot delete a work tracker or change any other information.",
+        "(in the mobile app only) Drivers only have access to work trackers that have been released and are assigned to them. They only have the ability to change the status and submit inspection forms to this work tracker. They cannot delete a work tracker or change any other information. Once the week of a work tracker has a QuickBooks bill, they can still change its status and submit inspection forms to it, and still cannot change anything else.",
       ),
       // docs/specs/repair-work-tracker.md §4.8: a maintainer works with the type Repair / Maintenance.
       maintainer: custom(
-        "Creates and manages work trackers of the type Repair / Maintenance, from a repair's window, from a service's window and from a Dashboard cell, and can change, delete, release and cancel any of them, whoever made it. Types the amount in the Line Items tab and sees the driver's rates there. Can choose any driver. Reads the other types in the same window, read-only. Has no Work Trackers page and no contact (POC) field.",
+        "Creates and manages work trackers of the type Repair / Maintenance, from a repair's window, from a service's window and from a Dashboard cell, and can change, delete, release and cancel any of them, whoever made it. Types the amount in the Line Items tab and sees the driver's rates there. Can choose any driver. Reads the other types in the same window, read-only. Has no Work Trackers page and no contact (POC) field. Cannot change, delete or release a Repair / Maintenance tracker of a week that has a QuickBooks bill.",
       ),
       accountant: custom(
         "Opens the Work Trackers pages and sees every week, every driver (without having to switch on 'See All Drivers') and every trip in full, and can open any work tracker to read it. Cannot create, edit, delete or release work trackers — there is no Release All button for them. Has no Dashboard.",
@@ -796,10 +826,10 @@ export const PERMISSIONS: PermissionEntry[] = [
     category: "Day to Day Operations",
     roles: {
       admin: full(
-        "Can mark any driver's week Ready for Payment or back to Draft, and create or update its QuickBooks bill.",
+        "Can mark any driver's week Ready for Payment or back to Draft, and create or update its QuickBooks bill. A week that has a bill stays locked whatever its status. When an administrator changes a locked work tracker after the bill was made, the week shows Bill needs update until Update Bill is pressed (nobody can clear it any other way, and it stays when a tracker changed while the bill was being saved). If the week has no work trackers left, Update Bill brings the same bill to $0.",
       ),
       account_manager: full(
-        "Can mark a driver's week Ready for Payment or back to Draft, and create or update its QuickBooks bill, for any driver in the list they open — their own zones' drivers, or every driver with 'See All Drivers'.",
+        "Can mark a driver's week Ready for Payment or back to Draft, and create or update its QuickBooks bill, for any driver in the list they open — their own zones' drivers, or every driver with 'See All Drivers'. Update Bill clears Bill needs update, which an administrator's change to a locked work tracker leaves on the week.",
       ),
       developer: none(
         "Unable to even access the pages where driver payments are shown, and developer is only meant to work on the developer roadmap.",
@@ -810,7 +840,7 @@ export const PERMISSIONS: PermissionEntry[] = [
       driver: none("Drivers only have access to the Driver Mobile App."),
       maintainer: none(MAINTAINER_NO_ACCESS_NOTE),
       accountant: custom(
-        "Can mark any driver's week Ready for Payment or back to Draft, and create or update its QuickBooks bill — for every driver, not only the ones in their zones. The bill carries the same QuickBooks Class an administrator's does. Cannot change the work trackers behind it.",
+        "Can mark any driver's week Ready for Payment or back to Draft, and create or update its QuickBooks bill — for every driver, not only the ones in their zones. The bill carries the same QuickBooks Class an administrator's does. Update Bill clears Bill needs update, which an administrator's change to a locked work tracker leaves on the week. Cannot change the work trackers behind it, and cannot unlock one.",
       ),
     },
   },

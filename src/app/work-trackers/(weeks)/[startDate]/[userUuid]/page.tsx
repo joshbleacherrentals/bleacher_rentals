@@ -5,12 +5,13 @@ import WorkTrackerModal from "@/features/workTrackers/components/WorkTrackerModa
 import { useParams } from "next/navigation";
 import { createErrorToast } from "@/components/toasts/ErrorToast";
 import { createSuccessToast } from "@/components/toasts/SuccessToast";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Tables } from "../../../../../../database.types";
 import { useClerkSupabaseClient } from "@/utils/supabase/useClerkSupabaseClient";
 import { CalendarRange, Send } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { AppTooltip } from "@/components/AppTooltip";
 import { WORKTRACKER_STATUS_COLORS } from "@/features/workTrackers/constants";
 import {
   Dialog,
@@ -20,16 +21,19 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { releaseAllDraftWorkTrackers } from "@/features/workTrackers/db/releaseAllDraftWorkTrackers";
 import {
-  fetchWorkTrackersForUserUuidAndStartDate,
-  fetchDriverHeaderInfo,
-  fetchDriverWithMetaForWeek,
-} from "@/features/workTrackers/db/db";
+  fetchReleasableDrafts,
+  releaseAllDraftWorkTrackers,
+} from "@/features/workTrackers/db/releaseAllDraftWorkTrackers";
+import { fetchDriverHeaderInfo, fetchDriverWithMetaForWeek } from "@/features/workTrackers/db/db";
 import { PaymentStatusButton } from "@/features/workTrackers/components/PaymentStatusButton";
 import { TotalsMatch } from "@/features/workTrackers/components/TotalsMatch";
 import { MarkPaidButton } from "@/features/workTrackers/components/MarkPaidButton";
-import { DRIVER_WITH_META_QUERY_KEY } from "@/features/workTrackers/util/invalidateGroupQueries";
+import {
+  DRIVER_WITH_META_QUERY_KEY,
+  invalidateGroupQueries,
+} from "@/features/workTrackers/util/invalidateGroupQueries";
+import { useWorkTrackerGroupStamp } from "@/features/workTrackers/hooks/useWorkTrackerGroupStamp";
 import { useWorkTrackerGroupPaid } from "@/features/workTrackers/hooks/useWorkTrackerGroupPaid";
 import { DateTime } from "luxon";
 import { buildReleaseAllNotification } from "@/features/workTrackers/db/notifications";
@@ -39,7 +43,9 @@ import { useUserAccess } from "@/features/userAccess/client";
 import {
   canMarkGroupPaid,
   canReleaseAllDrafts,
+  releaseAllBlockedReason,
 } from "@/features/workTrackers/util/workTrackerPageAccess";
+import { useWorkTrackerWeekBilled } from "@/features/workTrackers/hooks/useWorkTrackerWeekBilled";
 
 const getRandomLoadingMessage = () => {
   const messages = [
@@ -89,6 +95,11 @@ export default function WorkTrackersForUserPage() {
     driverMeta?.driver_uuid ?? null,
     startDate,
   );
+  // The week's status is read from Supabase above; read it again when the synced row changes.
+  const groupStamp = useWorkTrackerGroupStamp(driverMeta?.driver_uuid ?? null, startDate);
+  useEffect(() => {
+    if (groupStamp) invalidateGroupQueries(queryClient);
+  }, [groupStamp, queryClient]);
   const access = useUserAccess();
   const roles = access.status === "active" ? access.roles : [];
   const canMarkPaid = canMarkGroupPaid({
@@ -103,18 +114,14 @@ export default function WorkTrackersForUserPage() {
     leadZoneIds: perms.leadZoneIds,
   });
 
+  const releaseBlocked = releaseAllBlockedReason(
+    useWorkTrackerWeekBilled(driverMeta?.driver_uuid ?? null, startDate),
+  );
+
   const { data: draftTripCount = 0 } = useQuery({
     queryKey: ["draft-work-trackers-count", userUuid, startDate],
     enabled: showReleaseModal && !!supabase,
-    queryFn: async () => {
-      const result = await fetchWorkTrackersForUserUuidAndStartDate(
-        supabase,
-        userUuid,
-        startDate,
-        false,
-      );
-      return result.workTrackers.filter((row) => row.workTracker.status === "draft").length;
-    },
+    queryFn: async () => (await fetchReleasableDrafts(supabase, userUuid, startDate)).length,
     refetchOnWindowFocus: false,
   });
 
@@ -196,15 +203,21 @@ export default function WorkTrackersForUserPage() {
           </Link>
         </Button>
         {canReleaseAll && (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setShowReleaseModal(true)}
-            className={`${WORKTRACKER_STATUS_COLORS.released.bg} ${WORKTRACKER_STATUS_COLORS.released.border} ${WORKTRACKER_STATUS_COLORS.released.text} hover:bg-blue-500/10 hover:text-blue-700 hover:opacity-80 cursor-pointer`}
-          >
-            Release All
-            <Send />
-          </Button>
+          // The tooltip sits on the wrapper: a disabled button gets no pointer events.
+          <AppTooltip content={releaseBlocked} className={releaseBlocked ? undefined : "hidden"}>
+            <span>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!!releaseBlocked}
+                onClick={() => setShowReleaseModal(true)}
+                className={`${WORKTRACKER_STATUS_COLORS.released.bg} ${WORKTRACKER_STATUS_COLORS.released.border} ${WORKTRACKER_STATUS_COLORS.released.text} hover:bg-blue-500/10 hover:text-blue-700 hover:opacity-80 cursor-pointer`}
+              >
+                Release All
+                <Send />
+              </Button>
+            </span>
+          </AppTooltip>
         )}
         {driverMeta && (
           <div className="flex items-center gap-2">
@@ -330,7 +343,7 @@ export default function WorkTrackersForUserPage() {
             </button>
             <button
               onClick={handleReleaseAll}
-              disabled={isReleasing}
+              disabled={isReleasing || !!releaseBlocked}
               className={`px-4 py-2 text-sm font-semibold rounded text-white bg-blue-600 hover:bg-blue-700 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed`}
             >
               {isReleasing ? "Releasing..." : "Yes, Release All"}

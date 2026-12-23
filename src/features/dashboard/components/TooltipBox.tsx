@@ -1,28 +1,35 @@
 "use client";
 
-const TOOLTIP_OFFSET = 12;
-const RIGHT_EDGE_THRESHOLD = 300;
+import { tooltipPlacement } from "./tooltipPlacement";
 
 /**
  * Presentational shell for dashboard hover tooltips: a fixed, pointer-transparent
- * box positioned near the cursor that flips to the left when close to the right edge.
- * Shared by the address and distance tooltips so positioning stays in one place.
+ * box positioned near the cursor that flips to the left when close to the right edge
+ * and above the cursor when a tall tooltip would not fit below it.
+ * Shared by the address, distance and alert tooltips so positioning stays in one place.
  */
 export function TooltipBox({
   x,
   y,
+  bottomRoom,
   children,
 }: {
   x: number;
   y: number;
+  /** How much room a tooltip needs below the cursor, in px; taller tooltips pass more. */
+  bottomRoom?: number;
   children: React.ReactNode;
 }) {
-  const nearRightEdge =
-    typeof window !== "undefined" && x > window.innerWidth - RIGHT_EDGE_THRESHOLD;
-
-  const style: React.CSSProperties = nearRightEdge
-    ? { right: window.innerWidth - x + TOOLTIP_OFFSET, top: y + TOOLTIP_OFFSET }
-    : { left: x + TOOLTIP_OFFSET, top: y + TOOLTIP_OFFSET };
+  const style: React.CSSProperties =
+    typeof window === "undefined"
+      ? { left: x + 12, top: y + 12 }
+      : tooltipPlacement({
+          x,
+          y,
+          viewportWidth: window.innerWidth,
+          viewportHeight: window.innerHeight,
+          bottomRoom,
+        });
 
   return (
     <div

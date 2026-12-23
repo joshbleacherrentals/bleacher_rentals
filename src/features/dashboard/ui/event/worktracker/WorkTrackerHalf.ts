@@ -5,6 +5,7 @@ import type { BleacherWorkTracker } from "../../../types";
 import { STATUS_TINT } from "./statusTint";
 import { drawUnavailableOverlay } from "./unavailableOverlay";
 import { AlertBadge } from "../AlertBadge";
+import { trackerAlertBox } from "./alertBox";
 
 /**
  * Half-width work tracker display (2 trackers side by side, no event overlap).
@@ -110,7 +111,8 @@ export class WorkTrackerHalf extends Sprite {
       // Alert badge (top-right)
       if (alertCount > 0) {
         const badge = new AlertBadge(baker, alertCount);
-        badge.position.set(W - 18, 1);
+        const box = trackerAlertBox("half");
+        badge.position.set(box.x, box.y);
         c.addChild(badge);
       }
     });

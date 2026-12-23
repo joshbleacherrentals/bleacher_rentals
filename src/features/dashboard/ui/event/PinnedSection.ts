@@ -17,7 +17,7 @@ export class PinnedSection extends HoverableBakedSprite {
   ) {
     super(
       baker,
-      `PinnedSection:${eventInfo.span?.ev.eventUuid}:a${eventInfo.span?.ev.alertCount ?? 0}:${isAccessible ? "acc" : "noacc"}`,
+      `PinnedSection:${eventInfo.span?.ev.eventUuid}:a${eventInfo.span?.ev.alertCount ?? 0}:d${eventInfo.span?.ev.depositOverdueDays !== undefined ? 1 : 0}:${isAccessible ? "acc" : "noacc"}`,
       (container) => {
         const eventCell = new EventBody(eventInfo, baker, dimensions, undefined, isAccessible);
         container.addChild(eventCell);

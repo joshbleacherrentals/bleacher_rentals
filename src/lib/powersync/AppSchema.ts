@@ -393,6 +393,7 @@ const DashboardFilterSettingsCols = {
   zone_uuids: column.text,
   show_unassigned_zone: column.integer,
   hide_all_subrentals: column.integer,
+  show_deleted_bleachers: column.integer,
 } satisfies PowerSyncColsFor<"DashboardFilterSettings">;
 const DashboardFilterSettings = new Table(DashboardFilterSettingsCols, {
   indexes: {
@@ -547,6 +548,7 @@ const WorkTrackerGroupsCols = {
   qbo_bill_id: column.text,
   status: column.text,
   is_paid: column.integer,
+  bill_needs_update: column.integer,
 } satisfies PowerSyncColsFor<"WorkTrackerGroups">;
 const WorkTrackerGroups = new Table(WorkTrackerGroupsCols, {
   indexes: {
@@ -555,6 +557,25 @@ const WorkTrackerGroups = new Table(WorkTrackerGroupsCols, {
     status: ["status"],
   },
 });
+
+/**
+ * One row per Save of a work tracker in a week that has a QuickBooks bill, made by an administrator
+ * with a reason (docs/specs/work-tracker-billed-week-lock.md). The app writes the row open before
+ * the Save and closes it after; `changes` and `bill_changed` are written by the database, and
+ * `emailed_at` by the server. Nothing in the app reads it, so it is not in the sync rules.
+ */
+const WorkTrackerLockedEditsCols = {
+  created_at: column.text,
+  work_tracker_uuid: column.text,
+  worktracker_group_uuid: column.text,
+  edited_by_user_uuid: column.text,
+  reason: column.text,
+  changes: column.text,
+  bill_changed: column.integer,
+  closed_at: column.text,
+  emailed_at: column.text,
+} satisfies PowerSyncColsFor<"WorkTrackerLockedEdits">;
+const WorkTrackerLockedEdits = new Table(WorkTrackerLockedEditsCols);
 
 const WorkTrackerTypesCols = {
   created_at: column.text,
@@ -1843,6 +1864,7 @@ export const AppSchema = new Schema({
   Vendors,
   WorkTrackers,
   WorkTrackerGroups,
+  WorkTrackerLockedEdits,
   WorkTrackerTypes,
   WorkTrackerLineItems,
   Notifications,

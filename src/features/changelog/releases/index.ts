@@ -1,3 +1,4 @@
+import { release as r1_53_0 } from "./1.53.0/index";
 import { release as r1_52_0 } from "./1.52.0/index";
 import { release as r1_51_0 } from "./1.51.0/index";
 import { release as r1_50_0 } from "./1.50.0/index";
@@ -87,6 +88,7 @@ import type { Release } from "./types";
 
 /** Newest first. */
 export const RELEASES: Release[] = [
+  r1_53_0,
   r1_52_0,
   r1_51_0,
   r1_50_0,

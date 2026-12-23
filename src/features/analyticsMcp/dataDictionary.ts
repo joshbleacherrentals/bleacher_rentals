@@ -128,14 +128,15 @@ export const BUSINESS_RULES: BusinessRule[] = [
   },
   {
     topic: "Driver pay",
-    rule: "What a driver is paid for a trip = WorkTrackers.pay_cents (pre-tax, in Drivers.pay_currency). It equals the sum of its WorkTrackerLineItems (round(qty_decimal × unit_amt_cents); use qty_decimal, not quantity). Every pay screen and the QuickBooks bill sum pay_cents WITHOUT a status filter, so cancelled/declined/draft trackers that still carry pay_cents are included — exclude 'off' statuses for 'pay actually earned' and say so. Tax is added per week, not per trip: round(sum × Drivers.tax_dec / 100) (Drivers.tax is a deprecated rounded copy). Hauling = trip size in Drivers.pay_per_unit (KM, MI or HR) × the one DriverPayRanges band it falls in (rate in dollars, min inclusive, max exclusive; not progressive), else Drivers.pay_rate_cents. Deadhead = same size × deadhead_cents. Setup/teardown = setup_cents / teardown_cents per occurrence.",
+    rule: "What a driver is paid for a trip = WorkTrackers.pay_cents (pre-tax, in Drivers.pay_currency). It equals the sum of its WorkTrackerLineItems (round(qty_decimal × unit_amt_cents); use qty_decimal, not quantity). The exception is a tracker saved before line items existed: it has pay_cents and no lines until somebody saves it again, which adds the pay as one custom line. Every pay screen and the QuickBooks bill sum pay_cents WITHOUT a status filter, so cancelled/declined/draft trackers that still carry pay_cents are included — exclude 'off' statuses for 'pay actually earned' and say so. Tax is added per week, not per trip: round(sum × Drivers.tax_dec / 100) (Drivers.tax is a deprecated rounded copy). Hauling = trip size in Drivers.pay_per_unit (KM, MI or HR) × the one DriverPayRanges band it falls in (rate in dollars, min inclusive, max exclusive; not progressive), else Drivers.pay_rate_cents. Deadhead = same size × deadhead_cents. Setup/teardown = setup_cents / teardown_cents per occurrence.",
     source:
       "src/features/workTrackers/util.ts, src/features/workTrackers/db/workTrackerLineItems.ts",
   },
   {
     topic: "Weekly pay groups",
-    rule: "WorkTrackerGroups = one driver's pay for one Monday–Sunday week (auto-created). status tracks the QuickBooks bill (draft, qbo_bill_creating, qbo_bill_created, qbo_bill_error, no_bill_ready_for_payment = 'Ready for Payment' without a bill). Whether the money actually went out is is_paid, set by hand — use is_paid for 'paid'.",
-    source: "src/features/workTrackers/components/WorkTrackerGroupModal.tsx",
+    rule: "WorkTrackerGroups = one driver's pay for one Monday–Sunday week (auto-created). status tracks the QuickBooks bill (draft, qbo_bill_creating, qbo_bill_created, qbo_bill_error, no_bill_ready_for_payment = 'Ready for Payment' without a bill). Whether the money actually went out is is_paid, set by hand — use is_paid for 'paid'. A week is billed (and ALL its work trackers are locked: nobody edits, deletes, releases or adds to it, except an administrator who unlocks one tracker for one Save with a reason) when qbo_bill_id is set, whatever the status. The one exception is the tracker's own driver, who in the mobile app still changes its status, links inspections, sets the bleacher actually taken and writes the BOL number, so those can change after the bill was made (the bill does not hold them). bill_needs_update = true means such a locked tracker was changed after the bill was made, in a way that touches the bill (or a tracker changed while the bill was being made), and Update Bill has not run since. WorkTrackerLockedEdits records each such unlocked Save. A billed tracker keeps the address it was billed with: when an event's or venue's address it shared is changed, it gets a copy of the old Addresses row, so its pickup/dropoff_address_uuid may then differ from the event's. A billed week whose last tracker was deleted keeps its bill, which Update Bill brings to $0.",
+    source:
+      "src/features/workTrackers/components/WorkTrackerGroupModal.tsx, src/features/workTrackers/logic/workTrackerBilledWeek.ts, supabase/migrations/20261224130000_work_tracker_billed_week_lock.sql, supabase/migrations/20261224150000_work_tracker_billed_week_driver_status.sql",
   },
   {
     topic: "Employee vs contractor",
@@ -492,6 +493,25 @@ export const DATA_DICTIONARY: DataDictionary = {
     columns: {
       status: "QuickBooks bill state — see the Weekly pay groups rule.",
       is_paid: "Set by hand when the money went out. Use this for 'paid'.",
+      qbo_bill_id:
+        "The QuickBooks bill of the week. Set = the week is billed and its work trackers are locked.",
+      bill_needs_update:
+        "True when an administrator changed a locked work tracker after the bill was made, in a way that touches the bill (pay, type, an address, leaving the week, a delete), or a tracker changed while the bill was being made. Cleared only by Update Bill.",
+    },
+  },
+  WorkTrackerLockedEdits: {
+    purpose:
+      "One row per Save of a work tracker in a week that has a QuickBooks bill, made by an administrator with a reason (the lock is described under Weekly pay groups).",
+    columns: {
+      work_tracker_uuid:
+        "The work tracker that was changed. It may no longer exist: the Save may have deleted it.",
+      reason: "Why the administrator unlocked it, in their words.",
+      changes:
+        "What the database recorded: a list of {table, op, fields (from/to) or row}. Written by the database, not the app. An address is recorded as pickup_address / dropoff_address, its line of text, not as an id.",
+      bill_changed: "True when the change touches what the QuickBooks bill holds.",
+      closed_at: "Empty while the Save is running.",
+      emailed_at:
+        "When finance@ was emailed about it. Empty = not emailed yet: the browser could not send it and the daily job has not run or could not send it either. A row left with closed_at empty stops working two minutes after created_at.",
     },
   },
   WorkTrackerTypes: {
