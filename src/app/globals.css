@@ -378,7 +378,17 @@
 
 /* Dark theme (src/features/theme): the whole page is inverted, so no component needs its own dark
    colours. 0.91 keeps the background a very dark grey rather than black. Pictures, video and framed
-   pages are inverted back. On <html>, so dialogs and toasts are covered and position: fixed holds. */
+   pages are inverted back. On <html>, so dialogs and toasts are covered and position: fixed holds.
+   The rules are in docs/STYLE_GUIDE.md, "Dark theme". */
+
+/* A shadow would come out as a light glow, so it is painted light and inverted to dark. In the base
+   layer, so that a shadow-<colour> class still wins. */
+@layer base {
+  html[data-theme="dark"] * {
+    --tw-shadow-color: rgb(255 255 255 / 0.5);
+  }
+}
+
 @media screen {
   html[data-theme="dark"] {
     filter: invert(0.91) hue-rotate(180deg);
@@ -387,5 +397,23 @@
 
   html[data-theme="dark"] :is(img, video, iframe) {
     filter: invert(1) hue-rotate(180deg);
+  }
+
+  /* The veil behind a window is black, which would lighten the page. White comes out as the page's
+     own dark grey. A pop-up painted bg-black/90 around a picture stays dark the same way. */
+  html[data-theme="dark"] .inset-0[class*="bg-black/"]:not([class*="bg-black/0"]) {
+    background-color: rgb(255 255 255 / 0.6);
+  }
+  html[data-theme="dark"] [class*="bg-black/90"] {
+    background-color: rgb(255 255 255 / 0.95);
+  }
+
+  /* Surfaces that are dark in both themes, such as the media viewer, are inverted back whole, so
+     the pictures inside them must not be inverted back again. */
+  html[data-theme="dark"] [data-theme-keep] {
+    filter: invert(1) hue-rotate(180deg);
+  }
+  html[data-theme="dark"] [data-theme-keep] :is(img, video, iframe) {
+    filter: none;
   }
 }

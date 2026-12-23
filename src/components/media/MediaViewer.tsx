@@ -62,8 +62,12 @@ export function MediaViewer({
     <DialogPrimitive.Root open onOpenChange={(open) => !open && onClose()}>
       <DialogPrimitive.Portal>
         {/* Above every dialog in the app; the highest of them is at 1200. */}
-        <DialogPrimitive.Overlay className="fixed inset-0 z-[1300] bg-gray-950/85" />
+        <DialogPrimitive.Overlay
+          data-theme-keep
+          className="fixed inset-0 z-[1300] bg-gray-950/85"
+        />
         <DialogPrimitive.Content
+          data-theme-keep
           aria-describedby={undefined}
           // Focus the viewer, not its first button, whose tooltip would open with it.
           onOpenAutoFocus={(event) => {

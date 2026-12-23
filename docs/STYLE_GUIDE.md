@@ -90,6 +90,24 @@ Gray means Tailwind's `gray`, not `slate`, `zinc` or `neutral`. The `rm-*` color
 `/roadmap` and the components built for it. A color must never be the only sign of something: add
 a word or an icon.
 
+## Dark theme
+
+The sidebar switch (System, Light, Dark) does not use a second set of colors. In dark, one CSS filter
+inverts the whole page (`src/app/globals.css`), so **write every screen in the light colors above** and
+never add `dark:` classes: the filter would invert them back to light.
+
+What that means for new UI:
+
+- The darkest a surface can get is the dark grey that white becomes. Dark brand colors come out
+  light (`darkBlue` turns pale blue, the red delete button pink), and pictures and video lose a little
+  contrast. That is expected.
+- **A veil that dims the page** is `inset-0` with `bg-black/…`, as in `ui/dialog`. It is the only
+  shape the theme recognizes; a veil painted another way lightens the page instead.
+- **A surface that must stay dark in both themes**, such as `MediaViewer`, takes `data-theme-keep`.
+  It then keeps its own colors, pictures included.
+- Shadows are handled: use `shadow-sm` and `shadow-lg` as usual.
+- Check a new or changed screen in both themes.
+
 ## Text, shape and space
 
 - **Size:** `text-sm` for nearly everything, `text-xs` for dates, sizes and hints, `text-lg` for a
