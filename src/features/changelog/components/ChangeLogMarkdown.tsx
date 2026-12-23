@@ -2,7 +2,7 @@
 
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { parseLoomEmbedUrl } from "../util/loomEmbed";
+import { parseLoomEmbedUrl } from "@/lib/links/loomEmbed";
 
 /**
  * Renders changelog markdown.

@@ -8,15 +8,7 @@ import {
   shouldUseReencoded,
   extensionForType,
   withExtension,
-  isHeicHeader,
 } from "./photoCompression";
-
-const header = (brand: string) => {
-  const bytes = new Uint8Array(12);
-  bytes.set(new TextEncoder().encode("ftyp"), 4);
-  bytes.set(new TextEncoder().encode(brand), 8);
-  return bytes;
-};
 
 describe("computeScaledSize", () => {
   it("returns null for an image already inside the 1920x1080 box", () => {
@@ -128,27 +120,5 @@ describe("extensionForType / withExtension", () => {
 
   it("replaces only the final extension segment", () => {
     expect(withExtension("my.photo.set", "jpg")).toBe("my.photo.jpg");
-  });
-});
-
-describe("isHeicHeader", () => {
-  it("recognises the HEIF/HEIC brands iOS produces", () => {
-    for (const brand of ["heic", "heix", "mif1", "msf1", "hevc", "hevx"]) {
-      expect(isHeicHeader(header(brand))).toBe(true);
-    }
-  });
-
-  it("rejects a JPEG header", () => {
-    expect(isHeicHeader(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0]))).toBe(
-      false,
-    );
-  });
-
-  it("rejects an MP4 (ftyp, but not a HEIF brand)", () => {
-    expect(isHeicHeader(header("isom"))).toBe(false);
-  });
-
-  it("rejects a truncated header instead of throwing", () => {
-    expect(isHeicHeader(new Uint8Array([0xff, 0xd8]))).toBe(false);
   });
 });

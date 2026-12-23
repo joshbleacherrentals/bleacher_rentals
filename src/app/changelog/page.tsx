@@ -1,8 +1,7 @@
-import { ChangeLogPage } from "@/features/changelog/components/ChangeLogPage";
-import { readVersionFiles } from "@/features/changelog/server/readVersionFiles";
+import { ReleaseFeed } from "@/features/changelog/components/ReleaseFeed";
+import { RELEASES } from "@/features/changelog/releases";
+import { toListedRelease } from "@/features/changelog/releases/releaseList";
 
 export default function Page() {
-  // Server component: the release notes are read off disk here and handed to the
-  // client page, which merges them with the ChangeLog rows for their dates.
-  return <ChangeLogPage files={readVersionFiles()} />;
+  return <ReleaseFeed releases={RELEASES.map(toListedRelease)} basePath="/changelog" />;
 }

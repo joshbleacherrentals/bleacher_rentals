@@ -1,3 +1,4 @@
+import type { Release } from "../releases/types";
 import { VERSION_PATTERN } from "./compareVersions";
 
 export type CheckInput = {
@@ -5,59 +6,58 @@ export type CheckInput = {
   headVersion: string;
   /** version field from package.json on the target branch */
   baseVersion: string;
-  /** contents of versions/<headVersion>.md, or null if the file is absent */
-  fileContents: string | null;
+  /** the release for headVersion in releases/index.ts, or null if it is not listed there */
+  release: Release | null;
   /** paths added in this PR relative to the target branch */
   addedFiles: string[];
 };
 
 export type CheckResult = { ok: true } | { ok: false; reason: string };
 
-/** A file with only whitespace or a stub heading is not release notes. */
-const MIN_BODY_CHARS = 40;
+export const releasePath = (version: string) =>
+  `src/features/changelog/releases/${version}/index.ts`;
+
+/** Shorter than this is a placeholder, not something to read. */
+const MIN_BLURB_CHARS = 20;
 
 export function checkChangelog(input: CheckInput): CheckResult {
-  const { headVersion, baseVersion, fileContents, addedFiles } = input;
-  const expectedPath = `versions/${headVersion}.md`;
+  const { headVersion, baseVersion, release, addedFiles } = input;
+  const path = releasePath(headVersion);
+  const fail = (reason: string): CheckResult => ({ ok: false, reason });
 
   if (!VERSION_PATTERN.test(headVersion)) {
-    return {
-      ok: false,
-      reason: `package.json version "${headVersion}" is not major.minor.patch.`,
-    };
+    return fail(`package.json version "${headVersion}" is not major.minor.patch.`);
   }
-
   if (headVersion === baseVersion) {
-    return {
-      ok: false,
-      reason:
-        `package.json version is still ${baseVersion}. Bump it and add ${expectedPath} ` +
-        `describing what changed.`,
-    };
+    return fail(
+      `package.json version is still ${baseVersion}. Bump it and add ${path} describing what changed.`,
+    );
   }
-
-  if (fileContents === null) {
-    return {
-      ok: false,
-      reason: `Version was bumped to ${headVersion} but ${expectedPath} does not exist.`,
-    };
+  if (addedFiles.includes(`versions/${headVersion}.md`)) {
+    return fail(
+      `versions/${headVersion}.md is the old format, which nothing reads anymore. ` +
+        `Write the release in ${path} instead.`,
+    );
   }
-
-  if (fileContents.trim().length < MIN_BODY_CHARS) {
-    return {
-      ok: false,
-      reason: `${expectedPath} is empty or too short to be useful release notes.`,
-    };
+  if (!release) {
+    return fail(
+      `Version was bumped to ${headVersion}, but there is no such release. ` +
+        `Add ${path} and list it in releases/index.ts.`,
+    );
   }
-
-  if (!addedFiles.includes(expectedPath)) {
-    return {
-      ok: false,
-      reason:
-        `${expectedPath} exists but was not added by this pull request. ` +
-        `Each release needs its own new notes file.`,
-    };
+  if (!release.title.trim() || release.blurb.trim().length < MIN_BLURB_CHARS) {
+    return fail(`${path} needs a title, and a blurb of one or two sentences.`);
   }
-
+  if (!release.changes.some((change) => change.title.trim() && change.details.trim())) {
+    return fail(`${path} describes no changes.`);
+  }
+  if (release.releasedOn) {
+    return fail(`Remove releasedOn from ${path}: the deploy records the day by itself.`);
+  }
+  if (!addedFiles.includes(path)) {
+    return fail(
+      `${path} exists but was not added by this pull request. Each release needs its own new page.`,
+    );
+  }
   return { ok: true };
 }

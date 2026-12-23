@@ -63,6 +63,20 @@ reused by the modal, the check pages and the planner.
 - If you are about to add a query, a network call or a business rule to Python, stop: it belongs in
   TypeScript.
 
+## UI — follow the style guide, always
+
+[docs/STYLE_GUIDE.md](docs/STYLE_GUIDE.md) says how the app looks and which shared component to use
+for each job. **Read it before writing or changing any UI**, in every session.
+
+- Use the shared component it names. In particular, images, videos and PDFs always open in
+  `MediaViewer`.
+- **Push back** on a request that goes against it, before building: name the rule and offer the
+  version that follows it. If Josh still wants the change, build it and update the guide in the same
+  commit.
+- A new or changed shared component updates the guide in the same commit.
+- `src/styleGuide.test.ts` fails when a file breaks a rule more often than before. Fix the code; do not
+  raise the baseline to get past it.
+
 ## PixiJS Grid — z-index
 
 Any work with grid borders/overlays must follow the z-index rules:
@@ -119,6 +133,24 @@ Three checks back this up:
   meaning is not obvious from its name, then accept it with
   `npx vitest run src/features/analyticsMcp/dataDictionary.columns.test.ts -u`.
 - `/preflight` lists the rules whose `source` files a PR touched, to re-read.
+
+---
+
+## Releases — every release gets a What's New page
+
+`/changelog` is made of code, not markdown: one folder per release in
+`src/features/changelog/releases/<version>/`, with its text in `index.ts` and its animated examples in
+`demos/`. **There is no `versions/` folder anymore. Never add a `versions/*.md` file**; CI refuses it.
+
+- `/changelog <PR>` writes the page and bumps the version. `/deploy` does it as one of its steps. Anyone
+  asked to deploy, release or promote to production without those commands follows
+  `.claude/commands/changelog.md` all the same.
+- The `changelog` job in CI fails a PR into `develop`, `staging` or `main` when the version was not
+  bumped or its page is missing, unfinished or not listed in `releases/index.ts`.
+- `announce: true` opens the release over the app, once for each person. If nobody said whether to use it,
+  you decide, by the rule in `.claude/commands/changelog.md`, and say which you picked.
+- Do not type the release date: the deploy records it in the `ChangeLog` table.
+- Never edit the examples of an old release to match a new design. They are copies on purpose.
 
 ---
 

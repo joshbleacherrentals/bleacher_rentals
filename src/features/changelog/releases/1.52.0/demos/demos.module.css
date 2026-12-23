@@ -1,0 +1,20 @@
+/* The typing indicator's speed lines, as in 1.52.0. */
+.dashLine {
+  animation: rush 0.9s ease-in-out infinite both;
+}
+
+@keyframes rush {
+  from {
+    transform: translateX(-1rem);
+  }
+  60%,
+  to {
+    transform: translateX(1.25rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dashLine {
+    animation: none;
+  }
+}

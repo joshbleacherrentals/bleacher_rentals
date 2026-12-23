@@ -4,6 +4,17 @@
 **Author:** Claude
 **Date:** 2026-08-10
 
+> **Changed in December 2026:** the text of a release no longer comes from `versions/*.md`. Each release
+> is a page made of code in `src/features/changelog/releases/<version>/`, written by `/changelog`. The
+> `ChangeLog` table, the "New" badge and the CI job are still here: the table now only says when an
+> environment got a release (`body_md` holds the title and blurb). Where this spec says
+> `versions/<version>.md`, read that folder.
+>
+> **The release window:** a release with `announce: true` opens full-screen, once for each person
+> (`Users.changelog_announcement_seen`), within 30 seconds of loading the app and never later. A tab
+> that was open during the deploy asks `/api/app-version` until the server has the new code, then shows
+> a corner message with a refresh button. Someone who joined after the release does not get it.
+
 ## Goal
 
 Every release gets a human-authored markdown changelog that is committed to the repo, gated by CI, and inserted into the environment's Supabase DB on merge. Users see an in-app `/changelog` page with an unread indicator that clears once they visit.

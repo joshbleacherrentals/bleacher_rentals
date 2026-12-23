@@ -8,8 +8,10 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
+import { NotifyMenu } from "./NotifyMenu";
 
 type Props = {
+  conversationUuid: string;
   children: React.ReactNode;
   canManageMembers: boolean;
   onLeaveChat: () => void;
@@ -19,6 +21,7 @@ type Props = {
 
 /** Right-click menu on a conversation row in /messages/internal sidebar. */
 export function ConversationContextMenu({
+  conversationUuid,
   children,
   canManageMembers,
   onLeaveChat,
@@ -43,6 +46,7 @@ export function ConversationContextMenu({
             Chat members
           </ContextMenuItem>
         )}
+        <NotifyMenu menu="context" conversationUuid={conversationUuid} />
         <ContextMenuSeparator />
         <ContextMenuItem onSelect={() => defer(onMarkUnread)}>
           <CircleDot />

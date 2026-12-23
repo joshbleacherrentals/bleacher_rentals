@@ -13,7 +13,7 @@ export type AmountDue = {
   paidCents: number;
   remainingCents: number;
   overdueOwedCents: number;
-  /** What the pay button offers by default. */
+  /** What the pay button offers by default: what is due, or else the next installment, paid early. */
   defaultPayCents: number;
 };
 
@@ -37,10 +37,17 @@ export function computeAmountDue({
         .reduce((sum, i) => sum + Math.max(0, i.amountCents - i.allocatedCents), 0)
     : remainingCents;
 
+  const next = allocation.installments
+    .filter((i) => i.amountCents > i.allocatedCents)
+    .reduce<
+      Allocation["installments"][number] | null
+    >((first, i) => (first && first.dueDate <= i.dueDate ? first : i), null);
+  const nextOwedCents = next ? next.amountCents - next.allocatedCents : remainingCents;
+
   return {
     paidCents,
     remainingCents,
     overdueOwedCents: Math.min(overdueOwedCents, remainingCents),
-    defaultPayCents: Math.min(overdueOwedCents, remainingCents),
+    defaultPayCents: Math.min(overdueOwedCents || nextOwedCents, remainingCents),
   };
 }

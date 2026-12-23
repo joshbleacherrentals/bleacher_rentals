@@ -339,5 +339,183 @@ Y to the chat", and the ticket's badge counts only real messages. Migration
 `20261218120000_conversations_backlog_notices_system.sql` turns the ones already posted into system
 lines and marks every system line of a ticket's chat read for everyone in it; the seed runs it too.
 
-**Not in this phase:** dropping the old tables (after the driver app moves); attachments, which already
-live in `RoadmapAttachments` and stay there.
+**Not in this phase:** dropping the old tables (after the driver app moves); a ticket's own attachments,
+which already live in `RoadmapAttachments` and stay there.
+
+## 11. Attachments on messages (approved 2026-12-22)
+
+Files and photos on any conversation message, in every chat (event and ticket). The files added to a
+ticket itself stay in `RoadmapAttachments`.
+
+**Composer** (the layout of the Claude desktop app): one rounded box holding, from top to bottom, a
+row of attachments starting from the left, the text, and a bottom bar with **+** on the left and
+Send on the right. An image shows its thumbnail; any other file a card with its type and name. Each
+has an x, and a spinner while it uploads. Three ways in:
+
+- **Paste** (cmd+V): a screenshot, or a file copied in Finder. When the clipboard holds formatted
+  text as well as a picture of it (Excel cells), the text is pasted, as today.
+- **Drop:** anywhere on the chat, with the "Drop files here" overlay of the email box.
+- **+** opens a menu with one entry, "Add files or photos" (paperclip), which opens the file picker.
+
+**Sending:** a file uploads as soon as it is added, so Send is quick; Send waits until every upload is
+done. A message can be files only, with no text. A failed upload stays in the row in red until it is
+removed, and blocks Send. Files not sent are lost on leaving the chat, like unsent text.
+
+**In the chat:** images show in the bubble; images, videos and PDFs open in the app's shared
+`MediaViewer` ([style guide](../STYLE_GUIDE.md)), with previous and next. An iPhone's HEIC
+and HEIF photos show like any other; the stored file stays the original.
+Audio files (mp3, wav, m4a...) are cards with a small player. Other files are cards that download. Reply quotes and activity lists show "Photo" or the file's name when
+there is no text. Deleting a message hides its files. Editing changes the text only.
+
+**Limits:** 50 MB a file, 10 files a message, any type.
+
+**Database** (one new migration, no backfill):
+
+- `ConversationMessageAttachments`: `id`, `message_id` (FK), `user_uuid` (FK), `storage_path`
+  (unique), `file_name`, `content_type`, `size_bytes`, `width` and `height` (images, so the chat does
+  not jump while they load), `created_at`, `deleted_at`. No `DELETE` policy (D5).
+- RLS as for messages: any active account reads; you add files only to your own messages.
+- Private bucket `conversation-attachments`, path `<user>/<message>/<attachment>/<safe name>`. Any
+  active account reads, through links that last one hour; you upload only into your own folder, and
+  can remove an upload only while no message uses it.
+  The bucket's policies are `RESTRICTIVE`: a global one on `storage.objects` lets every signed-in user
+  do everything, so ordinary ones would limit nothing.
+- `ConversationMessages.body` stays `not null`: a message with files only has the body `''`.
+
+**PowerSync:** one more line in the sync rules, a copy of the Mentions rule, released first. The
+message and its attachment rows are written in one local transaction.
+
+**TypeScript:** `SendMessageInput` gains `id?: string` (the path needs it before the send) and
+`attachments?: { id; storagePath; fileName; contentType; sizeBytes; width; height }[]`. The email
+box's helpers for sizes, file kinds, safe names and the viewer are shared, not copied.
+
+**Emails:** no files in emails. A ticket or @mention email for a message with files lists their names.
+
+**Offline or signed out:** the upload fails and says so; text messages still work offline.
+
+**Tests:** Vitest for the paste rule, limits, paths, the send transaction and the text-less previews;
+pgTAP for the table's and bucket's policies; Playwright only with your OK.
+
+## 12. Mentions add people to the chat (2026-12-22)
+
+- The @ list shows everyone who may use the chat (`useChatEligibleUsers`), those in it first. The
+  others are marked "Will be added", and a line under the message box names who sending will add.
+- Sending adds each mentioned person who is not in the chat, with the usual "X added Y to the
+  conversation." line, after the message. Saving an edit does the same for new mentions only, so
+  fixing a typo does not bring back someone who has left.
+- The message and each addition are separate write transactions: the server refuses a second
+  subscription for the same person (someone else has just added them), and a refusal discards the rest
+  of its transaction. The message must not be in it.
+- A ticket's email goes to the people just added too (`addedUserUuids`), as their subscription may
+  not have reached the server yet.
+- The "+" menu has "Mention someone", which types the "@" at the caret and opens the list.
+- No database, sync or permission change: every account may already add people.
+
+## 13. GIFs (2026-12-22)
+
+"Send a GIF" in the "+" menu opens a search over the message box: trending GIFs first, then what
+matches the words typed. A click sends the GIF at once as a message of its own, and what is typed in
+the box stays. It answers the message being replied to, if any.
+
+- **KLIPY** (klipy.com), as Tenor closed its API in June 2026 and GIPHY's live key has a price. Its
+  rules: the browser calls KLIPY itself, never through our server; links are used as given; no copy
+  is kept; results keep their order; the search box says "Search KLIPY".
+- **Database:** `gif_url`, `gif_slug`, `gif_title`, `gif_width`, `gif_height` on
+  `ConversationMessages`. The sync rules send every column of it, so they do not change. A check lets
+  `gif_url` lead only to klipy.com, as every reader's browser loads it.
+- **Key:** `NEXT_PUBLIC_KLIPY_API_KEY`, public by nature. Without it the menu leaves GIFs out. A test
+  key allows 100 requests an hour; production access is asked for in KLIPY's Partner Panel.
+- **Privacy:** KLIPY gets the words searched, the GIF sent and, as any site does, the IP address. No
+  name, email or user id is sent. The content filter is at its strictest level.
+- **Removed GIFs:** when KLIPY takes one down, it shows its own "Content no longer available" picture. A
+  GIF that cannot load at all says "This GIF is not available."
+- **Emails:** a ticket's email says "GIF: <title>". Quotes and lists of activity say "GIF".
+
+## 14. The messages as a feed (2026-12-22)
+
+The chat is a feed without bubbles, everyone on the left. This replaces what earlier sections say
+about bubbles. Allô texts use the same `MessageRow`.
+
+- One person's messages less than 5 minutes apart show the name and picture once. A new day, a system
+  message or the "New messages" line starts again. The time of the others shows on hover.
+- A line names each day, in the reader's own time.
+- React, reply and "…" show at the message's top right on hover, on keyboard focus, and after a tap on
+  a touch screen. "…" and a right-click offer the same list: reply, copy, edit, read receipts.
+- "Sent" and "Read by" stand under the last of your messages in a group; "View read receipts" still
+  works on each one.
+
+## 15. Drafts (2026-12-22)
+
+A message that is written but not sent stays with its chat, in this browser (`utils/drafts.ts`).
+
+- **Kept:** the text with its mentions, the files already uploaded, and the message being replied to,
+  under `chat-draft:<user>:<conversation>` in `localStorage`, on every change. Not kept: a file still
+  uploading, and an edit of a sent message, which could overwrite a newer one.
+- **Gone** once it is sent or the box is emptied. After 30 days without a change it is removed, with its
+  files, the next time that account opens the app in that browser.
+- **Files** are no longer deleted from storage when the chat is left, if the draft has them. A draft
+  file that is no longer in storage is taken off, and a message says so.
+- **Two tabs** on one chat share the draft: what is typed or sent in one shows in the other, so nothing
+  is sent twice.
+- **Lists of chats** show "Draft: …" in place of the time, except on the open chat.
+- **Not synced** to other devices or people, and nothing changes in the database. A browser that blocks
+  its storage has no drafts; the chat works as before.
+
+## 16. Notifications (2026-12-22)
+
+For people who keep Dash open in a tab on a computer. No phone notifications yet. This replaces what §10
+and §12 say about emails: chat messages no longer send one as they are written.
+
+|        | Mention of me, or a reply to me        | Other message in a chat I joined |
+| ------ | -------------------------------------- | -------------------------------- |
+| Badge  | red (a mention)                        | yellow                           |
+| Sound  | a whoosh that ends on two rising notes | a softer whoosh that ends on one |
+| Pop-up | yes, "Ann Lee mentioned you"           | yes, "Ann Lee"                   |
+| Email  | once, when unread for an hour          | never                            |
+
+- **Per chat** (`ConversationSubscriptions.notify`, in the chat's menu and on right click): all messages,
+  mentions and replies only, or mute. Mute also stops the email; the chat still shows unread in the
+  list, and counts on the header's badge only for a mention.
+- **One pop-up per chat at a time:** messages that arrive together make one, about the newest mention or
+  reply, or else the newest message, with "(+2 more)".
+- **A pop-up and the email name the chat with its type:** "Ticket: Fix the login", "Event: Spring Fair". The word is
+  `parentLabel` of the kind (`kinds/types.ts`), required for every kind of chat added later; without it the
+  code does not compile. Use `chatName(kind, title)` wherever a title stands alone.
+- **Per browser** (header dropdown): sound and pop-ups, each on or off.
+- **On screen a pop-up is called a "notification"** (the user, 2026-12-22); the code and this spec say pop-up,
+  to tell it from the sound, the badge and the email.
+- **Reminder to turn pop-ups on** (`PopUpSetup`, a bar under the header on every page): it stays until the
+  person says they saw a test pop-up, or clicks one. The browser's permission can be read; the computer's
+  (macOS, Windows) cannot, so only they can tell. The window behind it has the steps for their browser and
+  system. The bar can be put off until tomorrow, not closed for good. It comes back when the browser stops
+  allowing pop-ups. It leaves alone who turned pop-ups off with the bell, and phones and tablets.
+- **The open tab does it** (`useChatAlerts`, from the header): the message has synced already, so there is
+  no push service. What was there when the page opened is not news. With several tabs, one makes the
+  sound (a Web Lock) and the browser keeps one pop-up per message (its tag). A browser allows sound only
+  after a click or a key in the tab, so a tab stands in line for the lock only once its audio runs: Cmd in
+  Cmd+Tab does not count, and a tab without permission would silence the others.
+- **Looking at a chat** (`utils/looking.ts`): the chat is open, Dash is the window in use, and the mouse
+  moved, scrolled or a key was pressed in the last 30 seconds. Only then is a new message silent and
+  marked read by itself. In any other case it makes its sound at once, even when the person comes back a
+  moment later; the chat is marked read at their first move, key or return.
+- **The email:** `pg_cron` runs `request_conversation_missed_emails()` every five minutes. When there are
+  missed messages it calls `/api/cron/missed-mentions`, which claims them (`ConversationMissedEmails`, server
+  only) and sends each person one email with all of theirs. Messages over four hours old are left alone.
+- **Setup, once per environment**, before the release: put `dash_app_url` and `dash_cron_secret` (the same
+  value as `CRON_SECRET`) in the Supabase vault. Without them no missed-mention email is sent.
+- **Tickets:** "X created a ticket." is posted as an ordinary message (it was a system line), so a new
+  ticket is unread and makes a sound for the others in its chat. "X made changes to the ticket." stays a
+  system line. Neither sends an email, and `/api/roadmap/task-message-notify` is gone. A ticket filed in
+  the driver app still arrives as a system line.
+- **Sync rules:** no change; they send every column of `ConversationSubscriptions`.
+
+## 17. Links and videos (2026-12-22)
+
+- **Links** in a message (http, https and `www.`) are clickable and open in a new tab (`LinkedText`).
+- **YouTube and Loom** links also show a card under the text with the title and picture, and play there
+  (`VideoLinkCard`), from the time in the link if it has one. At most three per message, each video once.
+- **Nothing is stored:** the message stays text, so older messages have it too. The reader's browser asks
+  YouTube or Loom for the title and picture (oEmbed) when it shows the message. The site's player, which
+  may set cookies, loads only on a click. Only the video's id and start time are sent, not the rest of the link.
+- **Private or removed video:** a plain card without a title; the site's player says what is wrong.
+- **Another site** later: add it to `parseVideoLink` (`src/lib/links/videoLinks.ts`).
