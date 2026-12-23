@@ -34,6 +34,7 @@ export function DashboardOptions() {
   const showAddressTooltip = state?.showAddressTooltip ?? false;
   const showDistanceTooltip = state?.showDistanceTooltip ?? false;
   const hideAllSubrentals = state?.hideAllSubrentals ?? false;
+  const showDeletedBleachers = state?.showDeletedBleachers ?? false;
 
   // Address & Distance tooltips are mutually exclusive: enabling one disables the other.
   const handleAddressTooltip = (checked: boolean) => {
@@ -129,6 +130,13 @@ export function DashboardOptions() {
               title="Hides every subrental row on the grid, whatever dates you're looking at."
             >
               Hide all Subrentals
+            </MenubarCheckboxItem>
+            <MenubarCheckboxItem
+              checked={showDeletedBleachers}
+              onCheckedChange={(checked) => void setField("showDeletedBleachers", Boolean(checked))}
+              title="Also shows bleachers that were deleted, as read-only rows marked Deleted."
+            >
+              Show deleted bleachers
             </MenubarCheckboxItem>
             <MenubarCheckboxItem
               checked={showAddressTooltip}

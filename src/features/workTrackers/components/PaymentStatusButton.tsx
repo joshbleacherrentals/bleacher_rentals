@@ -6,6 +6,7 @@ import { FileText, Loader2, AlertTriangle, CheckCircle } from "lucide-react";
 import { WorkTrackerGroupModal } from "./WorkTrackerGroupModal";
 import type { DriverWithMeta } from "../db/db";
 import Image from "next/image";
+import { billNeedsUpdate } from "../logic/workTrackerBilledWeek";
 
 type PaymentStatusButtonProps = {
   driver: DriverWithMeta;
@@ -21,6 +22,15 @@ export function PaymentStatusButton({ driver, weekStart, weekEnd }: PaymentStatu
 
   // Determine button appearance based on status
   const getButtonConfig = () => {
+    // An administrator changed a locked work tracker after the bill was made.
+    if (billNeedsUpdate(status, group?.bill_needs_update)) {
+      return {
+        variant: "outline" as const,
+        className: "border-amber-400 bg-amber-50 text-amber-800 hover:bg-amber-100",
+        icon: <AlertTriangle className="w-4 h-4" />,
+        label: "Bill needs update",
+      };
+    }
     switch (status) {
       case "draft":
         return {
@@ -106,6 +116,7 @@ export function PaymentStatusButton({ driver, weekStart, weekEnd }: PaymentStatu
                 id: group.id,
                 status: group.status,
                 qbo_bill_id: group.qbo_bill_id,
+                bill_needs_update: group.bill_needs_update,
               }
             : null
         }

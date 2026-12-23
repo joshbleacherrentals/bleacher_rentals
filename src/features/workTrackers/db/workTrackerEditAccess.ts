@@ -7,6 +7,7 @@ import {
   canReleaseWorkTracker,
 } from "@/features/userAccess/logic/canEditWorkTracker";
 import { usePermissionsStore } from "@/features/userAccess/state/usePermissionsStore";
+import { isWeekBilled } from "./workTrackerBilledWeek";
 
 type WorkTrackerEditContextRow = {
   created_by_user_uuid: string | null;
@@ -48,6 +49,11 @@ export async function fetchWorkTrackerEditContext(
 export async function canEditWorkTrackerByUuid(workTrackerUuid: string): Promise<boolean> {
   const context = await fetchWorkTrackerEditContext(workTrackerUuid);
   if (!context) return false;
+
+  // A tracker of a week that has a QuickBooks bill is locked for everyone here, an administrator
+  // included: this check serves the Dashboard drag, which carries no reason to unlock it with
+  // (docs/specs/work-tracker-billed-week-lock.md D9). The window unlocks it for one Save.
+  if (await isWeekBilled(context.driver_uuid, context.date)) return false;
 
   const perms = usePermissionsStore.getState();
   if (perms.isAdmin) return true;

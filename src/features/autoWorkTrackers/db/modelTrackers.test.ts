@@ -22,7 +22,17 @@ describe("deleteModelDraftsStatements", () => {
     for (const s of [lines, trackers]) {
       expect(s.sql).toContain('"auto_work_tracker_id" = ?');
       expect(s.sql).toContain('"status" = ?');
-      expect(s.parameters).toEqual([key, "draft"]);
+      expect(s.parameters.slice(0, 2)).toEqual([key, "draft"]);
+    }
+  });
+
+  it("keeps the drafts of a driver's week that has a QuickBooks bill", () => {
+    for (const s of [lines, trackers]) {
+      expect(s.sql).toContain(
+        '"worktracker_group_uuid" not in (select "id" from "WorkTrackerGroups"',
+      );
+      expect(s.sql).toContain('"qbo_bill_id" is not null');
+      expect(s.sql).toContain('"worktracker_group_uuid" is null');
     }
   });
 });

@@ -15,9 +15,10 @@ export type PsBleacherRow = {
   winter_home_base_uuid: string | null;
   zone_uuid: string | null;
   storage_location_uuid: string | null;
+  deleted: number | null;
 };
 
-const compiled = db
+const baseQuery = db
   .selectFrom("Bleachers as b")
   .select([
     "b.id",
@@ -32,10 +33,15 @@ const compiled = db
     "b.winter_home_base_uuid",
     "b.zone_uuid",
     "b.storage_location_uuid",
+    "b.deleted",
   ])
-  .where("b.deleted", "=", 0)
-  .orderBy("b.bleacher_number", "asc")
-  .compile();
+  .orderBy("b.bleacher_number", "asc");
+
+const compiled = baseQuery.where("b.deleted", "=", 0).compile();
+const compiledWithDeleted = baseQuery.compile();
+
+/** The two compiled queries, exposed for tests. */
+export const bleacherQueries = { live: compiled, withDeleted: compiledWithDeleted };
 
 /**
  * The full query result, including `isLoading`.
@@ -45,10 +51,14 @@ const compiled = db
  * alert calculation, most of all, where an empty list reads as "no problems" —
  * must use this and wait.
  */
-export function usePsBleachersQuery() {
-  return useTypedQuery(compiled, expect<PsBleacherRow>());
+export function usePsBleachersQuery(showDeleted: boolean = false) {
+  return useTypedQuery(showDeleted ? compiledWithDeleted : compiled, expect<PsBleacherRow>());
 }
 
-export function usePsBleachers() {
-  return usePsBleachersQuery().data ?? [];
+/**
+ * Only the dashboard grid passes `showDeleted`; alerts and forms keep the default, so a deleted
+ * bleacher never reaches them.
+ */
+export function usePsBleachers(showDeleted: boolean = false) {
+  return usePsBleachersQuery(showDeleted).data ?? [];
 }

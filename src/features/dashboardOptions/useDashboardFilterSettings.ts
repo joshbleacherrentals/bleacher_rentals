@@ -24,6 +24,7 @@ type SettingsRow = {
   zoneUuids: string | null;
   showUnassignedZone: number | null;
   hideAllSubrentals: number | null;
+  showDeletedBleachers: number | null;
 };
 
 const parseJsonArray = <T>(value: string | null | undefined, fallback: T[]): T[] => {
@@ -98,6 +99,7 @@ export function useDashboardFilterSettings(): {
         "s.zone_uuids as zoneUuids",
         "s.show_unassigned_zone as showUnassignedZone",
         "s.hide_all_subrentals as hideAllSubrentals",
+        "s.show_deleted_bleachers as showDeletedBleachers",
       ])
       .where("s.user_uuid", "=", userUuidForQuery)
       .limit(1)
@@ -144,6 +146,7 @@ export function useDashboardFilterSettings(): {
         zone_uuids: "[]",
         show_unassigned_zone: 0,
         hide_all_subrentals: 0,
+        show_deleted_bleachers: 0,
       })
       .compile();
 
@@ -181,6 +184,7 @@ export function useDashboardFilterSettings(): {
       zoneUuids: parseJsonArray<string>(settingsRow.zoneUuids, []),
       showUnassignedZone: toBool(settingsRow.showUnassignedZone),
       hideAllSubrentals: toBool(settingsRow.hideAllSubrentals),
+      showDeletedBleachers: toBool(settingsRow.showDeletedBleachers),
     };
   }, [settingsRow]);
 
@@ -238,6 +242,9 @@ export function useDashboardFilterSettings(): {
 
         case "hideAllSubrentals":
           return updateDb({ hide_all_subrentals: value ? 1 : 0 });
+
+        case "showDeletedBleachers":
+          return updateDb({ show_deleted_bleachers: value ? 1 : 0 });
 
         default:
           return;

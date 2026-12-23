@@ -1,13 +1,10 @@
 "use client";
 import { useEffect, useMemo, useRef } from "react";
-import { db } from "@/components/providers/SystemProvider";
 import { expect, useTypedQuery } from "@/lib/powersync/typedQuery";
 import { useAlertCountsStore } from "../../../state/useAlertCountsStore";
 import { businessToday } from "@/features/alerts/util/pastAlerts";
-import {
-  TRANSPORTATION_TITLE,
-  transportationWindowEnd,
-} from "@/features/alerts/util/transportationWindow";
+import { transportationWindowEnd } from "@/features/alerts/util/transportationWindow";
+import { gridAlertsQuery } from "./gridAlertsQuery";
 
 type AlertCountRow = {
   entity_uuid: string | null;
@@ -16,47 +13,12 @@ type AlertCountRow = {
 };
 
 /**
- * Counts the alerts the grid badge should show, per entity.
- *
- * The same two rules the alerts dropdown applies, pushed into SQL because this feeds the PixiJS
- * grid and the table runs to tens of thousands of rows:
- *
- *  - nothing whose entity is already past (docs/specs/no-past-alerts.md), and
- *  - "No Transportation" only for events starting inside the booking window.
- *
- * An entity with no date is counted: it may simply not be synced to this user, and the server
- * cleanup decides those.
+ * Counts the alerts the grid badge should show, per entity. Which alerts count is decided in
+ * `gridAlertsQuery`, shared with the tooltip that lists them.
  */
 export function compileAlertCountsQuery(today: string, windowEnd: string) {
-  return db
-    .selectFrom("Alerts as a")
-    .leftJoin("Events as ev", (join) =>
-      join.onRef("ev.id", "=", "a.entity_uuid").on("a.entity_type", "=", "event"),
-    )
-    .leftJoin("BleacherEvents as be", (join) =>
-      join.onRef("be.id", "=", "a.entity_uuid").on("a.entity_type", "=", "bleacher_event"),
-    )
-    .leftJoin("Events as bev", "bev.id", "be.event_uuid")
-    .leftJoin("WorkTrackers as wt", (join) =>
-      join.onRef("wt.id", "=", "a.entity_uuid").on("a.entity_type", "=", "work_tracker"),
-    )
+  return gridAlertsQuery(today, windowEnd)
     .select(({ fn }) => ["a.entity_uuid", "a.entity_type", fn.count<string>("a.id").as("cnt")])
-    .where((eb) =>
-      eb.or([
-        eb(eb.fn.coalesce("ev.event_end", "bev.event_end", "wt.date"), "is", null),
-        eb(eb.fn.coalesce("ev.event_end", "bev.event_end", "wt.date"), ">=", today),
-      ]),
-    )
-    .where((eb) =>
-      eb.or([
-        eb("a.title", "!=", TRANSPORTATION_TITLE),
-        eb(eb.fn.coalesce("ev.event_start", "bev.event_start", "wt.date"), "is", null),
-        eb.and([
-          eb(eb.fn.coalesce("ev.event_start", "bev.event_start", "wt.date"), ">=", today),
-          eb(eb.fn.coalesce("ev.event_start", "bev.event_start", "wt.date"), "<=", windowEnd),
-        ]),
-      ]),
-    )
     .groupBy(["a.entity_uuid", "a.entity_type"])
     .compile();
 }

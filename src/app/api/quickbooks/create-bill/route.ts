@@ -1,10 +1,14 @@
 import { getBaseUrl, getQboAccessTokenAndRealmId } from "@/features/quickbooks-integration/util";
+import { createHash } from "crypto";
 import { requireAuth } from "@/features/userAccess/logic/requireAuth";
 import { NextRequest, NextResponse, after } from "next/server";
 import { createServerSupabaseClient } from "@/utils/supabase/getClerkSupabaseServerClient";
+import { createServiceRoleClient } from "@/utils/supabase/server";
+import type { Json } from "../../../../../database.types";
 import { DateTime } from "luxon";
 import { generateDriverPdfBuffer } from "@/features/workTrackers/generatePdf";
 import { interpretQboBillError } from "@/features/quickbooks-integration/interpretQboBillError";
+import { hasQuickBooksBill } from "@/features/workTrackers/logic/workTrackerBilledWeek";
 
 // Kept for when this project is on a plan where it isn't silently capped
 // (see the `after()` use below for what actually fixes this on Hobby): on
@@ -49,6 +53,30 @@ async function uploadPdfToQbo(
     const err = await res.json().catch(() => ({}));
     console.error("Failed to upload PDF attachment to QBO:", err);
   }
+}
+
+/**
+ * The one line of a bill whose week has no work trackers left: $0, on the account, tax code and
+ * class of the line the bill already has (QuickBooks takes no bill without a line).
+ */
+function emptyWeekLine(lines: any[] | undefined) {
+  const detail = lines?.find(
+    (line) => line.DetailType === "AccountBasedExpenseLineDetail",
+  )?.AccountBasedExpenseLineDetail;
+  if (!detail) {
+    throw new Error("This bill has no expense line to bring to $0. Change it in QuickBooks.");
+  }
+  const { AccountRef, TaxCodeRef, ClassRef } = detail;
+  return {
+    DetailType: "AccountBasedExpenseLineDetail",
+    Amount: 0,
+    Description: "No work trackers this week",
+    AccountBasedExpenseLineDetail: {
+      AccountRef,
+      ...(TaxCodeRef ? { TaxCodeRef } : {}),
+      ...(ClassRef ? { ClassRef } : {}),
+    },
+  };
 }
 
 export async function POST(req: NextRequest) {
@@ -97,6 +125,26 @@ export async function POST(req: NextRequest) {
       }
       workTrackerGroupId = group.id;
     }
+
+    // The week's bill is read from the database, never taken from the request. A week that has one
+    // is only ever updated: a second bill would be a second payment, and the database refuses to
+    // record its id (docs/specs/work-tracker-billed-week-lock.md D14).
+    const { data: weekGroup, error: weekGroupError } = await supabase
+      .from("WorkTrackerGroups")
+      .select("id, qbo_bill_id")
+      .eq("driver_uuid", driverUuid)
+      .eq("week_start", startDate)
+      .maybeSingle();
+
+    if (weekGroupError) {
+      return NextResponse.json(
+        { error: `Failed to look up the week's bill: ${weekGroupError.message}` },
+        { status: 500 },
+      );
+    }
+    const weekBillId = hasQuickBooksBill(weekGroup?.qbo_bill_id) ? weekGroup!.qbo_bill_id! : null;
+    // The request may name no group; the bill is still recorded on the week's own.
+    if (weekGroup) workTrackerGroupId = weekGroup.id;
 
     // Calculate end date (7 days after start)
     const endDate = DateTime.fromISO(startDate).plus({ days: 7 }).toISODate();
@@ -153,6 +201,25 @@ export async function POST(req: NextRequest) {
       .single();
     const defaultTaxCodeId = connectionRow?.qbo_tax_code_id ?? "NON";
 
+    // What the bill is about to be made from, taken before the trackers are read: afterwards the
+    // database compares it with what is there then (docs/specs/work-tracker-billed-week-lock.md D20).
+    // Only the server may take it or settle it, hence the service role.
+    const admin = await createServiceRoleClient();
+    let billed: unknown = null;
+    if (weekGroup) {
+      const { data: snapshot, error: snapshotError } = await admin.rpc(
+        "work_tracker_bill_snapshot",
+        { p_group: weekGroup.id },
+      );
+      if (snapshotError) {
+        return NextResponse.json(
+          { error: `Failed to read the week's work trackers: ${snapshotError.message}` },
+          { status: 500 },
+        );
+      }
+      billed = snapshot;
+    }
+
     // Fetch work trackers for this driver and week with address info
     const { data: workTrackers, error: wtError } = await supabase
       .from("WorkTrackers")
@@ -180,15 +247,30 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!workTrackers || workTrackers.length === 0) {
+    // A week that lost its last tracker after its bill was made still has that bill: it is brought
+    // to $0 (docs/specs/work-tracker-billed-week-lock.md D19). With no bill there is nothing to write.
+    const isEmptyWeek = !workTrackers || workTrackers.length === 0;
+    if (isEmptyWeek && !weekBillId) {
       return NextResponse.json(
         { error: "No work trackers found for this driver in the specified week" },
         { status: 404 },
       );
     }
 
+    // Without the group there is nowhere to record the bill's id, and a bill that is not recorded
+    // is made again by the next request.
+    if (!weekGroup) {
+      return NextResponse.json(
+        { error: "This driver's week has no work tracker group, so a bill could not be saved" },
+        { status: 409 },
+      );
+    }
+
     // Calculate total amount in dollars
-    const totalCents = workTrackers.reduce((sum: number, wt: any) => sum + (wt.pay_cents || 0), 0);
+    const totalCents = (workTrackers ?? []).reduce(
+      (sum: number, wt: any) => sum + (wt.pay_cents || 0),
+      0,
+    );
     const totalAmount = totalCents / 100;
 
     // Format bill date (Sunday of the week - end date minus 1 day)
@@ -244,7 +326,7 @@ export async function POST(req: NextRequest) {
 
     // Validate that every work tracker has a type with a QB account for this connection
     const missingCategories: string[] = [];
-    for (const wt of workTrackers) {
+    for (const wt of workTrackers ?? []) {
       const typeUuid = (wt as any).work_tracker_type_uuid;
       if (!typeUuid || !typeToAccountId[typeUuid]) {
         const typeData = Array.isArray(wt.work_tracker_type)
@@ -265,7 +347,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const lineItems = workTrackers.map((wt: any) => {
+    let lineItems: object[] = (workTrackers ?? []).map((wt: any) => {
       const pickupAddr = Array.isArray(wt.pickup_address)
         ? wt.pickup_address[0]
         : wt.pickup_address;
@@ -309,36 +391,9 @@ export async function POST(req: NextRequest) {
     const { accessToken, realmId } = await getQboAccessTokenAndRealmId(connectionId);
     const baseUrl = getBaseUrl();
 
-    // Create or update the bill in QuickBooks
-    const isUpdate = !!(billId && syncToken);
-    const billPayload = {
-      ...(isUpdate ? { Id: billId, SyncToken: syncToken } : {}),
-      VendorRef: {
-        value: vendor.qbo_vendor_id,
-      },
-      Line: lineItems,
-      TxnDate: billDate,
-      DocNumber: billNumber,
-      GlobalTaxCalculation: "TaxExcluded",
-    };
-
-    console.log(
-      `${isUpdate ? "Updating" : "Creating"} bill with payload:`,
-      JSON.stringify(billPayload, null, 2),
-    );
-
-    const response = await fetch(`${baseUrl}/${realmId}/bill?minorversion=40`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        Accept: "application/json",
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(billPayload),
-    });
-
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({ error: "Unknown error" }));
+    // QuickBooks refused to read or to write the bill: mark the week and say why.
+    const failBill = async (failed: Response) => {
+      const errorData = await failed.json().catch(() => ({ error: "Unknown error" }));
       console.error("QuickBooks API error:", JSON.stringify(errorData, null, 2));
 
       // Update WorkTrackerGroup status to error
@@ -358,9 +413,96 @@ export async function POST(req: NextRequest) {
           error: interpretQboBillError(errorData),
           details: errorData,
         },
-        { status: response.status },
+        { status: failed.status },
       );
+    };
+
+    // Create or update the bill in QuickBooks. Only the week's own bill is ever updated.
+    let target: { billId: string; syncToken: string } | null =
+      weekBillId && billId === weekBillId && syncToken ? { billId: weekBillId, syncToken } : null;
+
+    // Written on the bill, so a bill that was made but never saved here can be found again. Bill
+    // numbers cannot do that: drivers of one vendor share the number of a week.
+    const weekMarker = `Dash bill ${weekGroup.id}`;
+
+    if (!weekBillId) {
+      const query = `select * from Bill where DocNumber = '${billNumber}' and TxnDate = '${billDate}'`;
+      const search = await fetch(
+        `${baseUrl}/${realmId}/query?query=${encodeURIComponent(query)}&minorversion=40`,
+        {
+          method: "GET",
+          headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" },
+        },
+      );
+      if (!search.ok) return failBill(search);
+
+      const bills: { Id: string; SyncToken: string; PrivateNote?: string }[] =
+        (await search.json()).QueryResponse?.Bill ?? [];
+      const unsaved = bills.find((bill) => bill.PrivateNote?.includes(weekMarker));
+      if (unsaved) target = { billId: unsaved.Id, syncToken: unsaved.SyncToken };
     }
+
+    // Try Again and Create on a week that has a bill: update that bill, from the version
+    // QuickBooks holds now. An empty week is read too: its $0 line keeps the bill's account.
+    if (weekBillId && (!target || isEmptyWeek)) {
+      const current = await fetch(`${baseUrl}/${realmId}/bill/${weekBillId}?minorversion=40`, {
+        method: "GET",
+        headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" },
+      });
+      if (!current.ok) return failBill(current);
+
+      const bill = (await current.json()).Bill;
+      if (!bill?.SyncToken) {
+        throw new Error("QuickBooks did not return this week's bill, so nothing was changed.");
+      }
+      target = { billId: weekBillId, syncToken: bill.SyncToken };
+      if (isEmptyWeek) lineItems = [emptyWeekLine(bill.Line)];
+    }
+
+    const isUpdate = !!target;
+    const billPayload = {
+      ...(target ? { Id: target.billId, SyncToken: target.syncToken } : {}),
+      VendorRef: {
+        value: vendor.qbo_vendor_id,
+      },
+      Line: lineItems,
+      TxnDate: billDate,
+      DocNumber: billNumber,
+      PrivateNote: weekMarker,
+      GlobalTaxCalculation: "TaxExcluded",
+    };
+
+    console.log(
+      `${isUpdate ? "Updating" : "Creating"} bill with payload:`,
+      JSON.stringify(billPayload, null, 2),
+    );
+
+    // Two requests for one week that arrive together both find no bill. QuickBooks answers a
+    // repeated `requestid` with the bill it already made (it takes 50 characters).
+    const requestId = target
+      ? ""
+      : `&requestid=${createHash("sha256").update(weekGroup.id).digest("hex").slice(0, 50)}`;
+
+    const writeBill = () =>
+      fetch(`${baseUrl}/${realmId}/bill?minorversion=40${requestId}`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          Accept: "application/json",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(billPayload),
+      });
+
+    // 425: another request is making this very bill right now. Once it is made, the same
+    // `requestid` is answered with it.
+    let response = await writeBill();
+    for (let attempt = 0; response.status === 425 && attempt < 3; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      response = await writeBill();
+    }
+
+    if (!response.ok) return failBill(response);
 
     const billData = await response.json();
     console.log("Bill created successfully:", billData);
@@ -371,19 +513,40 @@ export async function POST(req: NextRequest) {
     // and before the PDF step below. The client re-queries WorkTrackerGroups
     // after this request settles rather than reading status off this JSON
     // body, so this has to have landed by the time the response goes out.
-    if (workTrackerGroupId) {
-      const { error: updateError } = await supabase
-        .from("WorkTrackerGroups")
-        .update({
-          qbo_bill_id: savedBillId,
-          status: "qbo_bill_created",
-        })
-        .eq("id", workTrackerGroupId);
+    const { data: savedRows, error: updateError } = await supabase
+      .from("WorkTrackerGroups")
+      .update({
+        qbo_bill_id: savedBillId,
+        status: "qbo_bill_created",
+      })
+      .eq("id", weekGroup.id)
+      .select("id");
 
-      if (updateError) {
-        console.error("Failed to update WorkTrackerGroup:", updateError);
-        // Don't fail the request if this update fails
-      }
+    // A bill that is not saved leaves the week unlocked and looking unbilled: say so.
+    if (updateError || !savedRows?.length) {
+      console.error("Failed to update WorkTrackerGroup:", updateError);
+      return NextResponse.json(
+        {
+          error: `QuickBooks bill ${savedBillId} was ${isUpdate ? "updated" : "created"}, but it could not be saved here. Press the button again: the same bill is used, not a second one.`,
+        },
+        { status: 500 },
+      );
+    }
+
+    // "Bill needs update" is cleared only if nothing the bill holds changed while it was being made.
+    // A tracker saved in those seconds is not on the bill, so the week stays (or becomes) marked.
+    const { data: needsUpdate, error: settleError } = await admin.rpc("settle_work_tracker_bill", {
+      p_group: weekGroup.id,
+      p_billed: billed as Json,
+    });
+    if (settleError) {
+      console.error("Failed to check the bill against the week:", settleError);
+      return NextResponse.json(
+        {
+          error: `QuickBooks bill ${savedBillId} was saved, but it could not be checked against the week's work trackers. Press Update QuickBooks Bill.`,
+        },
+        { status: 500 },
+      );
     }
 
     // Attach the PDF *after* responding, not before. It's the slowest part
@@ -413,7 +576,9 @@ export async function POST(req: NextRequest) {
       billId: savedBillId,
       billNumber,
       totalAmount,
-      message: `Bill created successfully for ${totalAmount.toFixed(2)}`,
+      updated: isUpdate,
+      needsUpdate: needsUpdate === true,
+      message: `Bill ${isUpdate ? "updated" : "created"} successfully for ${totalAmount.toFixed(2)}`,
     });
   } catch (error: any) {
     console.error("Create bill error:", error);

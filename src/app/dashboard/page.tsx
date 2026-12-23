@@ -51,6 +51,7 @@ export default function Page() {
   const { bleachers } = useDashboardPowerSync({
     onlyShowMyEvents,
     clerkUserId: userId,
+    showDeletedBleachers: dashboardFilters?.showDeletedBleachers ?? false,
   });
 
   // Set only for trackers opened via ⌘/Ctrl+click on an empty cell — tells the modal to run the

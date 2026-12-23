@@ -4,6 +4,8 @@ import { Baker } from "../util/Baker";
 import { EventSpanType, EventsUtil, CellEventInfoWithOverlap } from "../util/Events";
 import { LabelText } from "../ui/event/LabelText";
 import { PinnableSection } from "../ui/event/PinnableSection";
+import { attachDepositCoin } from "../ui/event/attachDepositCoin";
+import { stripeInnerHeight } from "../util/depositCoinPlacement";
 import { Bleacher } from "../types";
 import { CELL_WIDTH } from "../values/constants";
 import { isBleacherAccessible } from "../ui/NoAccessFilter";
@@ -149,6 +151,7 @@ export class PinnedYCellRenderer implements ICellRenderer {
           this.baker,
           Math.max(availableWidth, minWrapWidth),
           isAccessible,
+          stripeInnerHeight(ov.height),
         );
 
         if (availableWidth >= minWrapWidth) {
@@ -170,6 +173,19 @@ export class PinnedYCellRenderer implements ICellRenderer {
 
         pinnableSection.zIndex = ov.zIndex;
         parent.addChild(pinnableSection);
+
+        // The deposit coin of a pinned event follows its label: live, right after the label and
+        // its icons, and it slides off to the left with the label in end-unpinned mode.
+        attachDepositCoin({
+          owner: parent,
+          span,
+          baker: this.baker,
+          availableWidth: Math.max(availableWidth, minWrapWidth),
+          isAccessible,
+          origin: { x: pinnableSection.position.x, y: pinnableSection.position.y },
+          innerHeight: stripeInnerHeight(ov.height),
+          zIndex: ov.zIndex + 0.5,
+        });
       }
     }
     // If no pinned events, return empty container (transparent)

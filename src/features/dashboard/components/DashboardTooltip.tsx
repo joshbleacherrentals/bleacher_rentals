@@ -3,6 +3,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useTooltipStore } from "../state/useTooltipStore";
 import { TooltipBox } from "./TooltipBox";
+import { AlertsTooltipBody } from "./AlertsTooltipBody";
+
+/** What a list of up to five alerts needs below the cursor, in px. */
+const ALERTS_TOOLTIP_ROOM = 300;
 
 type DistanceResponse = {
   distanceMeters: number | null;
@@ -42,6 +46,14 @@ export function DashboardTooltip() {
     return (
       <TooltipBox x={x} y={y}>
         {content.text}
+      </TooltipBox>
+    );
+  }
+
+  if (content.kind === "alerts") {
+    return (
+      <TooltipBox x={x} y={y} bottomRoom={ALERTS_TOOLTIP_ROOM}>
+        <AlertsTooltipBody items={content.items} more={content.more} />
       </TooltipBox>
     );
   }

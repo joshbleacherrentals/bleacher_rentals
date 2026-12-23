@@ -29,12 +29,13 @@ describe("permission matrix", () => {
     const accountant = (label: string) =>
       PERMISSIONS.find((p) => p.label === label)?.roles.accountant;
 
-    it("is only granted Work Trackers, the driver payment rows, the Backlog, Accounts Receivable, Quotes & Bookings, payments, the QuickBooks invoice and its alerts, the internal chat, Companies & Contacts and their Allô calls and texts, Vendors, Blocked Emails, Edit Team Members, Quote Types, the status of a quote, and the read of repairs", () => {
+    it("is only granted Work Trackers, the driver payment rows, the Backlog, Accounts Receivable, Quotes & Bookings, payments, the QuickBooks invoice and its alerts, the internal chat, Companies & Contacts and their Allô calls and texts, Vendors, Blocked Emails, Edit Team Members, Quote Types, the status of a quote, the read of repairs, and their own theme", () => {
       const granted = PERMISSIONS.filter((p) => p.roles.accountant.level !== "none").map(
         (p) => p.label,
       );
       expect(granted.sort()).toEqual([
         "Accounts Receivable",
+        "Appearance (light or dark theme)", // a display choice of their own, open to every web role
         "Ask Claude About Our Data", // docs/specs/analytics-mcp.md D2: open to every active account
         "Backlog / Tickets", // the Backlog page (Request a Feature): submits and edits tickets, no delete
         "Bleacher ROI", // docs/specs/accountant-roi-05-tab.md: the ROI tab of the Accountant page

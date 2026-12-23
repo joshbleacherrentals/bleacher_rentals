@@ -378,6 +378,12 @@ SELECT is((SELECT count(*)::int FROM public."WorkTrackerGroups"), 0, 'a maintain
 -- Maintenance 01 (D19) lets a maintainer read vendors.
 SELECT is((SELECT count(*)::int FROM public."Vendors" WHERE id = :'vendor'), 1, 'a maintainer reads Vendors (maintenance-01 D19)');
 
+-- The accountant's bill above locks this week's trackers for everyone
+-- (20261224130000_work_tracker_billed_week_lock.sql), so it is taken off before the admin's edit.
+RESET ROLE;
+UPDATE public."WorkTrackerGroups" SET qbo_bill_id = NULL WHERE id = :'grp';
+SET LOCAL ROLE authenticated;
+
 SELECT set_config('request.jwt.claims', json_build_object('sub', 'clerk_wt_admin')::text, true);
 SELECT is((SELECT count(*)::int FROM public."ZoneQboClasses" WHERE qbo_connection_uuid = :'qbo_conn'), 1, 'an admin still reads ZoneQboClasses');
 SELECT is(
