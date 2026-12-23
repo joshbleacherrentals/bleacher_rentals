@@ -1,6 +1,7 @@
 "use client";
 
 import { Contrast, Moon, Sun } from "lucide-react";
+import { AppTooltip } from "@/components/AppTooltip";
 import { useThemeStore, type ThemeMode } from "./themeStore";
 
 const OPTIONS: { mode: ThemeMode; label: string; icon: typeof Sun }[] = [
@@ -31,20 +32,20 @@ export function ThemeToggle() {
           style={{ transform: `translateX(${selected * 100}%)` }}
         />
         {OPTIONS.map(({ mode: option, label, icon: Icon }) => (
-          <button
-            key={option}
-            type="button"
-            role="radio"
-            aria-checked={mode === option}
-            aria-label={label}
-            title={label}
-            onClick={() => setMode(option)}
-            className={`relative flex h-8 w-12 cursor-pointer items-center justify-center rounded-full ${
-              mode === option ? "text-darkBlue" : "text-gray-500 hover:text-gray-700"
-            }`}
-          >
-            <Icon className="h-4 w-4" />
-          </button>
+          <AppTooltip key={option} content={label}>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={mode === option}
+              aria-label={label}
+              onClick={() => setMode(option)}
+              className={`relative flex h-8 w-12 cursor-pointer items-center justify-center rounded-full ${
+                mode === option ? "text-darkBlue" : "text-gray-500 hover:text-gray-700"
+              }`}
+            >
+              <Icon className="h-4 w-4" />
+            </button>
+          </AppTooltip>
         ))}
       </div>
     </div>

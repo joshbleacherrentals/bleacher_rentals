@@ -11,6 +11,7 @@ import { useClerkSupabaseClient } from "@/utils/supabase/useClerkSupabaseClient"
 import { CalendarRange, Send } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { AppTooltip } from "@/components/AppTooltip";
 import { WORKTRACKER_STATUS_COLORS } from "@/features/workTrackers/constants";
 import {
   Dialog,
@@ -202,19 +203,21 @@ export default function WorkTrackersForUserPage() {
           </Link>
         </Button>
         {canReleaseAll && (
-          // The title sits on the wrapper: a disabled button gets no pointer events.
-          <span title={releaseBlocked ?? undefined}>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={!!releaseBlocked}
-              onClick={() => setShowReleaseModal(true)}
-              className={`${WORKTRACKER_STATUS_COLORS.released.bg} ${WORKTRACKER_STATUS_COLORS.released.border} ${WORKTRACKER_STATUS_COLORS.released.text} hover:bg-blue-500/10 hover:text-blue-700 hover:opacity-80 cursor-pointer`}
-            >
-              Release All
-              <Send />
-            </Button>
-          </span>
+          // The tooltip sits on the wrapper: a disabled button gets no pointer events.
+          <AppTooltip content={releaseBlocked} className={releaseBlocked ? undefined : "hidden"}>
+            <span>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!!releaseBlocked}
+                onClick={() => setShowReleaseModal(true)}
+                className={`${WORKTRACKER_STATUS_COLORS.released.bg} ${WORKTRACKER_STATUS_COLORS.released.border} ${WORKTRACKER_STATUS_COLORS.released.text} hover:bg-blue-500/10 hover:text-blue-700 hover:opacity-80 cursor-pointer`}
+              >
+                Release All
+                <Send />
+              </Button>
+            </span>
+          </AppTooltip>
         )}
         {driverMeta && (
           <div className="flex items-center gap-2">
