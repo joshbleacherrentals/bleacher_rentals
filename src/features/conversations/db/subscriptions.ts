@@ -1,6 +1,7 @@
 import { db } from "@/components/providers/SystemProvider";
 import { typedExecute, typedWriteTransaction } from "@/lib/powersync/typedQuery";
 import type { ConversationRef } from "../types";
+import type { NotifySetting } from "../utils/chatAlerts";
 import { ensureConversation } from "./ensureConversation";
 
 /**
@@ -72,6 +73,22 @@ export async function clearConversationUnread(conversationUuid: string, userUuid
     db
       .updateTable("ConversationSubscriptions")
       .set({ unread: 0 })
+      .where("conversation_uuid", "=", conversationUuid)
+      .where("user_uuid", "=", userUuid)
+      .compile(),
+  );
+}
+
+/** What this user hears from the conversation: every message, mentions and replies, or nothing. */
+export async function setConversationNotify(
+  conversationUuid: string,
+  userUuid: string,
+  notify: NotifySetting,
+) {
+  await typedExecute(
+    db
+      .updateTable("ConversationSubscriptions")
+      .set({ notify })
       .where("conversation_uuid", "=", conversationUuid)
       .where("user_uuid", "=", userUuid)
       .compile(),

@@ -25,7 +25,7 @@ BEGIN;
 SET search_path TO extensions, public, "$user";
 -- ar_sync_tasks_on_events is deferred; ALTER TABLE "Events" is refused while it has pending events.
 SET CONSTRAINTS ALL IMMEDIATE;
-SELECT plan(88);
+SELECT plan(137);
 
 CREATE FUNCTION public.test_rows(q text) RETURNS int
 LANGUAGE plpgsql AS $$
@@ -539,6 +539,193 @@ SELECT is((SELECT count(*)::int FROM public."ConversationMessageReadReceipts"
 SELECT is((SELECT count(*)::int FROM public."ConversationMessageReadReceipts" WHERE message_id = :'n_real'), 0,
   'a real message is not marked read');
 SELECT lives_ok($$SELECT public.conversations_backlog_notices_to_system()$$, 'the notice backfill can run twice');
+
+-- ═══ Part 7: emoji reactions (20261222120000) ═════════════════════════════════
+RESET ROLE;
+SELECT public.test_as('clerk_cv_dev');
+SELECT is(public.test_rows(format(
+  'INSERT INTO public."ConversationMessageReactions" (message_id, user_uuid, emoji) VALUES (%L, %L, %L)',
+  :'n_real', :'user_dev', '👍')), 1, 'any account reacts to a message');
+SELECT is(public.test_rows(format(
+  'INSERT INTO public."ConversationMessageReactions" (message_id, user_uuid, emoji) VALUES (%L, %L, %L)',
+  :'n_real', :'user_dev', '👨‍👩‍👧‍👦')), 1, 'the same person adds a second, multi-part emoji');
+SELECT throws_ok(format(
+  'INSERT INTO public."ConversationMessageReactions" (message_id, user_uuid, emoji) VALUES (%L, %L, %L)',
+  :'n_real', :'user_dev', '👍'), '23505', NULL, 'one of each emoji per person and message');
+SELECT throws_ok(format(
+  'INSERT INTO public."ConversationMessageReactions" (message_id, user_uuid, emoji) VALUES (%L, %L, %L)',
+  :'n_real', :'user_dev', ''), '23514', NULL, 'an empty emoji is refused');
+SELECT is(public.test_rows(format(
+  'INSERT INTO public."ConversationMessageReactions" (message_id, user_uuid, emoji) VALUES (%L, %L, %L)',
+  :'n_real', :'user_am', '👍')), -1, 'nobody reacts in someone else''s name');
+
+SELECT public.test_as('clerk_cv_admin');
+SELECT is((SELECT count(*)::int FROM public."ConversationMessageReactions" WHERE message_id = :'n_real'), 2,
+  'another account sees the reactions');
+SELECT is(public.test_rows(format(
+  'UPDATE public."ConversationMessageReactions" SET deleted_at = now() WHERE user_uuid = %L', :'user_dev')), 0,
+  'an admin cannot take back someone else''s reaction');
+
+SELECT public.test_as('clerk_cv_dev');
+SELECT is(public.test_rows(format(
+  'UPDATE public."ConversationMessageReactions" SET deleted_at = now() WHERE message_id = %L AND emoji = %L',
+  :'n_real', '👍')), 1, 'you take back your own reaction');
+SELECT is(public.test_rows(format(
+  'UPDATE public."ConversationMessageReactions" SET deleted_at = NULL WHERE message_id = %L AND emoji = %L',
+  :'n_real', '👍')), 1, 'and add it again on the same row');
+SELECT is(public.test_rows(format(
+  'DELETE FROM public."ConversationMessageReactions" WHERE message_id = %L', :'n_real')), 0,
+  'nobody hard-deletes a reaction');
+
+SELECT public.test_as('clerk_cv_gone');
+SELECT is((SELECT count(*)::int FROM public."ConversationMessageReactions"), 0,
+  'a deactivated user sees no reaction');
+SELECT is(public.test_rows(format(
+  'INSERT INTO public."ConversationMessageReactions" (message_id, user_uuid, emoji) VALUES (%L, %L, %L)',
+  :'n_real', :'user_gone', '👍')), -1, 'a deactivated user cannot react');
+
+-- A reaction shows the chat as unread to the message's author only.
+RESET ROLE;
+CREATE FUNCTION public.test_unread(p_conversation uuid, p_user uuid) RETURNS boolean
+LANGUAGE sql SECURITY DEFINER AS $$
+  SELECT unread FROM public."ConversationSubscriptions"
+  WHERE conversation_uuid = p_conversation AND user_uuid = p_user;
+$$;
+SELECT ok(public.test_unread(:'ntask', :'user_am'), 'a reaction marks the chat unread for the message''s author');
+SELECT ok(NOT public.test_unread(:'ntask', :'user_admin'), 'and not for the others in the chat');
+
+UPDATE public."ConversationSubscriptions" SET unread = false WHERE conversation_uuid = :'ntask';
+SELECT public.test_as('clerk_cv_dev');
+UPDATE public."ConversationMessageReactions" SET deleted_at = now() WHERE message_id = :'n_real' AND emoji = '👍';
+SELECT ok(NOT public.test_unread(:'ntask', :'user_am'), 'taking a reaction back marks nothing unread');
+UPDATE public."ConversationMessageReactions" SET deleted_at = NULL WHERE message_id = :'n_real' AND emoji = '👍';
+SELECT ok(public.test_unread(:'ntask', :'user_am'), 'adding it again does');
+
+RESET ROLE;
+UPDATE public."ConversationSubscriptions" SET unread = false WHERE conversation_uuid = :'ntask';
+SELECT public.test_as('clerk_cv_dev');
+UPDATE public."ConversationMessageReactions" SET created_at = now(), deleted_at = NULL
+WHERE message_id = :'n_real' AND emoji = '👍';
+SELECT ok(NOT public.test_unread(:'ntask', :'user_am'), 'uploading the same reaction twice marks nothing unread');
+
+RESET ROLE;
+INSERT INTO public."ConversationMessageReactions" (message_id, user_uuid, emoji) VALUES (:'n_real', :'user_am', '😂');
+SELECT ok(NOT public.test_unread(:'ntask', :'user_am'), 'your own reaction marks nothing unread');
+DELETE FROM public."ConversationSubscriptions" WHERE conversation_uuid = :'ntask' AND user_uuid = :'user_am';
+INSERT INTO public."ConversationMessageReactions" (message_id, user_uuid, emoji) VALUES (:'n_real', :'user_admin', '🎉');
+SELECT is((SELECT count(*)::int FROM public."ConversationSubscriptions"
+           WHERE conversation_uuid = :'ntask' AND user_uuid = :'user_am'), 0,
+  'a reaction does not bring an author who left back into the chat');
+
+-- ═══ Part 8: attachments (20261222130000) ════════════════════════════════════
+RESET ROLE;
+-- Storage refuses a plain SQL DELETE unless this is set; the policies still apply.
+SELECT set_config('storage.allow_delete_query', 'true', true);
+INSERT INTO public."ConversationMessages" (conversation_uuid, user_uuid, body)
+VALUES (:'ntask', :'user_dev', '') RETURNING id AS n_files \gset
+SELECT ok(NOT (SELECT public FROM storage.buckets WHERE id = 'conversation-attachments'), 'the bucket is private');
+
+CREATE FUNCTION public.test_upload(p_owner text, p_name text) RETURNS int LANGUAGE sql AS $$
+  SELECT public.test_rows(format(
+    'INSERT INTO storage.objects (bucket_id, name) VALUES (''conversation-attachments'', %L)', p_owner || '/' || p_name));
+$$;
+CREATE FUNCTION public.test_attach(p_message uuid, p_user uuid, p_path text, p_size int DEFAULT 10) RETURNS int
+LANGUAGE sql AS $$
+  SELECT public.test_rows(format(
+    'INSERT INTO public."ConversationMessageAttachments" (message_id, user_uuid, storage_path, file_name, size_bytes)
+     VALUES (%L, %L, %L, ''a.png'', %s)', p_message, p_user, p_path, p_size));
+$$;
+CREATE FUNCTION public.test_remove_file(p_path text) RETURNS int LANGUAGE sql AS $$
+  SELECT public.test_rows(format(
+    'DELETE FROM storage.objects WHERE bucket_id = ''conversation-attachments'' AND name = %L', p_path));
+$$;
+
+SELECT public.test_as('clerk_cv_dev');
+SELECT is(public.test_upload(:'user_dev', 'm/1/a.png'), 1, 'any account uploads into its own folder');
+SELECT is(public.test_upload(:'user_dev', 'm/2/b.png'), 1, 'and a second file');
+SELECT is(public.test_upload(:'user_am', 'm/3/c.png'), -1, 'but not into someone else''s');
+SELECT is(public.test_attach(:'n_files', :'user_dev', :'user_dev' || '/m/1/a.png'), 1, 'you attach your file to your own message');
+SELECT is(public.test_attach(:'n_real', :'user_dev', :'user_dev' || '/m/2/b.png'), -1, 'not to someone else''s message');
+SELECT is(public.test_attach(:'n_files', :'user_am', :'user_am' || '/m/2/b.png'), -1, 'nor in someone else''s name');
+SELECT is(public.test_attach(:'n_files', :'user_dev', :'user_am' || '/m/2/b.png'), -1, 'nor someone else''s file');
+SELECT is(public.test_remove_file(:'user_dev' || '/m/1/a.png'), 0, 'a file that was sent cannot be removed');
+
+SELECT public.test_as('clerk_cv_am');
+SELECT is((SELECT count(*)::int FROM storage.objects WHERE bucket_id = 'conversation-attachments' AND name LIKE :'user_dev' || '/%'), 2,
+  'another account reads the files');
+SELECT is((SELECT count(*)::int FROM public."ConversationMessageAttachments" WHERE message_id = :'n_files'), 1,
+  'and the message''s attachments');
+SELECT is(public.test_remove_file(:'user_dev' || '/m/2/b.png'), 0, 'but removes nobody else''s file');
+
+SELECT is(public.test_rows(
+  $q$UPDATE storage.objects SET name = name || 'x' WHERE bucket_id = 'conversation-attachments'$q$), 0,
+  'nobody replaces or renames a file');
+
+SELECT public.test_as('clerk_cv_dev');
+SELECT is(public.test_remove_file(:'user_dev' || '/m/2/b.png'), 1, 'you remove your own file while no message has it');
+SELECT is(public.test_rows(format('DELETE FROM public."ConversationMessageAttachments" WHERE message_id = %L', :'n_files')), 0,
+  'nobody hard-deletes an attachment');
+
+SELECT public.test_as('clerk_cv_gone');
+SELECT is((SELECT count(*)::int FROM storage.objects WHERE bucket_id = 'conversation-attachments')
+        + (SELECT count(*)::int FROM public."ConversationMessageAttachments"), 0,
+  'a deactivated user reads no file and no attachment');
+RESET ROLE;
+
+-- ═══ Part 9: GIFs (20261222140000) ═══════════════════════════════════════════
+-- Every reader's browser loads the link, so it may only lead to KLIPY.
+SELECT public.test_as('clerk_cv_dev');
+CREATE FUNCTION pg_temp.send_gif(p_conversation uuid, p_user uuid, p_url text) RETURNS void LANGUAGE sql AS $$
+  INSERT INTO public."ConversationMessages" (conversation_uuid, user_uuid, body, gif_url, gif_slug, gif_width, gif_height)
+  VALUES (p_conversation, p_user, '', p_url, 'hi-1', 498, 280);
+$$;
+SELECT lives_ok(format('SELECT pg_temp.send_gif(%L, %L, %L)', :'ntask', :'user_dev', 'https://static.klipy.com/ii/a/b.webp'),
+  'a message can be a GIF from KLIPY');
+SELECT throws_ok(format('SELECT pg_temp.send_gif(%L, %L, %L)', :'ntask', :'user_dev', 'https://example.com/klipy.com/b.webp'),
+  '23514', NULL, 'not one from another site');
+SELECT throws_ok(format('SELECT pg_temp.send_gif(%L, %L, %L)', :'ntask', :'user_dev', 'https://evilklipy.com/b.webp'),
+  '23514', NULL, 'nor from a name that only ends like it');
+RESET ROLE;
+
+-- ═══ Part 10: Notifications (20261222150000) ═════════════════════════════════
+CREATE FUNCTION pg_temp.missed(p_message uuid) RETURNS int LANGUAGE sql AS $$
+  SELECT count(*)::int FROM public.conversation_missed_messages() WHERE message_id = p_message;
+$$;
+INSERT INTO public."ConversationSubscriptions" (conversation_uuid, user_uuid)
+  VALUES (:'ntask', :'user_dev'), (:'ntask', :'user_am') ON CONFLICT DO NOTHING;
+UPDATE public."ConversationSubscriptions" SET notify = 'all' WHERE conversation_uuid = :'ntask';
+SELECT gen_random_uuid() AS n_missed, gen_random_uuid() AS n_reply \gset
+INSERT INTO public."ConversationMessages" (id, conversation_uuid, user_uuid, body, created_at)
+  VALUES (:'n_missed', :'ntask', :'user_dev', 'hi', now() - interval '30 minutes');
+INSERT INTO public."ConversationMessageMentions" (message_id, mentioned_user_uuid)
+  VALUES (:'n_missed', :'user_am'), (:'n_missed', :'user_dev');
+SELECT is(pg_temp.missed(:'n_missed'), 0, 'a mention is not missed before an hour');
+UPDATE public."ConversationMessages" SET created_at = now() - interval '61 minutes' WHERE id = :'n_missed';
+SELECT is(pg_temp.missed(:'n_missed'), 1, 'after an hour it is, for the person mentioned and not the writer');
+
+UPDATE public."ConversationSubscriptions" SET notify = 'mute' WHERE conversation_uuid = :'ntask' AND user_uuid = :'user_am';
+SELECT is(pg_temp.missed(:'n_missed'), 0, 'not in a muted chat');
+UPDATE public."ConversationSubscriptions" SET notify = 'mentions' WHERE conversation_uuid = :'ntask' AND user_uuid = :'user_am';
+SELECT is(pg_temp.missed(:'n_missed'), 1, 'but with mentions only');
+
+INSERT INTO public."ConversationMessages" (id, conversation_uuid, user_uuid, body, reply_to_message_id, created_at)
+  VALUES (:'n_reply', :'ntask', :'user_am', 'yes', :'n_missed', now() - interval '2 hours');
+SELECT is(pg_temp.missed(:'n_reply'), 1, 'a reply counts for the person replied to');
+INSERT INTO public."ConversationMessageReadReceipts" (message_id, user_uuid) VALUES (:'n_reply', :'user_dev');
+SELECT is(pg_temp.missed(:'n_reply'), 0, 'not once it is read');
+
+SELECT is((SELECT count(*)::int FROM public.claim_conversation_missed_messages() WHERE message_id = :'n_missed'), 1,
+  'a run takes the missed mention');
+SELECT is((SELECT count(*)::int FROM public.claim_conversation_missed_messages() WHERE message_id = :'n_missed'), 0,
+  'and the next run does not');
+
+SELECT public.test_as('clerk_cv_am');
+SELECT throws_ok('SELECT * FROM public.claim_conversation_missed_messages()', '42501', NULL, 'users cannot run it');
+SELECT is((SELECT count(*)::int FROM public."ConversationMissedEmails"), 0, 'nor see who was emailed');
+SELECT is(public.test_rows(format(
+  $q$UPDATE public."ConversationSubscriptions" SET notify = 'mute' WHERE conversation_uuid = %L AND user_uuid = %L$q$, :'ntask', :'user_dev')), 0,
+  'nor change someone else''s setting');
+RESET ROLE;
 
 SELECT * FROM finish();
 ROLLBACK;

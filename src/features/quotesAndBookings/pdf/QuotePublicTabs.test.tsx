@@ -214,6 +214,20 @@ describe("QuotePublicTabs: the next-step button", () => {
     expect(html).toContain("Pay Invoice");
   });
 
+  it("shows no pay button after the deposit, until the next payment is due", () => {
+    const html = render({
+      data: {
+        ...quote(),
+        ...withTerms,
+        contractSignature: signature,
+        paidCents: 100,
+        paymentSchedule: [installment("paid"), { ...installment("unpaid"), dueDate: "9999-01-01" }],
+      },
+    });
+    expect(viewCta()).toBe("upToDate");
+    expect(stickyBar(html)).toBe(false);
+  });
+
   it("offers Continue to Payment after signing only while something is owed", () => {
     render({
       data: {

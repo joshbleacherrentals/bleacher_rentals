@@ -3,6 +3,8 @@
 // EmailMessageAttachments row with its storage_path). The server reads them from there when it
 // sends the email. Gmail takes at most 25 MB of files in one email, so that is the limit here too.
 
+import { safeStorageName } from "@/lib/files/files";
+
 export const EMAIL_DRAFT_ATTACHMENTS_BUCKET = "email-draft-attachments";
 
 /** Gmail's own limit for the files of one email. */
@@ -63,18 +65,7 @@ export function attachmentStoragePath(
   attachmentId: string,
   fileName: string,
 ): string {
-  // Supabase Storage refuses a key with anything outside a small ASCII set (a Mac screenshot's
-  // narrow space before "AM", accents, # or brackets): each such character becomes "_". The real
-  // name is kept on the file's row.
-  const safe =
-    fileName
-      .normalize("NFC")
-      .replace(/\//g, "_")
-      .replace(/[^\w!\-.*'() &$@=;:+,?]/g, "_")
-      .replace(/^\.+/, "_")
-      .trim()
-      .slice(0, 150) || "file";
-  return `${ownerUuid}/${draftId}/${attachmentId}/${safe}`;
+  return `${ownerUuid}/${draftId}/${attachmentId}/${safeStorageName(fileName)}`;
 }
 
 /** The part id an uploaded file is listed under: it has no Gmail part until the email is sent. */

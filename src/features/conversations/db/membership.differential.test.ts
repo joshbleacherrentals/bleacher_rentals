@@ -102,7 +102,8 @@ function seededDatabase(seed: number): DatabaseSync {
       created_at text, unread integer);
     create unique index subscriptions_unique on "ConversationSubscriptions"(conversation_uuid, user_uuid);
     create table "ConversationMessages" (id text primary key, conversation_uuid text, user_uuid text,
-      body text, is_system integer, reply_to_message_id text, created_at text, edited_at text, deleted_at text);
+      body text, is_system integer, reply_to_message_id text, created_at text, gif_url text, gif_slug text,
+      gif_title text, gif_width integer, gif_height integer, edited_at text, deleted_at text);
   `);
   const insert = (sql: string, values: SQLInputValue[]) => sqlite.prepare(sql).run(...values);
   for (const eventUuid of EVENTS) {

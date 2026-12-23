@@ -73,6 +73,18 @@ describe("postSendQuote", () => {
     expect((fetch as any).mock.calls[0][0]).toBe("/api/quotes/evt-1/send?kind=rejection");
   });
 
+  it("carries the picked template office for a rejection only", async () => {
+    stub(async () => ({ ok: true, json: async () => ({ ok: true }) }));
+    await postSendQuote("evt-1", INPUT, "rejection", "o1");
+    await fetchSendPreview("evt-1", ["a@x.com"], "rejection", "o1");
+    await postSendQuote("evt-1", INPUT, "quote", "o1");
+    expect((fetch as any).mock.calls.map((c: any) => c[0])).toEqual([
+      "/api/quotes/evt-1/send?kind=rejection&templateOffice=o1",
+      "/api/quotes/evt-1/send-preview?recipients=a%40x.com&kind=rejection&templateOffice=o1",
+      "/api/quotes/evt-1/send",
+    ]);
+  });
+
   it("returns the server's message on a non-ok response", async () => {
     stub(async () => ({ ok: false, status: 500, json: async () => ({ error: "No template" }) }));
     expect(await postSendQuote("evt-1", INPUT)).toEqual({

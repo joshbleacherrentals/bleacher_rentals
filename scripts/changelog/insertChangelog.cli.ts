@@ -1,15 +1,17 @@
 /**
- * Insert any versions/*.md not yet present in the target environment's
- * ChangeLog table. Runs after migrations on merge to develop/staging/main.
+ * Record in the target environment's ChangeLog table which releases it now has. The text of a release
+ * ships with the app; this row says WHEN it got here, for the date on /changelog and the "New" badge.
+ * Runs after migrations on merge to develop/staging/main.
  *
  * Idempotent: re-running inserts nothing. Never deletes or rewrites existing
- * rows, so a changelog already released to an environment keeps its
+ * rows, so a release already recorded in an environment keeps its
  * original released_at.
  *
  * Env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
  */
-import { readFileSync, readdirSync } from "node:fs";
-import { compareVersions, isValidVersion } from "../../src/features/changelog/util/compareVersions";
+import { readFileSync } from "node:fs";
+import { changelogRows } from "../../src/features/changelog/util/changelogRows";
+import { loadReleases } from "./loadReleases";
 
 const url = process.env.SUPABASE_URL;
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -26,15 +28,7 @@ const headers = {
 };
 
 async function main() {
-  const localVersions = readdirSync("versions")
-    .filter((f) => f.endsWith(".md"))
-    .map((f) => f.replace(/\.md$/, ""));
-
-  const invalid = localVersions.filter((v) => !isValidVersion(v));
-  if (invalid.length > 0) {
-    console.error(`Invalid version filenames in versions/: ${invalid.join(", ")}`);
-    process.exit(1);
-  }
+  const deployed = JSON.parse(readFileSync("package.json", "utf8")).version as string;
 
   const res = await fetch(`${url}/rest/v1/ChangeLog?select=version`, { headers });
   if (!res.ok) {
@@ -43,30 +37,29 @@ async function main() {
   }
   const existing = new Set(((await res.json()) as { version: string }[]).map((r) => r.version));
 
-  const missing = localVersions.filter((v) => !existing.has(v)).sort(compareVersions);
+  const rows = changelogRows(loadReleases(), { deployed, existing });
 
-  if (missing.length === 0) {
+  if (rows.length === 0) {
     console.log("✔ ChangeLog already up to date — nothing to insert.");
     return;
   }
 
   // Insert oldest first so released_at ordering matches version ordering.
-  for (const version of missing) {
-    const body_md = readFileSync(`versions/${version}.md`, "utf8");
+  for (const row of rows) {
     const insert = await fetch(`${url}/rest/v1/ChangeLog`, {
       method: "POST",
       headers,
-      body: JSON.stringify({ version, body_md }),
+      body: JSON.stringify(row),
     });
 
     if (!insert.ok) {
-      console.error(`Failed to insert ${version}: ${insert.status} ${await insert.text()}`);
+      console.error(`Failed to insert ${row.version}: ${insert.status} ${await insert.text()}`);
       process.exit(1);
     }
-    console.log(`✔ Inserted ${version}`);
+    console.log(`✔ Inserted ${row.version}`);
   }
 
-  console.log(`\nDone — ${missing.length} version(s) added.`);
+  console.log(`\nDone — ${rows.length} version(s) added.`);
 }
 
 main().catch((err) => {

@@ -1,5 +1,6 @@
 /**
- * CI entry point for the changelog PR gate.
+ * CI entry point for the changelog PR gate: a release needs a new version and its own page on
+ * /changelog (src/features/changelog/releases/<version>/).
  *
  * Usage: tsx scripts/changelog/checkChangelog.cli.ts <targetBranch>
  *
@@ -7,11 +8,12 @@
  * fetch-depth: 0, plus an explicit `git fetch origin <target>`).
  */
 import { execFileSync } from "node:child_process";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { checkChangelog } from "../../src/features/changelog/util/checkChangelog";
+import { loadReleases } from "./loadReleases";
 
 function git(args: string[]): string {
-  return execFileSync("git", args, { encoding: "utf8" }).trim();
+  return execFileSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).trim();
 }
 
 const target = process.argv[2];
@@ -32,21 +34,23 @@ try {
   process.exit(2);
 }
 
-const expectedPath = `versions/${headVersion}.md`;
-const fileContents = existsSync(expectedPath) ? readFileSync(expectedPath, "utf8") : null;
+const release = loadReleases().find((r) => r.version === headVersion) ?? null;
 
-// Files added (status A) relative to the merge base with the target branch.
-const addedFiles = git(["diff", "--name-only", "--diff-filter=A", `${ref}...HEAD`])
+// Files added relative to the merge base with the target branch. Without --no-renames, a page written
+// from an older one could count as renamed or copied instead of added.
+const addedFiles = git(["diff", "--name-only", "--no-renames", "--diff-filter=A", `${ref}...HEAD`])
   .split("\n")
   .filter(Boolean);
 
-const result = checkChangelog({ headVersion, baseVersion, fileContents, addedFiles });
+const result = checkChangelog({ headVersion, baseVersion, release, addedFiles });
 
 if (!result.ok) {
   console.error(`\n✖ Changelog check failed\n\n  ${result.reason}\n`);
   console.error(`  Target branch ${target} is at version ${baseVersion}.`);
-  console.error(`  Bump "version" in package.json and add versions/<newVersion>.md.\n`);
+  console.error(
+    `  In Claude Code, /changelog <PR number> writes the page and bumps the version.\n`,
+  );
   process.exit(1);
 }
 
-console.log(`✔ Changelog check passed — ${headVersion} documented in ${expectedPath}`);
+console.log(`✔ Changelog check passed — ${headVersion}: ${release?.title}`);

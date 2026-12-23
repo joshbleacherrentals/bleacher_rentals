@@ -1,7 +1,9 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { ArrowRight, CheckCircle } from "lucide-react";
 import type { QuoteLanguage } from "./quoteLanguage";
+import { formatQuoteDate } from "./quoteFormat";
 import { quoteText } from "./quoteStrings";
 import type { QuoteCta } from "./quoteCta";
 
@@ -9,6 +11,8 @@ import type { QuoteCta } from "./quoteCta";
 export type QuoteNextStepProps = {
   kind: Exclude<QuoteCta, null>;
   onClick: () => void;
+  /** With `upToDate`: when the next payment is due (YYYY-MM-DD). */
+  nextDueDate?: string;
 };
 
 /**
@@ -46,17 +50,41 @@ export function QuoteCtaButton({
   );
 }
 
-/** Signed and fully paid: nothing to click, so say so instead of leaving a gap. */
-export function PaidInFullNote({ language }: { language: QuoteLanguage }) {
-  const s = quoteText(language);
+function PaidNote({
+  testId,
+  className,
+  children,
+}: {
+  testId: string;
+  className: string;
+  children: ReactNode;
+}) {
   return (
     <span
-      data-testid="quote-paid-note"
-      className="inline-flex items-center gap-1.5 rounded-full border border-green-200 bg-green-50 px-3 py-1 text-sm font-medium text-green-800"
+      data-testid={testId}
+      className={`inline-flex items-center gap-1.5 border border-green-200 bg-green-50 px-3 py-1 text-sm font-medium text-green-800 ${className}`}
     >
       <CheckCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-      {s.paidInFull}
+      {children}
     </span>
+  );
+}
+
+/** Signed and fully paid: nothing to click, so say so instead of leaving a gap. */
+export function PaidInFullNote({ language }: { language: QuoteLanguage }) {
+  return (
+    <PaidNote testId="quote-paid-note" className="rounded-full">
+      {quoteText(language).paidInFull}
+    </PaidNote>
+  );
+}
+
+/** Everything asked for so far is paid. Someone who wants to pay early has the Pay Invoice tab. */
+export function NothingDueNote({ until, language }: { until: string; language: QuoteLanguage }) {
+  return (
+    <PaidNote testId="quote-up-to-date-note" className="rounded-lg text-left">
+      {quoteText(language).nothingDueUntil(formatQuoteDate(until, language))}
+    </PaidNote>
   );
 }
 

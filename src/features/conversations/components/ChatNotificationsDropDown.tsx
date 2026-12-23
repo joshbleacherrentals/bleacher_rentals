@@ -5,12 +5,17 @@ import Link from "next/link";
 import { MessageCircle } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useConversationList } from "../hooks/useConversationList";
+import { useRemoveExpiredDrafts } from "../hooks/useDrafts";
+import { useClerkSupabaseClient } from "@/utils/supabase/useClerkSupabaseClient";
+import { useChatAlerts } from "../hooks/useChatAlerts";
+import { ChatAlertSettings } from "./ChatAlertSettings";
 import { ConversationRow } from "./ConversationRow";
 import { conversationsOfReadFilter, type ReadFilter } from "../utils/topics";
 
 /**
  * The header's chat dropdown: every chat the user is in, newest message first, unread in bold — the
  * same list and rows as Messages → Internal. It runs to the bottom of the window and scrolls.
+ * The sound and the pop-ups of new messages start here too, as the header is on every page.
  * The badge counts the unread chats and mentions of that same list.
  */
 export function ChatNotificationsDropDown() {
@@ -18,7 +23,13 @@ export function ChatNotificationsDropDown() {
   // All by default; kept while the page is open.
   const [readFilter, setReadFilter] = useState<ReadFilter>("all");
   const { conversations } = useConversationList();
-  const unreadChatCount = conversations.filter((c) => c.hasUnread).length;
+  // Here because the header is on every page.
+  useRemoveExpiredDrafts(useClerkSupabaseClient());
+  useChatAlerts(conversations);
+  // A muted chat counts only for a mention.
+  const unreadChatCount = conversations.filter(
+    (c) => c.hasUnread && (!c.isMuted || c.hasUnreadMention),
+  ).length;
   const unreadMentionCount = conversations.filter((c) => c.hasUnreadMention).length;
   const shown = conversationsOfReadFilter(conversations, readFilter);
   const hasUnread = unreadChatCount > 0;
@@ -83,22 +94,25 @@ export function ChatNotificationsDropDown() {
           </Link>
         </div>
 
-        <div className="flex gap-1 px-4 py-2 border-b border-gray-200 flex-shrink-0">
-          {(["all", "unread"] as const).map((filter) => (
-            <button
-              key={filter}
-              type="button"
-              aria-pressed={readFilter === filter}
-              onClick={() => setReadFilter(filter)}
-              className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                readFilter === filter
-                  ? "bg-blue-50 text-blue-700"
-                  : "text-gray-600 hover:bg-gray-100"
-              }`}
-            >
-              {filter === "all" ? "All" : "Unread"}
-            </button>
-          ))}
+        <div className="flex items-center gap-1 px-4 py-2 border-b border-gray-200 flex-shrink-0">
+          <div className="flex flex-1 gap-1">
+            {(["all", "unread"] as const).map((filter) => (
+              <button
+                key={filter}
+                type="button"
+                aria-pressed={readFilter === filter}
+                onClick={() => setReadFilter(filter)}
+                className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                  readFilter === filter
+                    ? "bg-blue-50 text-blue-700"
+                    : "text-gray-600 hover:bg-gray-100"
+                }`}
+              >
+                {filter === "all" ? "All" : "Unread"}
+              </button>
+            ))}
+          </div>
+          <ChatAlertSettings />
         </div>
 
         <div className="overflow-y-auto flex-1 min-h-0">

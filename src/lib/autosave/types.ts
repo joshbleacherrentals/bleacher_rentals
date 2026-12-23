@@ -26,7 +26,7 @@ export type AutosaveAdapter<TForm> = {
   /**
    * Fires exactly once, right after the first save that made the draft non-empty.
    * Used for side effects that must not repeat on every keystroke: auto-subscribe,
-   * the "X created a ticket" system message.
+   * the "X created a ticket" message.
    */
   onFirstCommit?: (id: string, form: TForm) => Promise<void>;
 };

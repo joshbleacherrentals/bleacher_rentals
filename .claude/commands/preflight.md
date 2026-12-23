@@ -56,6 +56,13 @@ changed.
 
 Report the rules you checked and any you changed, next to the permissions changes.
 
+## 2c. Style guide
+
+If the PR changes UI, read [`docs/STYLE_GUIDE.md`](docs/STYLE_GUIDE.md) and check the changed screens
+against it: a hand-made copy of a shared component, a new color or pop-up, an image or a video that
+does not open in `MediaViewer`. Check too that a new shared component is in the guide, and that
+`src/styleGuide.baseline.json` did not grow. Report what breaks it; do not restyle anything unasked.
+
 ## 3. Ask, then write the answers down
 
 Where the intended behaviour is not obvious, **ask me** — grouped, not

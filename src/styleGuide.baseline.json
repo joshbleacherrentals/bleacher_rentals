@@ -1,0 +1,353 @@
+{
+  "app/assets/bleachers/_lib/components/BleacherItemRow.tsx": {
+    "nativeTitle": 4
+  },
+  "app/assets/bleachers/_lib/components/ModelSelect.tsx": {
+    "nativeTitle": 1
+  },
+  "app/assets/bleachers/_lib/components/dropdowns/selectLinxupDeviceDropDown.tsx": {
+    "nativeTitle": 1
+  },
+  "app/assets/documents/page.tsx": {
+    "nativeTitle": 1
+  },
+  "app/damage-reports/DamageReportModal.tsx": {
+    "nativeTitle": 1,
+    "ownLightbox": 3
+  },
+  "app/damage-reports/page.tsx": {
+    "nativeTitle": 3
+  },
+  "app/dev-tools/damage-photos/page.tsx": {
+    "nativeDialog": 1,
+    "nativeTitle": 2
+  },
+  "app/inspection-questions/_components/QuestionRow.tsx": {
+    "nativeTitle": 2
+  },
+  "app/roadmap/_lib/components/AttachmentList.tsx": {
+    "nativeTitle": 1
+  },
+  "app/roadmap/_lib/components/RichTextEditor.tsx": {
+    "nativeTitle": 1
+  },
+  "app/storage-locations/page.tsx": {
+    "nativeTitle": 3
+  },
+  "app/work-trackers/(weeks)/[startDate]/[userUuid]/page.tsx": {
+    "nativeDialog": 1
+  },
+  "app/zones/_components/ZoneCard.tsx": {
+    "nativeTitle": 1
+  },
+  "components/ClampedText.tsx": {
+    "nativeTitle": 1
+  },
+  "components/DropDown.tsx": {
+    "nativeTitle": 1
+  },
+  "components/SyncProgressBar.tsx": {
+    "nativeTitle": 1
+  },
+  "features/accountantAudit/components/AuditDriversTable.tsx": {
+    "nativeTitle": 1
+  },
+  "features/accountantAudit/components/AuditPaymentPill.tsx": {
+    "hexColor": 4
+  },
+  "features/accountantAudit/components/AuditTrackersTable.tsx": {
+    "nativeTitle": 1
+  },
+  "features/accountantAudit/components/AuditWeeksPanel.tsx": {
+    "hexColor": 1
+  },
+  "features/accountantCollections/components/AmountTypeButton.tsx": {
+    "nativeTitle": 1,
+    "hexColor": 6
+  },
+  "features/accountantCollections/components/CollectionsTable.tsx": {
+    "nativeTitle": 1
+  },
+  "features/accountantCollections/components/DeleteTaskDialog.tsx": {
+    "hexColor": 2
+  },
+  "features/accountantCollections/components/InvoiceFiles.tsx": {
+    "nativeTitle": 5,
+    "hexColor": 1
+  },
+  "features/accountantCollections/components/InvoiceHeader.tsx": {
+    "nativeTitle": 1
+  },
+  "features/accountantCollections/components/InvoicePage.tsx": {
+    "nativeTitle": 1
+  },
+  "features/accountantCollections/components/InvoiceStatusBadge.tsx": {
+    "nativeTitle": 1
+  },
+  "features/accountantCollections/components/OpenPdfButton.tsx": {
+    "nativeTitle": 3
+  },
+  "features/accountantCollections/components/PaymentHistoryTable.tsx": {
+    "nativeTitle": 1
+  },
+  "features/accountantCollections/components/TaskHistoryTable.tsx": {
+    "nativeTitle": 1,
+    "hexColor": 1
+  },
+  "features/alerts/components/AlertDropDownListItem.tsx": {
+    "nativeTitle": 3
+  },
+  "features/allo/components/CallsList.tsx": {
+    "ownVideo": 1
+  },
+  "features/annualInspections/components/AnnualInspectionsPage.tsx": {
+    "nativeTitle": 1
+  },
+  "features/autoWorkTrackers/components/AutoWorkTrackersShell.tsx": {
+    "nativeTitle": 1
+  },
+  "features/autoWorkTrackers/components/AutoWorkTrackersSidebar.tsx": {
+    "nativeTitle": 2
+  },
+  "features/automaticEmails/components/EmailBodyEditor.tsx": {
+    "nativeTitle": 1
+  },
+  "features/automaticEmails/components/TemplateAttachmentsSection.tsx": {
+    "nativeTitle": 1
+  },
+  "features/birthdayHeader/components/BirthdayHeaderDecor.tsx": {
+    "hexColor": 2
+  },
+  "features/blockedCustomerEmails/components/BlockedEmailsPage.tsx": {
+    "nativeDialog": 1
+  },
+  "features/christmasHeader/components/ChristmasHeaderDecor.tsx": {
+    "hexColor": 1
+  },
+  "features/companiesContacts/components/CompanyDetailModal.tsx": {
+    "nativeDialog": 1
+  },
+  "features/companiesContacts/components/ContactOverview.tsx": {
+    "nativeTitle": 5
+  },
+  "features/companiesContacts/components/EmailMessageBody.tsx": {
+    "nativeTitle": 1
+  },
+  "features/companiesContacts/components/EmailStatusBadge.tsx": {
+    "nativeTitle": 1
+  },
+  "features/companiesContacts/components/ReplyBox.tsx": {
+    "nativeTitle": 2
+  },
+  "features/conversations/components/ChatMenuDropdown.tsx": {
+    "nativeTitle": 1
+  },
+  "features/conversations/components/ScrollToBottomButton.tsx": {
+    "nativeTitle": 1
+  },
+  "features/dashboardAnalytics/components/AnalyticsBlock.tsx": {
+    "hexColor": 15
+  },
+  "features/dashboardAnalytics/components/AnalyticsCards.tsx": {
+    "hexColor": 18
+  },
+  "features/dashboardAnalytics/components/AnalyticsNotes.tsx": {
+    "hexColor": 7
+  },
+  "features/dashboardAnalytics/components/AnalyticsPageContent.tsx": {
+    "hexColor": 1
+  },
+  "features/dashboardAnalytics/components/AnalyticsSkeleton.tsx": {
+    "hexColor": 10
+  },
+  "features/dashboardAnalytics/components/CategorySpendChart.tsx": {
+    "hexColor": 1
+  },
+  "features/dashboardAnalytics/components/PeriodDropdown.tsx": {
+    "hexColor": 8
+  },
+  "features/devEmailAllowlist/components/AllowedEmailsPage.tsx": {
+    "nativeDialog": 1
+  },
+  "features/eventConfiguration/components/EventConfigurationForm.tsx": {
+    "nativeTitle": 1
+  },
+  "features/eventConfiguration/components/tabs/CoreTab.tsx": {
+    "nativeTitle": 1
+  },
+  "features/gmail-integration/components/EmailDraftsCleanupPage.tsx": {
+    "nativeDialog": 1
+  },
+  "features/maintenanceSettings/components/BudgetsTab.tsx": {
+    "nativeTitle": 1
+  },
+  "features/maintenanceSettings/components/DamageCategoriesTab.tsx": {
+    "nativeTitle": 2
+  },
+  "features/manageTeam/components/inputs/DriverDocumentCard.tsx": {
+    "nativeTitle": 1
+  },
+  "features/manageTeam/components/util/VendorCard.tsx": {
+    "nativeTitle": 2
+  },
+  "features/marketingConsent/components/MarketingConsentField.tsx": {
+    "hexColor": 7
+  },
+  "features/partsInventory/components/PartsTable.tsx": {
+    "nativeTitle": 2
+  },
+  "features/performanceStats/components/StatTables.tsx": {
+    "nativeTitle": 1
+  },
+  "features/qualityAssurance/components/InspectionDetailModal.tsx": {
+    "ownLightbox": 3
+  },
+  "features/quotesAndBookings/components/FilterSidebar.tsx": {
+    "nativeTitle": 1
+  },
+  "features/quotesAndBookings/components/InboundLeadsWait.tsx": {
+    "nativeTitle": 1
+  },
+  "features/quotesAndBookings/components/InvoiceAttentionMark.tsx": {
+    "nativeTitle": 1
+  },
+  "features/quotesAndBookings/components/ListOptionsMenu.tsx": {
+    "nativeTitle": 1
+  },
+  "features/quotesAndBookings/components/createQuote/sections/LineItemsSection.tsx": {
+    "nativeTitle": 1
+  },
+  "features/quotesAndBookings/components/createQuote/sections/TotalsDisplay.tsx": {
+    "nativeTitle": 1
+  },
+  "features/quotesAndBookings/components/eventListCells.tsx": {
+    "nativeTitle": 1
+  },
+  "features/quotesAndBookings/components/filters/DateRangeInput.tsx": {
+    "nativeTitle": 2
+  },
+  "features/quotesAndBookings/components/quoteDetail/OpenApButton.tsx": {
+    "nativeTitle": 1
+  },
+  "features/quotesAndBookings/components/quoteDetail/QuoteDetailView.tsx": {
+    "nativeDialog": 1
+  },
+  "features/quotesAndBookings/components/quoteDetail/tabs/BillingTab.tsx": {
+    "nativeTitle": 1
+  },
+  "features/quotesAndBookings/components/quoteDetail/tabs/FilesTab.tsx": {
+    "nativeTitle": 2,
+    "ownLightbox": 2
+  },
+  "features/quotesAndBookings/components/quoteDetail/tabs/SubmissionTab.tsx": {
+    "hexColor": 1
+  },
+  "features/quotesAndBookings/pdf/PayInvoiceTab.tsx": {
+    "hexColor": 4
+  },
+  "features/quotesAndBookings/pdf/PaymentSuccessView.tsx": {
+    "hexColor": 2
+  },
+  "features/quotesAndBookings/pdf/QuoteLanguageToggle.tsx": {
+    "hexColor": 1
+  },
+  "features/quotesAndBookings/pdf/QuotePublicTabs.tsx": {
+    "hexColor": 3
+  },
+  "features/quotesAndBookings/pdf/SignContractTab.tsx": {
+    "hexColor": 2
+  },
+  "features/repairs/components/CloseReportsDialog.tsx": {
+    "hexColor": 6
+  },
+  "features/repairs/components/DamageReportWindow.tsx": {
+    "hexColor": 2
+  },
+  "features/repairs/components/RepairChips.tsx": {
+    "hexColor": 6
+  },
+  "features/repairs/components/RepairFiles.tsx": {
+    "hexColor": 18
+  },
+  "features/repairs/components/RepairFilterMenu.tsx": {
+    "nativeTitle": 1,
+    "hexColor": 14
+  },
+  "features/repairs/components/RepairForm.tsx": {
+    "hexColor": 10
+  },
+  "features/repairs/components/RepairServices.tsx": {
+    "nativeTitle": 1,
+    "hexColor": 21
+  },
+  "features/repairs/components/RepairStatusMenu.tsx": {
+    "hexColor": 2
+  },
+  "features/repairs/components/RepairWindow.tsx": {
+    "hexColor": 21
+  },
+  "features/repairs/components/RepairsTable.tsx": {
+    "nativeTitle": 3,
+    "hexColor": 25
+  },
+  "features/repairs/components/RepairsToolbar.tsx": {
+    "hexColor": 4
+  },
+  "features/repairs/components/RepairsTotalsStrip.tsx": {
+    "hexColor": 5
+  },
+  "features/repairs/components/ServiceForm.tsx": {
+    "hexColor": 17
+  },
+  "features/repairs/components/ServiceWindow.tsx": {
+    "hexColor": 26
+  },
+  "features/salesOffices/components/SalesOfficeTableRow.tsx": {
+    "nativeTitle": 3
+  },
+  "features/scheduleValidator/components/DriverDataTab.tsx": {
+    "nativeTitle": 1
+  },
+  "features/scheduleValidator/components/DriverNameWithKind.tsx": {
+    "nativeTitle": 1
+  },
+  "features/scheduleValidator/components/EventDataTab.tsx": {
+    "nativeTitle": 1
+  },
+  "features/scorecard/components/CompactDetailedStatWithGraph.tsx": {
+    "nativeTitle": 1
+  },
+  "features/scorecard/components/CompactDetailedStatWithSpeedometer.tsx": {
+    "nativeTitle": 2
+  },
+  "features/subrentals/components/tabs/CoreTab.tsx": {
+    "nativeTitle": 1
+  },
+  "features/syncHealth/components/SyncHealthTable.tsx": {
+    "nativeTitle": 2
+  },
+  "features/vendors/components/VendorsToolbar.tsx": {
+    "hexColor": 8
+  },
+  "features/workTrackers/components/AttentionMark.tsx": {
+    "nativeTitle": 1
+  },
+  "features/workTrackers/components/DriverListForWeek.tsx": {
+    "nativeTitle": 1
+  },
+  "features/workTrackers/components/PaymentStatusButton.tsx": {
+    "hexColor": 4
+  },
+  "features/workTrackers/components/ReadyForPaymentButton.tsx": {
+    "nativeTitle": 1
+  },
+  "features/workTrackers/components/TotalsMatch.tsx": {
+    "nativeTitle": 2
+  },
+  "features/workTrackers/components/WorkTrackerModal.tsx": {
+    "nativeDialog": 1
+  },
+  "features/workTrackers/components/billOfLading/BillOfLadingButton.tsx": {
+    "nativeTitle": 1
+  }
+}

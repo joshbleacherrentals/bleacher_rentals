@@ -1,3 +1,7 @@
+import { useMemo } from "react";
+import { LinkedText } from "@/components/LinkedText";
+import { VideoLinkCard } from "@/components/media/VideoLinkCard";
+import { videoLinksOf } from "@/lib/links/videoLinks";
 import type { ChatEligibleUser } from "../hooks/useChatEligibleUsers";
 import { splitMessageBody } from "../utils/mentions";
 
@@ -7,15 +11,16 @@ type Props = {
   currentUserUuid: string | null;
 };
 
-/** Renders chat message text with Slack-style @mention highlights. */
+/** A chat message's text: @mentions highlighted, links clickable, and YouTube and Loom videos below it. */
 export function MessageBody({ body, members, currentUserUuid }: Props) {
   const parts = splitMessageBody(body, members);
+  const videos = useMemo(() => videoLinksOf(body), [body]);
 
   return (
     <>
       {parts.map((part, index) => {
         if (part.type === "text") {
-          return <span key={index}>{part.value}</span>;
+          return <LinkedText key={index} text={part.value} />;
         }
 
         const isSelf = part.userUuid === currentUserUuid;
@@ -23,14 +28,17 @@ export function MessageBody({ body, members, currentUserUuid }: Props) {
         return (
           <span
             key={index}
-            className={`font-semibold rounded px-0.5 ${
-              isSelf ? "bg-amber-200 text-amber-950" : "bg-sky-200/80 text-sky-900"
+            className={`font-medium rounded px-1 py-px ${
+              isSelf ? "bg-amber-200 text-amber-950" : "bg-blue-50 text-lightBlue"
             }`}
           >
             @{part.name}
           </span>
         );
       })}
+      {videos.map((video) => (
+        <VideoLinkCard key={video.infoUrl} video={video} />
+      ))}
     </>
   );
 }

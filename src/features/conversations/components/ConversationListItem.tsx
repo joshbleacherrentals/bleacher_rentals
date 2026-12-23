@@ -29,6 +29,7 @@ export function ConversationListItem({
 }: Props) {
   return (
     <ConversationContextMenu
+      conversationUuid={conversation.conversationUuid}
       canManageMembers={canManageMembers}
       onLeaveChat={actionsDisabled ? () => {} : onLeaveChat}
       onChatMembers={actionsDisabled ? () => {} : onChatMembers}
