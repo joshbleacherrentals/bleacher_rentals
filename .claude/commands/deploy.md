@@ -40,9 +40,20 @@ A missing rule is a stop.
 
 ## 2. Changelog
 
-If `versions/<package.json version>.md` already exists and is new in this branch against
-`develop`, skip. Otherwise open (or reuse) the PR `$1 → develop` and run `/changelog <PR>`'s
-steps: read the whole PR, bump `package.json`, write `versions/<version>.md`. Commit and push.
+Every release has its own What's New page, made of code, in
+`src/features/changelog/releases/<version>/`. Merge `origin/develop` into the branch first if it is
+behind, so that the version number is free.
+
+If the page for the `package.json` version already exists and is new in this branch against `develop`
+(`npx tsx scripts/changelog/checkChangelog.cli.ts develop` passes), skip. Otherwise open (or reuse) the
+PR `$1 → develop` and do **all** of `/changelog <PR>`'s steps, read from
+`.claude/commands/changelog.md`: read the whole PR, bump `package.json`, write the release's page with
+its animated examples, list it in `releases/index.ts`, and run its checks. A page with text only is not
+finished when the release has something to show. Commit and push.
+
+If the branch still adds a `versions/<version>.md`, move its content into the page and delete the file:
+CI refuses the old format. The date on the page comes from the deploy itself (`insertChangelog.cli.ts`
+in the deploy workflows).
 
 ## 3. Preflight — signed by override
 
@@ -51,7 +62,8 @@ If `preflight/<version>.md` exists and says `Status: passed`, skip. Otherwise ru
 by override**: I am not testing by hand this release.
 
 - Tick every item, and put this line under `Status:` before signing, so the history stays honest:
-  `Override: signed by /deploy without hand testing, on Josh's instruction.`
+  `Override: signed by /deploy without hand testing, on <name>'s instruction.`
+  (`<name>` is whoever ran `/deploy`: `git config user.name`)
 - Then `npm run preflight:sign`, commit, push.
 
 **Do not override, and stop instead, if the preflight finds something very obvious:** a migration

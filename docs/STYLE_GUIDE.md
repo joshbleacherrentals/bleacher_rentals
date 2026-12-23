@@ -117,6 +117,16 @@ Dialogs, menus and popovers are at `z-50`. `MediaViewer` is at `z-[1300]` and to
 `z-[9999]`. Do not invent others; a portal placed later is already on top. The dashboard grid has its
 own rules: [HowToControlBorderZIndex.md](HowToControlBorderZIndex.md).
 
+## Release pages
+
+- A release shows its changes with **examples made from code, not screenshots**: big changes first,
+  small ones after. Put each example in a `DemoFrame`.
+- **Examples are frozen copies.** They live in `src/features/changelog/releases/<version>/demos/` and
+  never import the app's live components, so an old release keeps the look of its time. This is the one
+  place where copying a component is right; `releases.test.ts` checks it.
+- Most examples only move (`useDemoLoop`). Make one clickable only when the click is the point, and
+  say so with `hint`.
+
 ## Words
 
 Plain and short, in sentence case: "Add files or photos", not "Upload Attachments". A button says

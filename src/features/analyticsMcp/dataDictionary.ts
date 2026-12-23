@@ -845,7 +845,10 @@ export const DATA_DICTIONARY: DataDictionary = {
   },
   AppVersionPolicy: { purpose: INTERNAL },
   BlueBook: { purpose: "Reference document links shown in the app." },
-  ChangeLog: { purpose: "App release notes." },
+  ChangeLog: {
+    purpose:
+      "One row for each app version, with the day this environment got it (released_at). body_md is the full release notes up to 1.51.0, and only the title and a short description after it.",
+  },
   DashboardFilterSettings: { purpose: INTERNAL },
   DevAllowedEmails: { purpose: INTERNAL },
   PerfEvents: { purpose: "Internal: app performance telemetry (kept 30 days)." },

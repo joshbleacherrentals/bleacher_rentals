@@ -1,42 +1,26 @@
 import { test, expect } from "@playwright/test";
 
-// Seeded in supabase/seed.sql: 1.0.0 (2026-01-01) and 1.1.0 (2026-02-01).
-const OLDER = "1.0.0";
-const NEWER = "1.1.0";
+// The releases come with the app (src/features/changelog/releases). 1.51.0 is the last one whose day is
+// written in its own file, so it looks the same on every database.
+const RELEASE = "1.51.0";
+const TITLE = "One chat everywhere, and Dash";
 
 test.describe("Changelog (admin)", () => {
-  test("renders seeded releases newest first", async ({ page }) => {
+  test("lists the releases and opens one", async ({ page }) => {
     await page.goto("/changelog");
+    const feed = page.getByTestId("release-feed");
+    await feed.getByRole("link", { name: TITLE }).click();
 
-    const entries = page.getByTestId("changelog-entry");
-    await expect(entries.first()).toBeVisible();
-
-    // Newest release must come first.
-    await expect(entries.first()).toHaveAttribute("data-version", NEWER);
-    await expect(entries.nth(1)).toHaveAttribute("data-version", OLDER);
+    await expect(page).toHaveURL(new RegExp(`/changelog/${RELEASE}$`));
+    await expect(page.getByTestId("release-page")).toBeVisible();
+    await expect(page.getByText(`Version ${RELEASE} · Dec 18, 2026`)).toBeVisible();
   });
 
-  test("renders markdown as HTML, not literal characters", async ({ page }) => {
+  test("search finds a change in a folded month and links to it", async ({ page }) => {
     await page.goto("/changelog");
-
-    const newest = page
-      .getByTestId("changelog-entry")
-      .filter({ has: page.locator("h2") })
-      .first();
-    await expect(newest).toBeVisible();
-
-    // "## Second release" becomes a heading, "- Newer bullet" becomes a list item.
-    await expect(page.getByRole("heading", { name: /Second release/ })).toBeVisible();
-    await expect(page.getByRole("listitem").filter({ hasText: "Newer bullet" })).toBeVisible();
-
-    // The raw markdown syntax must not survive into the rendered text.
-    await expect(page.getByText("## Second release", { exact: true })).toHaveCount(0);
-    await expect(page.getByText("- Newer bullet", { exact: true })).toHaveCount(0);
-  });
-
-  test("emoji in release notes render", async ({ page }) => {
-    await page.goto("/changelog");
-    await expect(page.getByRole("heading", { name: /🎉/ })).toBeVisible();
+    await page.getByRole("searchbox").fill("mark paid unpaid");
+    await page.getByRole("link", { name: /Mark a driver's week as paid/ }).click();
+    await expect(page).toHaveURL(/\/changelog\/1\.16\.0#mark-paid$/);
   });
 
   test("unread indicator clears after visiting and stays cleared", async ({ page }) => {
@@ -51,7 +35,7 @@ test.describe("Changelog (admin)", () => {
 
     await changelogLink.click();
     await expect(page).toHaveURL(/\/changelog/);
-    await expect(page.getByTestId("changelog-page")).toBeVisible();
+    await expect(page.getByTestId("release-feed")).toBeVisible();
 
     // Marking as read is a local write; the dot should go away without a reload.
     await expect(indicator).toHaveCount(0);

@@ -12,7 +12,7 @@ export function PageHeaderWithBreadCrumbs({
   rightSlot,
 }: {
   crumbs: Crumb[];
-  description?: string;
+  description?: React.ReactNode;
   rightSlot?: React.ReactNode;
 }) {
   return (
