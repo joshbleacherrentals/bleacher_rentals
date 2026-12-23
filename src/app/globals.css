@@ -126,6 +126,9 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+
+  /* A speed line of the typing indicator (TypingLine): rushes past, then a short rest. */
+  --animate-dash-line: dash-line 0.9s ease-in-out infinite both;
 }
 
 :root {
@@ -264,6 +267,16 @@
   /* Pulsing red outline: points at the part of a preview that is being edited. */
   .animate-payment-box-pulse {
     animation: payment-box-pulse 1.2s ease-in-out infinite;
+  }
+}
+
+@keyframes dash-line {
+  from {
+    transform: translateX(-1rem);
+  }
+  60%,
+  to {
+    transform: translateX(1.25rem);
   }
 }
 

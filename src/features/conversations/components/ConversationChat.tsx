@@ -3,23 +3,31 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Check, CheckCheck, UserPlus, X, ExternalLink } from "lucide-react";
-import { createErrorToast } from "@/components/toasts/ErrorToast";
+import { UserPlus, X, ExternalLink } from "lucide-react";
+import { createErrorToast, createErrorToastNoThrow } from "@/components/toasts/ErrorToast";
 import { createSuccessToast } from "@/components/toasts/SuccessToast";
-import { displayName, initials, useRoadmapUsers } from "@/app/roadmap/_lib/hooks/useRoadmapUsers";
+import { displayName, useRoadmapUsers } from "@/app/roadmap/_lib/hooks/useRoadmapUsers";
 import { usePermissionsStore } from "@/features/userAccess/state/usePermissionsStore";
 import { sendMessage, updateMessage } from "../db/messages";
-import { markMessagesRead } from "../db/readReceipts";
-import { leaveConversation, markConversationUnread } from "../db/membership";
+import { toggleMessageReaction } from "../db/reactions";
+import { addMentionedMembers, leaveConversation, markConversationUnread } from "../db/membership";
 import { subscribeToConversation } from "../db/subscriptions";
 import { useConversationMessages } from "../hooks/useConversationMessages";
 import { useConversationReadReceipts, type ReadReceipt } from "../hooks/useReadReceipts";
 import { useTypingEmitter, useTypingIndicators } from "../hooks/useTypingIndicators";
 import { useConversationMemberAccess } from "../hooks/useConversationMemberAccess";
+import { chatUserDisplayName, type ChatEligibleUser } from "../hooks/useChatEligibleUsers";
 import { useMentionableChatMembers } from "../hooks/useMentionableChatMembers";
 import { useConversationMentions } from "../hooks/useConversationMentions";
-import { parseMentionedUserIds } from "../utils/mentions";
-import { truncateReplyPreview, type ChatReplyTarget } from "../utils/replyPreview";
+import { useConversationReactions } from "../hooks/useConversationReactions";
+import { useConversationAttachments } from "../hooks/useConversationAttachments";
+import { useMarkReadWhenSeen } from "../hooks/useMarkReadWhenSeen";
+import { toNewAttachment, usePendingAttachments } from "../hooks/usePendingAttachments";
+import type { MessageAttachment } from "../utils/attachments";
+import { onDraftChangedElsewhere, readDraft, saveDraft } from "../utils/drafts";
+import type { MessageGif } from "../utils/gifs";
+import { mentionedOutsideChat, parseMentionedUserIds } from "../utils/mentions";
+import { type ChatReplyTarget } from "../utils/replyPreview";
 import {
   countUnreadMessages,
   findFirstUnreadMessageId,
@@ -28,21 +36,25 @@ import {
   scrollContainerToElement,
   shouldShowNewMessagesDivider,
 } from "../utils/unreadMessages";
-import { MessageContextMenu } from "./MessageContextMenu";
+import { MessageFeed } from "./MessageFeed";
 import { MessageReadReceiptsDialog } from "./MessageReadReceiptsDialog";
 import { ChatMembersModal } from "./ChatMembersModal";
 import { ChatMenuDropdown } from "./ChatMenuDropdown";
 import { ChatComposer } from "./ChatComposer";
 import { ChatReplyPreview } from "./ChatReplyPreview";
-import { MessageBody } from "./MessageBody";
-import { MessageReplyQuote, replyQuotePreview } from "./MessageReplyQuote";
-import { NewMessagesDivider } from "./NewMessagesDivider";
+import { replyQuotePreview } from "./MessageReplyQuote";
 import { ScrollToBottomButton } from "./ScrollToBottomButton";
+import { TypingLine } from "./TypingLine";
 
 import { cn } from "@/lib/utils";
-import { MessageBubble } from "@/components/MessageBubble";
+import { AppTooltip } from "@/components/AppTooltip";
+import { FileDropOverlay, useFileDrop } from "@/components/media/useFileDrop";
+import { useClerkSupabaseClient } from "@/utils/supabase/useClerkSupabaseClient";
 import { conversationKinds } from "../kinds";
 import type { ConversationRef } from "../types";
+
+const NO_FILES: MessageAttachment[] = [];
+const EMPTY_DRAFT = { body: "", replyTarget: null, files: [] };
 
 type Props = {
   conversation: ConversationRef;
@@ -51,11 +63,13 @@ type Props = {
   showConversationActions?: boolean;
 };
 
-export function ConversationChat({
-  conversation,
-  className,
-  showConversationActions = false,
-}: Props) {
+/** A fresh chat for each conversation and account, so nothing of one shows in another. */
+export function ConversationChat(props: Props) {
+  const userUuid = usePermissionsStore((s) => s.userId);
+  return <Chat key={`${userUuid}:${props.conversation.id}`} {...props} />;
+}
+
+function Chat({ conversation, className, showConversationActions = false }: Props) {
   const router = useRouter();
   const conversationUuid = conversation.id;
   const kind = conversationKinds[conversation.kind];
@@ -70,8 +84,19 @@ export function ConversationChat({
   const userUuid = usePermissionsStore((s) => s.userId);
   const { canManageMembers, canWrite, isSubscribed } =
     useConversationMemberAccess(conversationUuid);
-  const { members: mentionableMembers } = useMentionableChatMembers(conversationUuid, userUuid);
+  const { mentionable, everyone, inChat } = useMentionableChatMembers(conversationUuid, userUuid);
   const { mentionsByMessage } = useConversationMentions(conversationUuid);
+  const { reactionsByMessage } = useConversationReactions(conversationUuid);
+  const { attachmentsByMessage } = useConversationAttachments(conversationUuid);
+  const supabase = useClerkSupabaseClient();
+  // What was being written here before, if it was not sent.
+  const [draft] = useState(() => (userUuid ? readDraft(userUuid, conversationUuid) : null));
+  const pending = usePendingAttachments(supabase, userUuid, {
+    initial: draft?.files ?? NO_FILES,
+    isKept: (id) =>
+      Boolean(userUuid && readDraft(userUuid, conversationUuid)?.files.some((f) => f.id === id)),
+  });
+  const markRead = useMarkReadWhenSeen(conversationUuid, userUuid);
   const { typingUserUuids } = useTypingIndicators(conversationUuid, userUuid);
   const { emitTyping, stopTyping } = useTypingEmitter(conversationUuid, userUuid);
 
@@ -86,9 +111,11 @@ export function ConversationChat({
   const [readReceiptsDialog, setReadReceiptsDialog] = useState<ReadReceipt[] | null>(null);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [editBody, setEditBody] = useState("");
-  const [replyTarget, setReplyTarget] = useState<ChatReplyTarget | null>(null);
+  const [replyTarget, setReplyTarget] = useState<ChatReplyTarget | null>(
+    draft?.replyTarget ?? null,
+  );
   const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null);
-  const [body, setBody] = useState("");
+  const [body, setBody] = useState(draft?.body ?? "");
   const [sending, setSending] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
   const [joining, setJoining] = useState(false);
@@ -114,25 +141,24 @@ export function ConversationChat({
     showDivider: boolean;
   } | null>(null);
 
+  // The draft follows every change, so there is nothing left to save when the page goes away.
+  const pendingFiles = pending.files;
   useEffect(() => {
-    setOpenUnreadUi(null);
-    initialScrollDoneRef.current = false;
-    setInitialScrollDone(false);
-    markReadScheduledRef.current = false;
-    initialMessageCountRef.current = null;
-    prevCountRef.current = 0;
-    setIsNearBottom(true);
-    wasNearBottomRef.current = true;
-    setReadReceiptsDialog(null);
-    setEditingMessageId(null);
-    setEditBody("");
-    setReplyTarget(null);
-    setHighlightedMessageId(null);
-    if (highlightTimeoutRef.current !== null) {
-      window.clearTimeout(highlightTimeoutRef.current);
-      highlightTimeoutRef.current = null;
-    }
-  }, [conversationUuid]);
+    if (!userUuid) return;
+    const files = pendingFiles.filter((f) => f.state === "ready").map(toNewAttachment);
+    saveDraft(userUuid, conversationUuid, { body, replyTarget, files });
+  }, [body, conversationUuid, pendingFiles, replyTarget, userUuid]);
+
+  // The same chat in another tab: what is typed or sent there shows here too.
+  const adoptFiles = pending.adopt;
+  useEffect(() => {
+    if (!userUuid) return;
+    return onDraftChangedElsewhere(userUuid, conversationUuid, (changed) => {
+      setBody(changed?.body ?? "");
+      setReplyTarget(changed?.replyTarget ?? null);
+      adoptFiles(changed?.files ?? NO_FILES);
+    });
+  }, [adoptFiles, conversationUuid, userUuid]);
 
   useEffect(() => {
     return () => {
@@ -204,7 +230,7 @@ export function ConversationChat({
         markReadScheduledRef.current = true;
         initialMessageCountRef.current = messages.length;
         window.setTimeout(() => {
-          if (conversationUuid && userUuid) void markMessagesRead(conversationUuid, userUuid);
+          markRead();
         }, 400);
       }
     };
@@ -213,7 +239,7 @@ export function ConversationChat({
     const retry = window.setTimeout(runScroll, 100);
     return () => window.clearTimeout(retry);
   }, [
-    conversationUuid,
+    markRead,
     messages,
     messages.length,
     messagesLoading,
@@ -236,15 +262,15 @@ export function ConversationChat({
       wasNearBottomRef.current = near;
       setIsNearBottom(near);
 
-      if (becameNearBottom && initialScrollDoneRef.current && conversationUuid && userUuid) {
-        void markMessagesRead(conversationUuid, userUuid);
+      if (becameNearBottom && initialScrollDoneRef.current) {
+        markRead();
       }
     };
 
     updateNearBottom();
     container.addEventListener("scroll", updateNearBottom, { passive: true });
     return () => container.removeEventListener("scroll", updateNearBottom);
-  }, [conversationUuid, messages.length, openUnreadUi, userUuid]);
+  }, [markRead, messages.length, openUnreadUi]);
 
   const handleScrollToBottom = useCallback(() => {
     const container = scrollContainerRef.current;
@@ -252,8 +278,8 @@ export function ConversationChat({
 
     scrollContainerToBottom(container);
     setIsNearBottom(true);
-    if (conversationUuid && userUuid) void markMessagesRead(conversationUuid, userUuid);
-  }, [conversationUuid, userUuid]);
+    markRead();
+  }, [markRead]);
 
   // New messages: auto-scroll + mark read only when already at the bottom.
   useEffect(() => {
@@ -264,54 +290,103 @@ export function ConversationChat({
 
     if (messages.length > prevCountRef.current && isNearBottom) {
       scrollContainerToBottom(container);
-      if (conversationUuid && userUuid) void markMessagesRead(conversationUuid, userUuid);
+      markRead();
     }
 
     prevCountRef.current = messages.length;
-  }, [conversationUuid, isNearBottom, messages.length, userUuid]);
+  }, [isNearBottom, markRead, messages.length]);
+
+  // A new pill or a file makes its message taller: someone reading the bottom stays there.
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (container && initialScrollDoneRef.current && wasNearBottomRef.current) {
+      scrollContainerToBottom(container);
+    }
+  }, [attachmentsByMessage, reactionsByMessage]);
+
+  // A reaction to my message flags this chat unread; at the bottom of the open chat I have seen it,
+  // as with a new message.
+  const reactionsToMeCount = useMemo(
+    () =>
+      messages
+        .filter((message) => message.user_uuid === userUuid)
+        .flatMap((message) => reactionsByMessage.get(message.id) ?? [])
+        .reduce((n, { userUuids }) => n + userUuids.filter((uuid) => uuid !== userUuid).length, 0),
+    [messages, reactionsByMessage, userUuid],
+  );
+  const prevReactionsToMeRef = useRef(0);
+  useEffect(() => {
+    const added = reactionsToMeCount > prevReactionsToMeRef.current;
+    prevReactionsToMeRef.current = reactionsToMeCount;
+    if (added && initialScrollDoneRef.current && wasNearBottomRef.current) {
+      markRead();
+    }
+  }, [markRead, reactionsToMeCount]);
+
+  const handleToggleReaction = useCallback(
+    async (messageId: string, emoji: string) => {
+      if (!userUuid || !canWrite) return;
+      try {
+        await toggleMessageReaction(messageId, userUuid, emoji);
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        createErrorToast(["Reaction failed", message]);
+      }
+    },
+    [canWrite, userUuid],
+  );
 
   const typingNames = typingUserUuids.map((uuid) => displayName(userMap.get(uuid))).filter(Boolean);
 
+  /** The people just mentioned join the chat. The message is already sent: a failure says only this. */
+  const addToChat = useCallback(
+    async (people: ChatEligibleUser[]) => {
+      if (!userUuid || people.length === 0) return;
+      const names = people.map((p) => ({ userUuid: p.userUuid, name: chatUserDisplayName(p) }));
+      try {
+        const actor = { userUuid, name: displayName(userMap.get(userUuid)) };
+        await addMentionedMembers(conversation, actor, names);
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        createErrorToastNoThrow([
+          `${names.map((n) => n.name).join(", ")} could not be added to the chat`,
+          message,
+        ]);
+      }
+    },
+    [conversation, userMap, userUuid],
+  );
+
   const handleSend = useCallback(async () => {
-    if (!body.trim() || !userUuid || !canWrite || sending) return;
+    const { files, allReady, sendWith } = pending;
+    if ((!body.trim() && files.length === 0) || !allReady) return;
+    if (!userUuid || !canWrite || sending) return;
     setSending(true);
     stopTyping();
     try {
       const trimmedBody = body.trim();
-      const mentionedUserUuids = parseMentionedUserIds(trimmedBody, mentionableMembers);
-      await sendMessage({
-        conversation,
-        userUuid,
-        body: trimmedBody,
-        mentionedUserUuids,
-        replyToMessageId: replyTarget?.messageId ?? null,
+      const mentionedUserUuids = parseMentionedUserIds(trimmedBody, mentionable);
+      const toAdd = mentionedOutsideChat(trimmedBody, mentionable, inChat);
+      await sendWith(async (id, attachments) => {
+        await sendMessage({
+          id,
+          conversation,
+          userUuid,
+          body: trimmedBody,
+          mentionedUserUuids,
+          replyToMessageId: replyTarget?.messageId ?? null,
+          attachments,
+        });
+        // Here, and not only once the box is empty: the chat may be left while it is being sent.
+        saveDraft(userUuid, conversationUuid, EMPTY_DRAFT);
       });
       setBody("");
       setReplyTarget(null);
+      await addToChat(toAdd);
       requestAnimationFrame(() => {
         const container = scrollContainerRef.current;
         if (container) scrollContainerToBottom(container);
       });
-
-      // Fire and forget, for a kind that notifies on every message (the backlog). The route works out
-      // who else is in the chat.
-      if (kind.notifyNewMessage) {
-        kind.notifyNewMessage(conversationUuid, {
-          senderUserUuid: userUuid,
-          senderName: displayName(userMap.get(userUuid)),
-          messageBody: trimmedBody,
-        });
-      }
-
-      // Fire-and-forget email notification for @mentioned users only.
-      if (mentionedUserUuids.length > 0) {
-        kind.notifyMentions(conversationUuid, {
-          senderUserUuid: userUuid,
-          senderName: displayName(userMap.get(userUuid)),
-          messageBody: trimmedBody,
-          mentionedUserUuids,
-        });
-      }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       createErrorToast(["Send failed", message]);
@@ -319,18 +394,44 @@ export function ConversationChat({
       setSending(false);
     }
   }, [
+    addToChat,
     body,
     canWrite,
     conversation,
     conversationUuid,
-    kind,
-    mentionableMembers,
+    inChat,
+    mentionable,
+    pending,
     replyTarget,
     sending,
     stopTyping,
-    userMap,
     userUuid,
   ]);
+
+  /** Sends a GIF at once, on its own: the text and files in the box stay there. */
+  const handleSendGif = useCallback(
+    async (gif: MessageGif) => {
+      if (!userUuid || !canWrite) return;
+      try {
+        await sendMessage({
+          conversation,
+          userUuid,
+          body: "",
+          replyToMessageId: replyTarget?.messageId ?? null,
+          gif,
+        });
+        setReplyTarget(null);
+        requestAnimationFrame(() => {
+          const container = scrollContainerRef.current;
+          if (container) scrollContainerToBottom(container);
+        });
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        createErrorToastNoThrow(["The GIF was not sent", message]);
+      }
+    },
+    [canWrite, conversation, replyTarget, userUuid],
+  );
 
   const jumpToMessage = useCallback((messageId: string) => {
     const container = scrollContainerRef.current;
@@ -363,26 +464,34 @@ export function ConversationChat({
   }, []);
 
   const startReply = useCallback(
-    (messageId: string, authorUuid: string, messageBody: string) => {
+    (messageId: string, authorUuid: string, messageBody: string, gif: MessageGif | null) => {
       cancelEdit();
       setReplyTarget({
         messageId,
         authorName: authorUuid === userUuid ? "You" : displayName(userMap.get(authorUuid)),
-        bodyPreview: truncateReplyPreview(messageBody),
+        bodyPreview: replyQuotePreview(messageBody, attachmentsByMessage.get(messageId), gif),
       });
     },
-    [cancelEdit, userMap, userUuid],
+    [attachmentsByMessage, cancelEdit, userMap, userUuid],
+  );
+
+  /** A message with files or a GIF needs no text. */
+  const mayBeEmpty = useCallback(
+    (messageId: string) =>
+      attachmentsByMessage.has(messageId) || Boolean(messagesById.get(messageId)?.gif),
+    [attachmentsByMessage, messagesById],
   );
 
   const handleSaveEdit = useCallback(async () => {
-    if (!editingMessageId || !editBody.trim() || !userUuid || !canWrite) return;
+    if (!editingMessageId || !userUuid || !canWrite) return;
+    if (!editBody.trim() && !mayBeEmpty(editingMessageId)) return;
 
     setSavingEdit(true);
     stopTyping();
     try {
       const trimmedBody = editBody.trim();
       const previousMentions = mentionsByMessage.get(editingMessageId) ?? [];
-      const mentionedUserUuids = parseMentionedUserIds(trimmedBody, mentionableMembers);
+      const mentionedUserUuids = parseMentionedUserIds(trimmedBody, mentionable);
 
       await updateMessage({
         messageId: editingMessageId,
@@ -394,12 +503,12 @@ export function ConversationChat({
         (uuid) => uuid !== userUuid && !previousMentions.includes(uuid),
       );
       if (newlyMentioned.length > 0) {
-        kind.notifyMentions(conversationUuid, {
-          senderUserUuid: userUuid,
-          senderName: displayName(userMap.get(userUuid)),
-          messageBody: trimmedBody,
-          mentionedUserUuids: newlyMentioned,
-        });
+        // Only the new ones: fixing a typo does not bring back someone who has left.
+        await addToChat(
+          mentionedOutsideChat(trimmedBody, mentionable, inChat).filter((p) =>
+            newlyMentioned.includes(p.userUuid),
+          ),
+        );
       }
 
       cancelEdit();
@@ -411,16 +520,16 @@ export function ConversationChat({
       setSavingEdit(false);
     }
   }, [
+    addToChat,
     cancelEdit,
     canWrite,
     editBody,
     editingMessageId,
-    conversationUuid,
-    kind,
-    mentionableMembers,
+    inChat,
+    mentionable,
+    mayBeEmpty,
     mentionsByMessage,
     stopTyping,
-    userMap,
     userUuid,
   ]);
 
@@ -479,13 +588,23 @@ export function ConversationChat({
     }
   }, [conversation, isSubscribed, leaving, router, showConversationActions, userMap, userUuid]);
 
+  const dividerId = showDividerBefore ? unreadAnchorId : null;
+
+  // Files dropped anywhere on the chat, but not on an edit, which changes the text only.
+  const { dragging, dropProps } = useFileDrop(
+    (files) => void pending.add(files),
+    canWrite && !editingMessageId,
+  );
+
   return (
     <div
+      {...dropProps}
       className={cn(
-        "flex flex-col h-[520px] min-h-0 border rounded-lg overflow-hidden bg-white",
+        "relative flex flex-col h-[520px] min-h-0 border rounded-lg overflow-hidden bg-white",
         className,
       )}
     >
+      {dragging && <FileDropOverlay />}
       <div className="px-4 py-3 border-b bg-white flex-shrink-0 flex items-start justify-between gap-3">
         <div>
           <h3 className="text-sm font-semibold text-gray-800">Internal discussion</h3>
@@ -493,17 +612,19 @@ export function ConversationChat({
         </div>
         <div className="flex items-center gap-1.5 flex-shrink-0">
           {showConversationActions && (
-            <Link
-              href={openLink.href}
-              className="p-2 rounded-md border border-gray-300 bg-white text-gray-600 hover:bg-gray-100 hover:text-gray-900 transition cursor-pointer"
-              title={openLink.label}
-              aria-label={openLink.label}
-            >
-              <ExternalLink className="size-4" />
-            </Link>
+            <AppTooltip content={openLink.label} side="bottom">
+              <Link
+                href={openLink.href}
+                className="p-2 rounded-md border border-gray-300 bg-white text-gray-600 hover:bg-gray-100 hover:text-gray-900 transition cursor-pointer"
+                aria-label={openLink.label}
+              >
+                <ExternalLink className="size-4" />
+              </Link>
+            </AppTooltip>
           )}
           {isSubscribed ? (
             <ChatMenuDropdown
+              conversationUuid={conversationUuid}
               canManageMembers={canManageMembers}
               onChatMembers={() => setMembersOpen(true)}
               onLeaveChat={() => void handleLeaveChat()}
@@ -523,158 +644,43 @@ export function ConversationChat({
             </button>
           )}
           {showConversationActions && (
-            <button
-              type="button"
-              onClick={() => router.push("/messages/internal")}
-              className="p-2 rounded-md border border-gray-300 bg-white text-gray-600 hover:bg-gray-100 hover:text-gray-900 transition cursor-pointer"
-              title="Close chat"
-              aria-label="Close chat"
-            >
-              <X className="size-4" />
-            </button>
+            <AppTooltip content="Close chat" side="bottom">
+              <button
+                type="button"
+                onClick={() => router.push("/messages/internal")}
+                className="p-2 rounded-md border border-gray-300 bg-white text-gray-600 hover:bg-gray-100 hover:text-gray-900 transition cursor-pointer"
+                aria-label="Close chat"
+              >
+                <X className="size-4" />
+              </button>
+            </AppTooltip>
           )}
         </div>
       </div>
 
       <div className="relative flex-1 min-h-0">
-        <div ref={scrollContainerRef} className="absolute inset-0 overflow-y-auto p-4 space-y-3">
-          {messages.length === 0 ? (
-            <p className="text-sm text-gray-400 italic text-center py-8">
-              No messages yet. Start the conversation.
-            </p>
-          ) : (
-            messages.map((msg) => {
-              const isUnreadAnchor = msg.id === unreadAnchorId;
-              const showDivider = isUnreadAnchor && showDividerBefore;
-
-              if (msg.is_system) {
-                return (
-                  <div key={msg.id}>
-                    {showDivider && <NewMessagesDivider />}
-                    <div className="flex justify-center py-0.5">
-                      <span className="text-[11px] text-gray-400 italic">{msg.body}</span>
-                    </div>
-                  </div>
-                );
-              }
-
-              const isMe = msg.user_uuid === userUuid;
-              const user = userMap.get(msg.user_uuid);
-              const readers = receiptsByMessage.get(msg.id) ?? [];
-              const readByOthers = readers.filter((uuid) => uuid !== msg.user_uuid);
-              const readReceipts = (receiptDetailsByMessage.get(msg.id) ?? []).filter(
-                (r) => r.userUuid !== msg.user_uuid,
-              );
-              const mentionsMe =
-                Boolean(userUuid) && (mentionsByMessage.get(msg.id)?.includes(userUuid!) ?? false);
-              const iHaveRead = Boolean(userUuid && readers.includes(userUuid));
-              const showMentionHighlight = mentionsMe && !isMe && !iHaveRead;
-              const isHighlighted = highlightedMessageId === msg.id;
-              const parentMessage = msg.reply_to_message_id
-                ? messagesById.get(msg.reply_to_message_id)
-                : undefined;
-
-              return (
-                <div key={msg.id} id={`chat-msg-${msg.id}`}>
-                  {showDivider && <NewMessagesDivider />}
-                  <MessageBubble
-                    mine={isMe}
-                    initials={initials(user)}
-                    name={isMe ? "You" : displayName(user)}
-                    time={new Date(msg.created_at).toLocaleString(undefined, {
-                      month: "short",
-                      day: "numeric",
-                      hour: "numeric",
-                      minute: "2-digit",
-                    })}
-                    meta={
-                      msg.edited_at && (
-                        <span className="text-[10px] text-gray-400 italic">edited</span>
-                      )
-                    }
-                    highlight={showMentionHighlight}
-                    bubbleClassName={`${editingMessageId === msg.id ? "ring-2 ring-blue-400" : ""} ${
-                      isHighlighted ? "ring-2 ring-amber-400 transition-shadow duration-300" : ""
-                    }`}
-                    wrapBubble={(bubble) => (
-                      <MessageContextMenu
-                        isOwnMessage={isMe}
-                        messageBody={msg.body}
-                        onReply={() => startReply(msg.id, msg.user_uuid, msg.body)}
-                        onEdit={isMe ? () => startEdit(msg.id, msg.body) : undefined}
-                        onViewReadReceipts={
-                          isMe ? () => setReadReceiptsDialog(readReceipts) : undefined
-                        }
-                      >
-                        {bubble}
-                      </MessageContextMenu>
-                    )}
-                    footer={
-                      isMe && (
-                        <div className="flex items-center gap-1 mt-0.5 justify-end">
-                          {readByOthers.length > 0 ? (
-                            <span className="text-[10px] text-blue-500 flex items-center gap-0.5">
-                              <CheckCheck className="size-3" />
-                              Read by {readByOthers.length}
-                            </span>
-                          ) : (
-                            <span className="text-[10px] text-gray-400 flex items-center gap-0.5">
-                              <Check className="size-3" />
-                              Sent
-                            </span>
-                          )}
-                        </div>
-                      )
-                    }
-                  >
-                    {msg.reply_to_message_id && (
-                      <MessageReplyQuote
-                        authorName={
-                          parentMessage
-                            ? parentMessage.user_uuid === userUuid
-                              ? "You"
-                              : displayName(userMap.get(parentMessage.user_uuid))
-                            : "Deleted message"
-                        }
-                        bodyPreview={parentMessage ? replyQuotePreview(parentMessage.body) : ""}
-                        isOwnBubble={isMe}
-                        onJump={() => {
-                          if (msg.reply_to_message_id) {
-                            jumpToMessage(msg.reply_to_message_id);
-                          }
-                        }}
-                      />
-                    )}
-                    <MessageBody
-                      body={msg.body}
-                      members={mentionableMembers}
-                      currentUserUuid={userUuid}
-                    />
-                  </MessageBubble>
-                </div>
-              );
-            })
-          )}
-
-          {typingNames.length > 0 && (
-            <div className="flex items-center gap-2 text-xs text-gray-500 italic">
-              <div className="flex gap-0.5">
-                <span
-                  className="animate-bounce size-1.5 rounded-full bg-gray-400"
-                  style={{ animationDelay: "0ms" }}
-                />
-                <span
-                  className="animate-bounce size-1.5 rounded-full bg-gray-400"
-                  style={{ animationDelay: "150ms" }}
-                />
-                <span
-                  className="animate-bounce size-1.5 rounded-full bg-gray-400"
-                  style={{ animationDelay: "300ms" }}
-                />
-              </div>
-              {typingNames.join(", ")} {typingNames.length === 1 ? "is" : "are"} typing…
-            </div>
-          )}
+        <div ref={scrollContainerRef} className="absolute inset-0 overflow-y-auto pt-3">
+          <MessageFeed
+            messages={messages}
+            dividerId={dividerId}
+            userUuid={userUuid}
+            canWrite={canWrite}
+            userMap={userMap}
+            everyone={everyone}
+            supabase={supabase}
+            receiptsByMessage={receiptsByMessage}
+            receiptDetailsByMessage={receiptDetailsByMessage}
+            mentionsByMessage={mentionsByMessage}
+            reactionsByMessage={reactionsByMessage}
+            attachmentsByMessage={attachmentsByMessage}
+            editingMessageId={editingMessageId}
+            highlightedMessageId={highlightedMessageId}
+            onToggleReaction={handleToggleReaction}
+            onReply={startReply}
+            onEdit={startEdit}
+            onViewReadReceipts={setReadReceiptsDialog}
+            onJump={jumpToMessage}
+          />
 
           <div ref={bottomRef} />
         </div>
@@ -683,6 +689,8 @@ export function ConversationChat({
           <ScrollToBottomButton unreadCount={unreadCount} onClick={handleScrollToBottom} />
         )}
       </div>
+
+      <TypingLine names={typingNames} />
 
       {canWrite && editingMessageId ? (
         <ChatComposer
@@ -695,6 +703,7 @@ export function ConversationChat({
           onCancelEdit={cancelEdit}
           onTyping={emitTyping}
           sending={savingEdit}
+          allowEmpty={mayBeEmpty(editingMessageId)}
         />
       ) : canWrite ? (
         <>
@@ -713,6 +722,12 @@ export function ConversationChat({
             onSend={() => void handleSend()}
             onTyping={emitTyping}
             sending={sending}
+            onSendGif={(gif) => void handleSendGif(gif)}
+            attachments={{
+              files: pending.files,
+              onAdd: (files) => void pending.add(files),
+              onRemove: pending.remove,
+            }}
           />
         </>
       ) : (

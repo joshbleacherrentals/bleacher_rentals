@@ -255,6 +255,62 @@ describe("QuotePublicView — line item description", () => {
   });
 });
 
+// Invoice 958614718: the deposit was in, and the page still read "Due Now" and the full balance.
+describe("QuotePublicView: what was paid", () => {
+  const page = (
+    amounts: [paid: number, remaining: number],
+    schedule: [first: number, second: number],
+    language: QuoteLanguage = "en",
+  ) => {
+    const data = quote(language);
+    const [paidCents, remainingCents] = amounts;
+    return renderToStaticMarkup(
+      <QuotePublicView
+        data={{
+          ...data,
+          status: "booked",
+          paidCents,
+          remainingCents,
+          paymentSchedule: data.paymentSchedule.map((p, i) => ({
+            ...p,
+            allocatedCents: schedule[i],
+            status: schedule[i] === 0 ? "unpaid" : schedule[i] < p.amountCents ? "partial" : "paid",
+          })),
+        }}
+      />,
+    );
+  };
+  const text = (html: string) => html.replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
+
+  it("drops a paid deposit from what is due and takes it off the balance", () => {
+    const out = text(page([47250, 47250], [47250, 0]));
+    expect(out).not.toContain("Due Now");
+    expect(out).toContain("Total Paid|-C$472.50");
+    expect(out).toContain("Final Due on Jan 25, 2026|C$472.50");
+    expect(out).toContain("Remaining Balance|C$472.50");
+  });
+
+  it("asks only for the missing part of a part-paid deposit", () => {
+    const out = text(page([20000, 74500], [20000, 0]));
+    expect(out).toContain("Due Now|C$272.50");
+    expect(out).toContain("Remaining Balance|C$745.00");
+  });
+
+  it("owes nothing once everything is paid", () => {
+    const out = text(page([94500, 0], [47250, 47250]));
+    expect(out).not.toContain("Due ");
+    expect(out).toContain("Remaining Balance|C$0.00");
+    expect(out).not.toContain("convenience fees");
+  });
+
+  it("says nothing about payments before the first one", () => {
+    const out = text(page([0, 94500], [0, 0]));
+    expect(out).not.toContain("Total Paid");
+    expect(out).toContain("Due Now|C$472.50");
+    expect(out).toContain("Remaining Balance|C$945.00");
+  });
+});
+
 describe("QuotePublicView: the next-step button", () => {
   const html = (cta?: { kind: "approve" | "pay" | "paid" }, language: QuoteLanguage = "en") =>
     renderToStaticMarkup(
@@ -291,6 +347,19 @@ describe("QuotePublicView: the next-step button", () => {
     expect(markup).toContain('data-testid="quote-paid-note"');
     expect(markup).toContain("Paid in Full");
     expect(markup).not.toContain('data-testid="quote-cta"');
+  });
+
+  it("says until when nothing is due, instead of a button", () => {
+    const upToDate = (language: QuoteLanguage) =>
+      renderToStaticMarkup(
+        <QuotePublicView
+          data={quote(language)}
+          cta={{ kind: "upToDate", nextDueDate: "2027-02-18", onClick: () => {} }}
+        />,
+      );
+    expect(upToDate("en")).toContain("Nothing due until Feb 18, 2027");
+    expect(upToDate("fr")).toContain("Rien à payer avant le");
+    expect(upToDate("en")).not.toContain('data-testid="quote-cta"');
   });
 
   it("is in French for a French contact", () => {

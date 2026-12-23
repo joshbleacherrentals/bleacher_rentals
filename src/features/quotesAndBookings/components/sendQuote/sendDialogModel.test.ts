@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { attachmentRows, attachmentSizes, openingRecipients } from "./sendDialogModel";
+import {
+  attachmentRows,
+  attachmentSizes,
+  hasEmailEdits,
+  openingRecipients,
+} from "./sendDialogModel";
 import { QUOTE_PDF_ESTIMATE_BYTES, QUOTE_PDF_KEY } from "../../utils/sendQuote";
 
 const preview = [
@@ -43,5 +48,15 @@ describe("openingRecipients", () => {
     expect(openingRecipients([], live, "review")).toBe(live);
     expect(openingRecipients([], live, "sending")).toEqual([]);
     expect(openingRecipients([], [], "review")).toEqual([]);
+  });
+});
+
+describe("hasEmailEdits", () => {
+  const preview = { subject: "Your request" };
+  it("is true only when the subject or the message was changed", () => {
+    expect(hasEmailEdits({ subject: "Your request", editedHtml: null, preview })).toBe(false);
+    expect(hasEmailEdits({ subject: "Sorry", editedHtml: null, preview })).toBe(true);
+    expect(hasEmailEdits({ subject: "", editedHtml: null, preview })).toBe(true);
+    expect(hasEmailEdits({ subject: "Your request", editedHtml: "<p>x</p>", preview })).toBe(true);
   });
 });

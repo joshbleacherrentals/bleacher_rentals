@@ -70,3 +70,12 @@ export function openingRecipients(
   if (frozen.length > 0 || phase !== "review" || live.length === 0) return frozen;
   return live;
 }
+
+/** Whether loading another template would throw away something the person typed. */
+export function hasEmailEdits(params: {
+  subject: string;
+  editedHtml: string | null;
+  preview: { subject: string };
+}): boolean {
+  return params.editedHtml !== null || params.subject.trim() !== params.preview.subject.trim();
+}

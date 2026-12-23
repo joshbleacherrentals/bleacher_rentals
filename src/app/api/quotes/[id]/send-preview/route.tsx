@@ -37,6 +37,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     recipientOverride: [...new Set(recipients)].join(","),
     // Same sender as the send route, so the From line in the preview is what goes out.
     sender: await senderForClerkUser(supabaseAdmin, userId),
+    templateOfficeId: req.nextUrl.searchParams.get("templateOffice"),
   });
   if (!resolved.ok) return NextResponse.json({ ok: false, reason: resolved.reason });
 
@@ -65,6 +66,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     to: email.to,
     subject: email.subject,
     htmlBody: email.htmlBody,
+    templateOffices: email.templateOffices,
     attachments: [
       // A rejection does not attach the quote.
       ...(kind === "quote"

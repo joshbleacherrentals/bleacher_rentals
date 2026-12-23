@@ -431,6 +431,7 @@ const UsersCols = {
   created_at: column.text,
   expo_push_token: column.text,
   changelog_last_read_at: column.text,
+  changelog_announcement_seen: column.text,
   inspection_queue_last_seen_at: column.text,
 } satisfies PowerSyncColsFor<"Users">;
 
@@ -1418,12 +1419,33 @@ const ConversationMessagesCols = {
   created_at: column.text,
   deleted_at: column.text,
   edited_at: column.text,
+  gif_height: column.integer,
+  gif_slug: column.text,
+  gif_title: column.text,
+  gif_url: column.text,
+  gif_width: column.integer,
   is_system: column.integer,
   reply_to_message_id: column.text,
   user_uuid: column.text,
 } satisfies PowerSyncColsFor<"ConversationMessages">;
 const ConversationMessages = new Table(ConversationMessagesCols, {
   indexes: { conversation_uuid: ["conversation_uuid"] },
+});
+
+const ConversationMessageAttachmentsCols = {
+  content_type: column.text,
+  created_at: column.text,
+  deleted_at: column.text,
+  file_name: column.text,
+  height: column.integer,
+  message_id: column.text,
+  size_bytes: column.integer,
+  storage_path: column.text,
+  user_uuid: column.text,
+  width: column.integer,
+} satisfies PowerSyncColsFor<"ConversationMessageAttachments">;
+const ConversationMessageAttachments = new Table(ConversationMessageAttachmentsCols, {
+  indexes: { message_id: ["message_id"] },
 });
 
 const ConversationMessageMentionsCols = {
@@ -1433,6 +1455,17 @@ const ConversationMessageMentionsCols = {
 } satisfies PowerSyncColsFor<"ConversationMessageMentions">;
 const ConversationMessageMentions = new Table(ConversationMessageMentionsCols, {
   indexes: { message_id: ["message_id"], mentioned_user_uuid: ["mentioned_user_uuid"] },
+});
+
+const ConversationMessageReactionsCols = {
+  created_at: column.text,
+  deleted_at: column.text,
+  emoji: column.text,
+  message_id: column.text,
+  user_uuid: column.text,
+} satisfies PowerSyncColsFor<"ConversationMessageReactions">;
+const ConversationMessageReactions = new Table(ConversationMessageReactionsCols, {
+  indexes: { message_id: ["message_id"] },
 });
 
 const ConversationMessageReadReceiptsCols = {
@@ -1447,6 +1480,7 @@ const ConversationMessageReadReceipts = new Table(ConversationMessageReadReceipt
 const ConversationSubscriptionsCols = {
   conversation_uuid: column.text,
   created_at: column.text,
+  notify: column.text,
   unread: column.integer,
   user_uuid: column.text,
 } satisfies PowerSyncColsFor<"ConversationSubscriptions">;
@@ -1852,6 +1886,8 @@ export const AppSchema = new Schema({
   Conversations,
   ConversationMessages,
   ConversationMessageMentions,
+  ConversationMessageAttachments,
+  ConversationMessageReactions,
   ConversationMessageReadReceipts,
   ConversationSubscriptions,
   ConversationTypingIndicators,

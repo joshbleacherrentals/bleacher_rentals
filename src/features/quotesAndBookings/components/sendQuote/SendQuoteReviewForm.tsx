@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import { Clock, ExternalLink, Monitor, Paperclip, Smartphone, X } from "lucide-react";
 import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { EmailChipInput, type ContactSuggestion } from "@/components/EmailChipInput";
@@ -33,6 +33,8 @@ export type SendQuoteReviewFormProps = {
   title?: string;
   description?: string;
   cancelLabel?: string;
+  /** The "Template from" picker, for a rejection of a quote with no sales office. */
+  templateOffice?: ReactNode;
 };
 
 /** The left side of the review dialog: everything the person can change for this one send. */
@@ -54,6 +56,8 @@ export function SendQuoteReviewForm(props: SendQuoteReviewFormProps) {
         <dt className="text-xs font-semibold text-gray-500">From</dt>
         <dd className="break-all">{props.from}</dd>
       </dl>
+
+      {props.templateOffice}
 
       <EmailChipInput
         label="To"

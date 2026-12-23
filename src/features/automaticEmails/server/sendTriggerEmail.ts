@@ -12,7 +12,12 @@ import {
 } from "@/features/automaticEmails/variables";
 import { logEmailSend } from "./logEmailSend";
 import type { EmailSender } from "./senderForClerkUser";
-import { PAYMENT_MADE_AM, QUOTE_SIGNED_AM } from "@/features/automaticEmails/triggers";
+import { fetchTemplateOffices, type TemplateOffice } from "./templateOffices";
+import {
+  PAYMENT_MADE_AM,
+  QUOTE_LOST_CLIENT,
+  QUOTE_SIGNED_AM,
+} from "@/features/automaticEmails/triggers";
 import {
   ALLOWED_EMAILS_PATH,
   emailAddressOf,
@@ -59,6 +64,8 @@ type ResolveOpts = {
   // The person who pressed the button. A client-facing email then goes out as them; without it
   // (automatic emails, nobody pressed anything) it goes out as the event's account manager.
   sender?: EmailSender;
+  // The office whose template to use when the event has no sales office. "Quote lost" email only.
+  templateOfficeId?: string | null;
 };
 
 export type ResolvedTriggerEmail = {
@@ -76,6 +83,8 @@ export type ResolvedTriggerEmail = {
     file_size_bytes?: number | null;
   }[];
   docData: QuoteDocumentData;
+  // Set only when the event has no sales office: the offices to choose from, and the one used.
+  templateOffices: { options: TemplateOffice[]; selectedId: string } | null;
 };
 
 export type ResolveResult =
@@ -108,10 +117,39 @@ export async function resolveTriggerEmail(opts: ResolveOpts): Promise<ResolveRes
   // Which office does this event belong to?
   const { data: event } = await supabaseAdmin
     .from("Events")
-    .select("sales_office_uuid")
+    .select("sales_office_uuid, created_by_user_uuid")
     .eq("id", eventId)
     .maybeSingle();
-  const salesOfficeUuid = event?.sales_office_uuid;
+  let salesOfficeUuid: string | null = event?.sales_office_uuid ?? null;
+  let templateOffices: ResolvedTriggerEmail["templateOffices"] = null;
+
+  // Turning a customer down needs no sales office on the quote: the template is taken from the
+  // office the person picked, or the first one offered. The quote itself is not changed. Every
+  // other email still needs the quote's own office.
+  if (trigger === QUOTE_LOST_CLIENT && event) {
+    const chosen = opts.templateOfficeId || null;
+    if (salesOfficeUuid) {
+      // The quote got an office after the preview: do not send a message nobody looked at.
+      if (chosen && chosen !== salesOfficeUuid)
+        return fail("The quote's sales office has changed since this email was opened");
+    } else {
+      let options: TemplateOffice[];
+      try {
+        options = await fetchTemplateOffices(supabaseAdmin, trigger, event.created_by_user_uuid);
+      } catch (e) {
+        console.error("[automatic-emails] Could not load the template offices:", e);
+        return fail("Could not load the sales offices' email templates. Try again");
+      }
+      if (options.length === 0)
+        return fail(
+          "No sales office has an active Quote lost template — activate one in Email Automation settings",
+        );
+      const selected = chosen ? options.find((o) => o.id === chosen) : options[0];
+      if (!selected) return fail("The chosen sales office has no active Quote lost template");
+      salesOfficeUuid = selected.id;
+      templateOffices = { options, selectedId: selected.id };
+    }
+  }
   if (!salesOfficeUuid) return fail("This event has no sales office assigned");
 
   // Find the office's binding for this trigger.
@@ -185,6 +223,7 @@ export async function resolveTriggerEmail(opts: ResolveOpts): Promise<ResolveRes
       htmlBody,
       storedAttachmentRows: storedAttachmentRows ?? [],
       docData,
+      templateOffices,
     },
   };
 }
@@ -203,6 +242,8 @@ export async function sendTriggerEmail(opts: {
   recipientOverride?: string;
   // The person who pressed the button; a client-facing email goes out as them (see ResolveOpts).
   sender?: EmailSender;
+  // The office picked for a "Quote lost" email of a quote with no sales office (see ResolveOpts).
+  templateOfficeId?: string | null;
   // Per-send overrides (the quote send dialog). `cc` replaces the resolved Cc, `bcc` is new, and a
   // blank `subject` keeps the template's. All are optional.
   cc?: string[];

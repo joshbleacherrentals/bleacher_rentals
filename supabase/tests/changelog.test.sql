@@ -4,6 +4,7 @@
 --   * version is unique (one row per released version, insert is idempotent)
 --   * released_at defaults to now()
 --   * changelog_last_read_at exists on Users and defaults to NULL
+--   * changelog_announcement_seen: a person may set their own, and nobody else's
 --   * RLS: authenticated users may SELECT, but may NOT write
 -- ============================================================================
 
@@ -52,6 +53,22 @@ BEGIN
   UPDATE "Users" SET changelog_last_read_at = now() WHERE id = v_user_id;
   SELECT changelog_last_read_at INTO v_last_read FROM "Users" WHERE id = v_user_id;
   ASSERT v_last_read IS NOT NULL, 'changelog_last_read_at is writable';
+
+  -- changelog_announcement_seen starts NULL; a person without any role sets only their own.
+  ASSERT (SELECT changelog_announcement_seen IS NULL FROM "Users" WHERE id = v_user_id),
+    'changelog_announcement_seen starts NULL';
+  INSERT INTO "Users" (first_name, last_name, email, clerk_user_id, is_admin)
+  VALUES ('Other', 'Person', 'changelog_other@test.com', 'clerk_changelog_other', false);
+  PERFORM set_config('request.jwt.claims', '{"sub":"clerk_changelog_test","role":"authenticated"}', true);
+  SET LOCAL ROLE authenticated;
+  UPDATE "Users" SET changelog_announcement_seen = '99.0.0'
+  WHERE clerk_user_id IN ('clerk_changelog_test', 'clerk_changelog_other');
+  RESET ROLE;
+  ASSERT (SELECT changelog_announcement_seen = '99.0.0' FROM "Users" WHERE id = v_user_id),
+    'a person can set their own changelog_announcement_seen';
+  ASSERT (SELECT changelog_announcement_seen IS NULL FROM "Users"
+          WHERE clerk_user_id = 'clerk_changelog_other'),
+    'a person cannot set it for someone else';
 
   -- RLS is on, with exactly one policy: SELECT for authenticated.
   SELECT COUNT(*) INTO v_count

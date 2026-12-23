@@ -125,6 +125,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     recipientOverride: input.to.join(","),
     // The email goes out as the person who pressed Send, not the event's account manager.
     sender: await senderForClerkUser(supabaseAdmin, userId),
+    templateOfficeId: req.nextUrl.searchParams.get("templateOffice"),
     cc: input.cc,
     bcc: input.bcc,
     subject: input.subject,

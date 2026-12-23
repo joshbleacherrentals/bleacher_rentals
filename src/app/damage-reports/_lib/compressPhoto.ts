@@ -5,13 +5,13 @@ import {
   computeScaledSize,
   extensionForType,
   hasAlphaPixels,
-  isHeicHeader,
   pickOutputType,
   shouldUseReencoded,
   withExtension,
   type OutputType,
   type PhotoSize,
 } from "./photoCompression";
+import { isHeicFile } from "@/lib/files/heic";
 
 export type OptimizedPhoto = {
   /** The file to upload — the original one whenever optimisation was skipped. */
@@ -22,23 +22,6 @@ export type OptimizedPhoto = {
 
 /** Formats that can carry an alpha channel and therefore need a transparency probe. */
 const ALPHA_CAPABLE_TYPES = ["image/png", "image/webp", ""];
-
-async function readHeader(file: File): Promise<Uint8Array> {
-  return new Uint8Array(await file.slice(0, 12).arrayBuffer());
-}
-
-/**
- * True for a HEIC/HEIF file, sniffed from the header rather than from
- * `file.type` — browsers routinely hand us an empty type for HEIC, so the
- * MIME string alone would misclassify exactly the files iPhones produce.
- */
-export async function isHeicFile(file: File): Promise<boolean> {
-  try {
-    return isHeicHeader(await readHeader(file));
-  } catch {
-    return false;
-  }
-}
 
 async function decodeToBitmap(file: File, heic: boolean): Promise<ImageBitmap> {
   const options: ImageBitmapOptions = { imageOrientation: "from-image" };

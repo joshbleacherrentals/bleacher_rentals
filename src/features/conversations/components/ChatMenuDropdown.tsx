@@ -8,8 +8,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { NotifyMenu } from "./NotifyMenu";
 
 type Props = {
+  conversationUuid: string;
   canManageMembers: boolean;
   onChatMembers: () => void;
   onLeaveChat?: () => void;
@@ -22,6 +24,7 @@ type Props = {
  * Chat header menu — same item style as message context menu (PKM).
  */
 export function ChatMenuDropdown({
+  conversationUuid,
   canManageMembers,
   onChatMembers,
   onLeaveChat,
@@ -65,6 +68,7 @@ export function ChatMenuDropdown({
             Chat members
           </DropdownMenuItem>
         )}
+        <NotifyMenu menu="dropdown" conversationUuid={conversationUuid} />
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={handleMarkUnread} disabled={markUnreadDisabled}>
           <CircleDot />

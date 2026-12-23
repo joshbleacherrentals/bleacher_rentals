@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { optimizeDamagePhoto, isHeicFile } from "./compressPhoto";
+import { isHeicFile } from "@/lib/files/heic";
+import { optimizeDamagePhoto } from "./compressPhoto";
 
 /** Bytes that sniff as HEIC: "....ftyp<brand>". */
 const heicBytes = (brand = "heic", padding = 0) => {

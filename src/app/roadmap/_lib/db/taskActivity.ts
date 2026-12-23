@@ -1,7 +1,5 @@
-import { db } from "@/components/providers/SystemProvider";
-import { expect, typedGetAll } from "@/lib/powersync/typedQuery";
 import { sendMessage } from "@/features/conversations/db/messages";
-import { backlogConversation, backlogConversationId } from "@/features/conversations/kinds/backlog";
+import { backlogConversation } from "@/features/conversations/kinds/backlog";
 import { autoSubscribeBacklogTask, subscribeToTask } from "./subscriptions";
 
 export type TaskActor = {
@@ -29,7 +27,8 @@ export async function announceTaskCreated(opts: {
   if (isBacklog) await autoSubscribeBacklogTask(taskId);
 
   if (!actor.uuid) return;
-  await postSystemNotice(taskId, actor, `${actor.name} created a ticket.`);
+  // An ordinary message, so that a new ticket is unread and makes a sound for the others.
+  await postNotice(taskId, actor.uuid, `${actor.name} created a ticket.`, false);
 }
 
 /** Editing session ended and something subscribers can see actually changed. */
@@ -39,53 +38,20 @@ export async function announceTaskChanged(opts: {
 }): Promise<void> {
   const { taskId, actor } = opts;
   if (!actor.uuid) return;
-  await postSystemNotice(taskId, actor, `${actor.name} made changes to the ticket.`);
+  // A system line (small grey text, never unread in the chat), like "X added Y to the chat".
+  await postNotice(taskId, actor.uuid, `${actor.name} made changes to the ticket.`, true);
 }
 
-async function postSystemNotice(taskId: string, actor: TaskActor, body: string): Promise<void> {
-  const senderUserUuid = actor.uuid;
-  if (!senderUserUuid) return;
-
-  // A system line (small grey text, never unread in the chat), like "X added Y to the chat".
+async function postNotice(
+  taskId: string,
+  senderUserUuid: string,
+  body: string,
+  isSystem: boolean,
+): Promise<void> {
   await sendMessage({
     conversation: backlogConversation(taskId),
     userUuid: senderUserUuid,
     body,
-    isSystem: true,
+    isSystem,
   });
-
-  const recipients = await otherSubscriberUuids(taskId, senderUserUuid);
-  if (recipients.length === 0) return;
-
-  // Fire and forget: a failed push must never block the write the user just made.
-  void fetch("/api/roadmap/task-message-notify", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      taskId,
-      senderUserUuid,
-      senderName: actor.name,
-      messageBody: body,
-    }),
-  }).catch(() => {});
-}
-
-/**
- * Read subscribers straight from the local DB rather than taking them from a hook:
- * `announceTaskCreated` subscribes people moments earlier, and a React snapshot
- * captured before that would miss them.
- */
-async function otherSubscriberUuids(taskId: string, excludeUuid: string): Promise<string[]> {
-  const rows = await typedGetAll(
-    db
-      .selectFrom("ConversationSubscriptions")
-      .select(["user_uuid"])
-      .where("conversation_uuid", "=", backlogConversationId(taskId))
-      .compile(),
-    expect<{ user_uuid: string | null }>(),
-  );
-
-  return rows
-    .map((r) => r.user_uuid)
-    .filter((uuid): uuid is string => !!uuid && uuid !== excludeUuid);
 }

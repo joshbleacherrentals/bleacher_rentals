@@ -12,9 +12,9 @@ type Props = {
 export function ChatReplyPreview({ authorName, bodyPreview, onCancel }: Props) {
   return (
     <div className="flex items-stretch gap-2 px-4 pt-3 pb-0 bg-white border-t border-gray-200">
-      <div className="w-0.5 rounded-full bg-blue-500 flex-shrink-0" />
+      <div className="w-0.5 rounded-full bg-lighterBlue flex-shrink-0" />
       <div className="min-w-0 flex-1">
-        <p className="text-xs font-semibold text-blue-600 truncate">{authorName}</p>
+        <p className="text-xs font-medium text-lightBlue truncate">{authorName}</p>
         <p className="text-xs text-gray-500 truncate">{bodyPreview}</p>
       </div>
       <button

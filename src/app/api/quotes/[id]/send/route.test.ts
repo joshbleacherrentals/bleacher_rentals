@@ -163,6 +163,14 @@ describe("POST /api/quotes/[id]/send", () => {
     expect(arg.attachments[0]).toMatchObject({ name: "Q-1.pdf", contentType: "application/pdf" });
   });
 
+  it("passes the picked template office on for a rejection", async () => {
+    await call(BODY, "?kind=rejection&templateOffice=o1");
+    expect(sendTriggerEmail.mock.calls[0][0]).toMatchObject({
+      trigger: "quote_lost_client",
+      templateOfficeId: "o1",
+    });
+  });
+
   it("sends as the signed-in person, not the quote's account manager", async () => {
     await call(BODY);
     expect(sendTriggerEmail.mock.calls[0][0].sender).toEqual({
