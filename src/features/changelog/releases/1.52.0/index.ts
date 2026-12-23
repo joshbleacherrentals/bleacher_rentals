@@ -13,6 +13,7 @@ export const release: Release = {
   title: "Files, GIFs and notifications in chats",
   blurb:
     "Chats have a new look, take files and GIFs, and tell you when someone writes. Customers who paid a deposit now see only what is left to pay.",
+  announce: true,
   changes: [
     {
       slug: "chat-feed",

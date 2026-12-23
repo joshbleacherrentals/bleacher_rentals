@@ -101,6 +101,7 @@ on `main`. A half-done deploy is fine and recoverable; guessing is not.
 ## Report
 
 - `br_powersync`: what was promoted (PR numbers) or "already on main"
+- whether the release is announced full-screen, who chose that, and why in one sentence
 - the version, and whether the changelog and preflight were written now or already there
 - each app hop with its PR number, every check's conclusion, and any retried job, named
 - the deploy workflows' results

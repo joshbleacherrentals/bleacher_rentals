@@ -1049,6 +1049,7 @@ UserStatuses.created_at
 UserStatuses.id
 UserStatuses.status
 Users.avatar_image_url
+Users.changelog_announcement_seen
 Users.changelog_last_read_at
 Users.clerk_user_id
 Users.created_at

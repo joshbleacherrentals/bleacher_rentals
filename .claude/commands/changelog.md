@@ -32,6 +32,13 @@ Read the **whole** PR (every commit and every changed file, not just the descrip
 - Each change: a `slug` (its link, never changed after release), a `title`, one `area` from
   `../areas.ts`, a one-sentence `summary` for search, `details` in markdown, and `tryIt` when there is a
   page to open.
+- `announce`: `true` opens this release full-screen over the app, once for each person, the next time
+  they load it. **If the person asking said whether to announce it, do that. If they said nothing, you
+  decide.** Announce when it changes how account managers or admins do something they do every week, or
+  adds something they would want and not find by themselves. Do not announce fixes, small
+  improvements, changes for a few people, or a second release within a week of an announced one unless
+  it is clearly bigger: a window that opens too often is closed unread. When in doubt, leave it out.
+  Always say in your report whether it is announced, and why in one sentence.
 - `permissions`: who can do what, when the release changes it. It must agree with
   `permissionPageData.ts`.
 
@@ -76,7 +83,8 @@ npm run tc
 npx prettier --check "src/features/changelog/releases/**/*.{ts,tsx,css}"
 ```
 
-Then open `/changelog/<version>` in the browser if you can sign in, and watch every example play once.
+Then open `/changelog/<version>` in the browser if you can sign in, and watch every example play once. If
+it is announced, also open any page with `?announce=<version>` to see the window (local only).
 If you cannot, say so instead of calling it checked.
 
 The `changelog` job in CI runs `scripts/changelog/checkChangelog.cli.ts`: the version must be bumped, and

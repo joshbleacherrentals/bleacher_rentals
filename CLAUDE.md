@@ -147,6 +147,8 @@ Three checks back this up:
   `.claude/commands/changelog.md` all the same.
 - The `changelog` job in CI fails a PR into `develop`, `staging` or `main` when the version was not
   bumped or its page is missing, unfinished or not listed in `releases/index.ts`.
+- `announce: true` opens the release over the app, once for each person. If nobody said whether to use it,
+  you decide, by the rule in `.claude/commands/changelog.md`, and say which you picked.
 - Do not type the release date: the deploy records it in the `ChangeLog` table.
 - Never edit the examples of an old release to match a new design. They are copies on purpose.
 

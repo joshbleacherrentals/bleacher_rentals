@@ -2915,14 +2915,14 @@ isOneToOne: false
                   ]
                 },"Users": {
                   Row: {
-                    "avatar_image_url": string | null,"changelog_last_read_at": string | null,"clerk_user_id": string | null,"created_at": string,"email": string,"expo_push_token": string | null,"first_name": string | null,"id": string,"inspection_queue_last_seen_at": string | null,"is_admin": boolean,"is_viewer": boolean,"last_name": string | null,"phone": string | null,"role": number | null,"status_uuid": string | null
+                    "avatar_image_url": string | null,"changelog_announcement_seen": string | null,"changelog_last_read_at": string | null,"clerk_user_id": string | null,"created_at": string,"email": string,"expo_push_token": string | null,"first_name": string | null,"id": string,"inspection_queue_last_seen_at": string | null,"is_admin": boolean,"is_viewer": boolean,"last_name": string | null,"phone": string | null,"role": number | null,"status_uuid": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "avatar_image_url"?: string | null,"changelog_last_read_at"?: string | null,"clerk_user_id"?: string | null,"created_at"?: string,"email": string,"expo_push_token"?: string | null,"first_name"?: string | null,"id"?: string,"inspection_queue_last_seen_at"?: string | null,"is_admin"?: boolean,"is_viewer"?: boolean,"last_name"?: string | null,"phone"?: string | null,"role"?: number | null,"status_uuid"?: string | null
+                    "avatar_image_url"?: string | null,"changelog_announcement_seen"?: string | null,"changelog_last_read_at"?: string | null,"clerk_user_id"?: string | null,"created_at"?: string,"email": string,"expo_push_token"?: string | null,"first_name"?: string | null,"id"?: string,"inspection_queue_last_seen_at"?: string | null,"is_admin"?: boolean,"is_viewer"?: boolean,"last_name"?: string | null,"phone"?: string | null,"role"?: number | null,"status_uuid"?: string | null
                   }
                   Update: {
-                    "avatar_image_url"?: string | null,"changelog_last_read_at"?: string | null,"clerk_user_id"?: string | null,"created_at"?: string,"email"?: string,"expo_push_token"?: string | null,"first_name"?: string | null,"id"?: string,"inspection_queue_last_seen_at"?: string | null,"is_admin"?: boolean,"is_viewer"?: boolean,"last_name"?: string | null,"phone"?: string | null,"role"?: number | null,"status_uuid"?: string | null
+                    "avatar_image_url"?: string | null,"changelog_announcement_seen"?: string | null,"changelog_last_read_at"?: string | null,"clerk_user_id"?: string | null,"created_at"?: string,"email"?: string,"expo_push_token"?: string | null,"first_name"?: string | null,"id"?: string,"inspection_queue_last_seen_at"?: string | null,"is_admin"?: boolean,"is_viewer"?: boolean,"last_name"?: string | null,"phone"?: string | null,"role"?: number | null,"status_uuid"?: string | null
                   }
                   Relationships: [
                     {

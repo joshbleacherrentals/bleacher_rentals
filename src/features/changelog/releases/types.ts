@@ -33,6 +33,11 @@ export type Release = {
   title: string;
   /** One or two sentences about the whole release. */
   blurb: string;
+  /**
+   * Opens the release over the app, once for each person, the next time they load it. Only for a
+   * release worth stopping everyone for; the others get the "New" badge and the dot in the list.
+   */
+  announce?: boolean;
   changes: ReleaseChange[];
   /** Markdown: who can do what. Folded away on the page. */
   permissions?: string;

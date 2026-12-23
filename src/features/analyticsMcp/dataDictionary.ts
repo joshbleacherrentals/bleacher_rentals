@@ -730,6 +730,8 @@ export const DATA_DICTIONARY: DataDictionary = {
       role: "Legacy — do not use. Roles come from is_admin, is_viewer and the role tables.",
       status_uuid: "→ UserStatuses (active, invited, inactive).",
       expo_push_token: "Internal.",
+      changelog_announcement_seen:
+        "Internal: version of the newest release shown to them in the full-screen window.",
     },
   },
   UserStatuses: { purpose: "active, invited, inactive." },

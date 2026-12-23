@@ -126,6 +126,9 @@ own rules: [HowToControlBorderZIndex.md](HowToControlBorderZIndex.md).
   place where copying a component is right; `releases.test.ts` checks it.
 - Most examples only move (`useDemoLoop`). Make one clickable only when the click is the point, and
   say so with `hint`.
+- A release marked `announce` opens over the app (`ReleaseWindow`), once for each person and only right
+  after the app loads. **Never open a window over someone's work by yourself**: a tab that was already
+  open gets a message in the corner with a button (`UpdateMessage`).
 
 ## Words
 

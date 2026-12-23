@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { PageHeaderWithBreadCrumbs } from "@/components/PageHeaderWithBreadCrumbs";
@@ -15,7 +16,16 @@ import { ReleaseContents } from "./ReleaseContents";
 import { ReleaseDate } from "./ReleaseDate";
 
 /** One release: the big changes with their examples, then the small ones, then who can do what. */
-export function ReleasePage({ release, basePath }: { release: Release; basePath: string }) {
+export function ReleasePage({
+  release,
+  basePath,
+  inWindow = false,
+}: {
+  release: Release;
+  basePath: string;
+  /** Opened by itself over the app: the heading says what this is, instead of the way back. */
+  inWindow?: boolean;
+}) {
   const big = release.changes.filter((change) => change.big);
   const small = release.changes.filter((change) => !change.big);
   const items = [...big, ...small].map(({ slug, title, big }) => ({ slug, title, big }));
@@ -25,12 +35,37 @@ export function ReleasePage({ release, basePath }: { release: Release; basePath:
       className="h-full overflow-auto p-4 motion-safe:scroll-smooth sm:p-6"
       data-testid="release-page"
     >
-      <MarkReleaseOpened version={release.version} />
+      <MarkReleaseOpened
+        version={release.version}
+        title={release.title}
+        announce={release.announce}
+      />
       <div className="mx-auto max-w-5xl">
-        <PageHeaderWithBreadCrumbs
-          crumbs={[{ label: "What's new", href: basePath }, { label: release.title }]}
-          description={<ReleaseDate version={release.version} releasedOn={release.releasedOn} />}
-        />
+        {inWindow ? (
+          <header className="pt-2 pr-8 pb-6 sm:pt-6">
+            <p className="flex items-end gap-2.5 text-2xl leading-none font-semibold text-gray-500">
+              New in
+              <Image
+                src="/dash-logo.png"
+                alt="Dash"
+                width={1900}
+                height={418}
+                className="h-9 w-auto"
+              />
+            </p>
+            <h1 className="mt-5 text-3xl font-bold text-balance text-darkBlue sm:text-5xl">
+              {release.title}
+            </h1>
+            <p className="mt-3 text-sm text-gray-500">
+              <ReleaseDate version={release.version} releasedOn={release.releasedOn} />
+            </p>
+          </header>
+        ) : (
+          <PageHeaderWithBreadCrumbs
+            crumbs={[{ label: "What's new", href: basePath }, { label: release.title }]}
+            description={<ReleaseDate version={release.version} releasedOn={release.releasedOn} />}
+          />
+        )}
         <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_15rem]">
           <div>
             <p className="mb-10 text-lg text-gray-700">{release.blurb}</p>

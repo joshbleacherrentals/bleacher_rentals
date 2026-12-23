@@ -9,6 +9,11 @@
 > `ChangeLog` table, the "New" badge and the CI job are still here: the table now only says when an
 > environment got a release (`body_md` holds the title and blurb). Where this spec says
 > `versions/<version>.md`, read that folder.
+>
+> **The release window:** a release with `announce: true` opens full-screen, once for each person
+> (`Users.changelog_announcement_seen`), within 30 seconds of loading the app and never later. A tab
+> that was open during the deploy asks `/api/app-version` until the server has the new code, then shows
+> a corner message with a refresh button. Someone who joined after the release does not get it.
 
 ## Goal
 

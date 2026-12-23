@@ -431,6 +431,7 @@ const UsersCols = {
   created_at: column.text,
   expo_push_token: column.text,
   changelog_last_read_at: column.text,
+  changelog_announcement_seen: column.text,
   inspection_queue_last_seen_at: column.text,
 } satisfies PowerSyncColsFor<"Users">;
 
