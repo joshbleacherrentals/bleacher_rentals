@@ -51,6 +51,24 @@ Any work with grid borders/overlays must follow the z-index rules:
 
 ---
 
+## Releases — every release gets a What's New page
+
+`/changelog` is made of code, not markdown: one folder per release in
+`src/features/changelog/releases/<version>/`, with its text in `index.ts` and its animated examples in
+`demos/`. **There is no `versions/` folder anymore. Never add a `versions/*.md` file**; CI refuses it.
+
+- `/changelog <PR>` writes the page and bumps the version. `/deploy` does it as one of its steps. Anyone
+  asked to deploy, release or promote to production without those commands follows
+  `.claude/commands/changelog.md` all the same.
+- The `changelog` job in CI fails a PR into `develop`, `staging` or `main` when the version was not
+  bumped or its page is missing, unfinished or not listed in `releases/index.ts`.
+- `announce: true` opens the release over the app, once for each person. If nobody said whether to use it,
+  you decide, by the rule in `.claude/commands/changelog.md`, and say which you picked.
+- Do not type the release date: the deploy records it in the `ChangeLog` table.
+- Never edit the examples of an old release to match a new design. They are copies on purpose.
+
+---
+
 ## Spec-Driven Development (SDD)
 
 Before writing any code or tests for a **large feature**:

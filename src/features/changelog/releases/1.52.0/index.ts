@@ -116,6 +116,18 @@ The search is run by KLIPY, an outside service. It gets the words you search for
       details: `The text, its files and the message you were replying to are kept, and the list of chats shows **Draft**. Drafts stay in the browser you wrote them in, for 30 days.`,
     },
     {
+      slug: "whats-new-pages",
+      title: "What's New shows each release on its own page",
+      area: "general",
+      summary: "With moving examples, a search, and a dot on what you have not read.",
+      details: `**What's New** now lists the releases by month, and each one opens on its own page. You can search every release since the first, or pick a part of the app to see only its changes.
+
+- **A blue dot** marks a release you have not opened yet. **Mark all as read** clears them.
+- **A big release opens by itself**, once, when you open Dash. The smaller ones only show the red **New** in the header.
+- **If Dash is updated while you have it open**, a message in the corner offers to refresh when you are ready.`,
+      tryIt: { label: "Open What's New", href: "/changelog" },
+    },
+    {
       slug: "quote-lost-without-office",
       title: "Decline a lead without setting up the quote first",
       area: "quotes",
