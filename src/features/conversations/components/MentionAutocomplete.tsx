@@ -5,13 +5,15 @@ import { chatUserDisplayName, chatUserInitials, type ChatEligibleUser } from "..
 
 type Props = {
   users: ChatEligibleUser[];
+  /** Who is in the chat; the others are marked, as sending adds them. */
+  inChat: ReadonlySet<string>;
   highlightIndex: number;
   onHighlight: (index: number) => void;
   onSelect: (user: ChatEligibleUser) => void;
 };
 
 /** Slack-style dropdown above the composer when typing @. */
-export function MentionAutocomplete({ users, highlightIndex, onHighlight, onSelect }: Props) {
+export function MentionAutocomplete({ users, inChat, highlightIndex, onHighlight, onSelect }: Props) {
   const listRef = useRef<HTMLUListElement>(null);
   const itemRefs = useRef<Array<HTMLLIElement | null>>([]);
 
@@ -73,6 +75,9 @@ export function MentionAutocomplete({ users, highlightIndex, onHighlight, onSele
                 <p className="text-sm font-medium truncate">{chatUserDisplayName(user)}</p>
                 {user.email && <p className="text-xs text-gray-500 truncate">{user.email}</p>}
               </div>
+              {!inChat.has(user.userUuid) && (
+                <span className="text-xs text-gray-500 flex-shrink-0">Will be added</span>
+              )}
               {user.isAdmin && (
                 <span className="text-[10px] uppercase text-gray-400 flex-shrink-0">Admin</span>
               )}

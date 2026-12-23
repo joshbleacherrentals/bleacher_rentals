@@ -2,7 +2,7 @@ import { FileText } from "lucide-react";
 import { sql, type Kysely } from "kysely";
 import type { PowerSyncDB } from "@/lib/powersync/AppSchema";
 import type { ConversationRef } from "../types";
-import type { ConversationKindAdapter, MentionNotification } from "./types";
+import type { ConversationKindAdapter } from "./types";
 
 /**
  * Everything the chat knows about events, in one place. The rest of `features/conversations`
@@ -49,27 +49,12 @@ function subscribedSubjects(db: Kysely<PowerSyncDB>, userUuid: string) {
     );
 }
 
-/** Asks the server to email the mentioned users (fire and forget). */
-function notifyMentions(conversationUuid: string, notification: MentionNotification) {
-  fetch("/api/events/event-message-mention-notify", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      // The conversation id is the event id (above).
-      eventUuid: conversationUuid,
-      senderUserUuid: notification.senderUserUuid,
-      senderName: notification.senderName,
-      messageBody: notification.messageBody,
-      mentionedUserUuids: notification.mentionedUserUuids,
-    }),
-  }).catch(() => {});
-}
-
 export const eventKind: ConversationKindAdapter<"event"> = {
   kind: "event",
   topic: "Events",
   // The same icon as Quotes & Bookings in the sidebar.
   icon: FileText,
+  parentLabel: "Event",
   untitled: "Untitled event",
   description: "Team-only chat for this event. Not visible to clients.",
   openLink: (conversationUuid) => ({
@@ -77,5 +62,4 @@ export const eventKind: ConversationKindAdapter<"event"> = {
     label: "Open quote",
   }),
   subscribedSubjects,
-  notifyMentions,
 };

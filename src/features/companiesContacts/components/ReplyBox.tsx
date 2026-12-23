@@ -5,6 +5,7 @@ import { Loader2, Maximize2, Minus, Paperclip, Trash2, X } from "lucide-react";
 import { powerSyncDb } from "@/components/providers/SystemProvider";
 import { AppTooltip } from "@/components/AppTooltip";
 import { createErrorToastNoThrow } from "@/components/toasts/ErrorToast";
+import { FileDropOverlay, useFileDrop } from "@/components/media/useFileDrop";
 import { Button } from "@/components/ui/button";
 import { useCurrentUser } from "@/hooks/db/useCurrentUser";
 import { createPendingEmail } from "../db/createPendingEmail";
@@ -360,9 +361,7 @@ export function ReplyBox({
 
   // Files: picked with the paperclip, or dropped anywhere on the box.
   const fileInput = useRef<HTMLInputElement>(null);
-  const [dragging, setDragging] = useState(false);
-  const dragDepth = useRef(0);
-  const carriesFiles = (event: React.DragEvent) => event.dataTransfer.types.includes("Files");
+  const { dragging, dropProps } = useFileDrop((files) => void drafted.addFiles(files));
 
   // On appearing, and again on being restored from minimized: the text area, or the subject line of
   // a compose. A forward or compose with nobody to send it to yet puts the cursor in To instead
@@ -396,37 +395,9 @@ export function ReplyBox({
     // and sizes it (see EmailView).
     <div
       className="relative flex h-full flex-col rounded border border-gray-300 bg-white shadow-lg focus-within:shadow-xl"
-      // Files dragged over the box: the overlay says where to drop them. Enter and leave fire for
-      // every child, so a count says when the drag has really left the box.
-      onDragEnter={(event) => {
-        if (!carriesFiles(event)) return;
-        event.preventDefault();
-        dragDepth.current += 1;
-        setDragging(true);
-      }}
-      onDragOver={(event) => {
-        if (carriesFiles(event)) event.preventDefault();
-      }}
-      onDragLeave={(event) => {
-        if (!carriesFiles(event)) return;
-        dragDepth.current = Math.max(0, dragDepth.current - 1);
-        if (dragDepth.current === 0) setDragging(false);
-      }}
-      onDrop={(event) => {
-        if (!carriesFiles(event)) return;
-        event.preventDefault();
-        dragDepth.current = 0;
-        setDragging(false);
-        void drafted.addFiles(Array.from(event.dataTransfer.files));
-      }}
+      {...dropProps}
     >
-      {dragging && (
-        // It covers the whole box and takes the drag itself: the signature is an iframe, a page of
-        // its own, so a drag over it would otherwise go to that page and the box would think it left.
-        <div className="absolute inset-0 z-30 flex items-center justify-center rounded border-2 border-dashed border-blue-400 bg-blue-50/90 text-base font-medium text-blue-700">
-          Drop files here
-        </div>
-      )}
+      {dragging && <FileDropOverlay />}
       {/*
         The box is as tall as the page makes it (h-full), whatever the header holds: the text area
         takes what is left and scrolls when the text is longer. A recipient's suggestions drop down

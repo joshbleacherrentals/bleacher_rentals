@@ -6,7 +6,7 @@ import { QuoteDocumentData } from "./quoteDocumentData";
 import { QuotePublicView } from "./QuotePublicView";
 import { SignContractTab } from "./SignContractTab";
 import { QuoteCtaStickyBar } from "./QuoteNextStep";
-import { determineQuoteCta } from "./quoteCta";
+import { determineQuoteCta, nextOwed, todayDate } from "./quoteCta";
 import { scrollToTop } from "./scrollToTop";
 import { PayInvoiceTab } from "./PayInvoiceTab";
 import { useQuoteActivityTracker } from "./useQuoteActivityTracker";
@@ -116,6 +116,8 @@ export function QuotePublicTabs({
         hasContract: !!data.termsHtml,
         paymentSchedule: data.paymentSchedule,
         totalCents: data.totalCents,
+        paidCents: data.paidCents,
+        today: todayDate(),
       });
   const showStickyCta = activeTab === "quote" && (nextStep === "approve" || nextStep === "pay");
 
@@ -260,6 +262,7 @@ export function QuotePublicTabs({
               ? {
                   kind: nextStep,
                   onClick: () => goToTab(nextStep === "approve" ? "contract" : "pay"),
+                  nextDueDate: nextOwed(data.paymentSchedule)?.dueDate,
                 }
               : undefined
           }

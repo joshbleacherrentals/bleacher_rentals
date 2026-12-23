@@ -106,24 +106,3 @@ export function withExtension(fileName: string, extension: string): string {
   const stem = lastDot > 0 ? fileName.slice(0, lastDot) : fileName;
   return `${stem}.${extension}`;
 }
-
-/**
- * ISO-BMFF brands that mean "this is HEIF/HEIC".
- * Mirrors heic-to's own sniffing so we can decide whether the ~3MB decoder
- * chunk is worth loading *before* importing it.
- */
-const HEIF_BRANDS = new Set(["heic", "heix", "hevc", "hevx", "mif1", "msf1"]);
-
-/**
- * Detects HEIC from the first 12 bytes of the file rather than from
- * `file.type`, which browsers frequently report as "" for HEIC.
- */
-export function isHeicHeader(header: Uint8Array): boolean {
-  if (header.length < 12) return false;
-
-  const decoder = new TextDecoder("utf-8");
-  if (decoder.decode(header.slice(4, 8)) !== "ftyp") return false;
-
-  const brand = decoder.decode(header.slice(8, 12)).replace("\0", " ").trim();
-  return HEIF_BRANDS.has(brand);
-}

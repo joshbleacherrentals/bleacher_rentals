@@ -197,6 +197,18 @@ On Send, in this order:
 The preview on the right does not change when the left side is edited: the body does not
 depend on any of these fields.
 
+### Rejection of a quote with no sales office (user, 2026-12-22)
+
+- The rejection email needs no sales office on the quote. The dialog shows "Template from", listing
+  each office that is not deleted and has an active Quote lost template.
+- Order: the default office of the quote's account manager, "Bleacher Rentals", then by name. The
+  first is preselected.
+- Picking another loads its subject, message and attachments; if the subject or message was edited,
+  the dialog asks first. Recipients and added files stay.
+- The office travels as `templateOffice` on the preview and send routes. It is never saved to the
+  quote. If the quote has since been given a different office, the send is refused.
+- Every other email, Send to Client included, still needs an office on the quote.
+
 ## 5. Types
 
 ```ts

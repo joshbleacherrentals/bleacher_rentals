@@ -267,6 +267,10 @@ INSERT INTO "public"."Users" ("created_at", "first_name", "last_name", "email", 
 	('2025-12-18 17:30:46.743709+00', 'Tre', 'Loveless', 'lovelace44@icloud.com', NULL, 'user_3JK9SQCeAVnK6Qtfux5sM2bkaaq', 3, NULL, false, '5d314da7-0a1e-4294-b012-ab74f6e07cd6', 'cf0120d2-a80a-4263-83da-7233fa8b0372', 'ExponentPushToken[5FTG02FG-2HkdLe4TtcGoy]', false, NULL, NULL),
 	('2025-05-27 17:41:55.032595+00', 'Mike', 'timmermans', 'mike@bleacherrentals.com', NULL, 'user_2xolUMIdlXoybp1lwXIaHG1l70c', 2, NULL, true, '5d314da7-0a1e-4294-b012-ab74f6e07cd6', '6b080032-c889-4ce5-86e0-5a564a4d97f7', 'ExponentPushToken[Bw2vG_OK0AfD0GavPANClc]', false, '2026-09-11 05:47:09.42+00', NULL);
 
+-- Locally nobody gets the release window by itself: it would cover the page in every Playwright test.
+-- See it with ?announce=<version> on any page.
+UPDATE "public"."Users" SET "changelog_announcement_seen" = '9999.0.0';
+
 
 --
 -- Data for Name: AccountManagers; Type: TABLE DATA; Schema: public; Owner: postgres

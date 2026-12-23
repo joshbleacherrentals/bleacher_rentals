@@ -750,6 +750,8 @@ export const DATA_DICTIONARY: DataDictionary = {
       role: "Legacy — do not use. Roles come from is_admin, is_viewer and the role tables.",
       status_uuid: "→ UserStatuses (active, invited, inactive).",
       expo_push_token: "Internal.",
+      changelog_announcement_seen:
+        "Internal: version of the newest release shown to them in the full-screen window.",
     },
   },
   UserStatuses: { purpose: "active, invited, inactive." },
@@ -775,15 +777,24 @@ export const DATA_DICTIONARY: DataDictionary = {
   },
   ConversationMessages: {
     purpose:
-      "Messages of a conversation (is_system = automatic message, e.g. 'X joined', or a ticket's 'X created a ticket.' / 'X made changes to the ticket.'; leave is_system rows out when counting what people wrote). Soft-deleted only: exclude deleted_at IS NOT NULL. Join to the event with Events.conversation_uuid = conversation_uuid, or to the ticket with RoadmapTasks.conversation_uuid = conversation_uuid (Conversations.kind says which).",
+      "Messages of a conversation (is_system = automatic message, e.g. 'X joined', or a ticket's 'X made changes to the ticket.'; leave is_system rows out when counting what people wrote, and also a ticket's 'X created a ticket.', which is automatic but is_system = false since late 2026-12). Soft-deleted only: exclude deleted_at IS NOT NULL. Join to the event with Events.conversation_uuid = conversation_uuid, or to the ticket with RoadmapTasks.conversation_uuid = conversation_uuid (Conversations.kind says which). A message with a GIF has gif_url set (a link to KLIPY, gif_title says what it shows); one with a GIF only has the body ''.",
+  },
+  ConversationMessageAttachments: {
+    purpose:
+      "Files and photos on a conversation's messages, one row per file; the file itself is in storage (storage_path). Exclude rows with deleted_at set. A message with files only has the body ''.",
   },
   ConversationMessageMentions: { purpose: "@mentions in a conversation's messages." },
+  ConversationMessageReactions: {
+    purpose:
+      "Emoji reactions on a conversation's messages: one row per message, person and emoji. Exclude rows with deleted_at set (the person took the reaction back).",
+  },
   ConversationMessageReadReceipts: { purpose: INTERNAL },
   ConversationTypingIndicators: { purpose: INTERNAL },
   ConversationSubscriptions: {
     purpose:
-      "Which staff follow a conversation (inbox, unread badge, notifications; in a ticket's chat, every message emails the others). Not an access list: every account can read every conversation. unread is always false for a ticket's chat copied from the old tables.",
+      "Which staff follow a conversation (inbox, unread badge, notifications). Not an access list: every account can read every conversation. unread is a flag on top of unread messages: set by Mark as unread, or when someone reacts to that person's message, and cleared when they open the chat. notify is what they hear from the chat: all (default), mentions (mentions of them and replies to them only) or mute.",
   },
+  ConversationMissedEmails: { purpose: INTERNAL },
   EventMessages: {
     purpose: "DEPRECATED 2026-12: replaced by ConversationMessages; do not query.",
   },
@@ -799,7 +810,7 @@ export const DATA_DICTIONARY: DataDictionary = {
   EventFiles: { purpose: "Files uploaded to a quote or booking (files, not data)." },
   EventEmailLog: {
     purpose:
-      "Each automatic email sent (or failed) for an event. trigger 'quote_sent_client' = the quote emailed to the client; 'quote_lost_client' = the rejection email after the quote was marked Lost.",
+      "Each automatic email sent (or failed) for an event. trigger 'quote_sent_client' = the quote emailed to the client; 'quote_lost_client' = the rejection email after the quote was marked Lost (its template can come from an office other than the event's: a quote with no sales office can be sent one, and stays without an office).",
   },
   EmailMessages: {
     purpose:
@@ -856,7 +867,10 @@ export const DATA_DICTIONARY: DataDictionary = {
   },
   AppVersionPolicy: { purpose: INTERNAL },
   BlueBook: { purpose: "Reference document links shown in the app." },
-  ChangeLog: { purpose: "App release notes." },
+  ChangeLog: {
+    purpose:
+      "One row for each app version, with the day this environment got it (released_at). body_md is the full release notes up to 1.51.0, and only the title and a short description after it.",
+  },
   DashboardFilterSettings: { purpose: INTERNAL },
   DevAllowedEmails: { purpose: INTERNAL },
   PerfEvents: { purpose: "Internal: app performance telemetry (kept 30 days)." },

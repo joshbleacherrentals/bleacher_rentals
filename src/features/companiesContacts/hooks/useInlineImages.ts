@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { heicAsJpeg } from "@/lib/files/heic";
 import { attachmentUrl, type EmailAttachmentView } from "../logic/emailAttachments";
 
 function readAsDataUrl(blob: Blob): Promise<string> {
@@ -23,7 +24,7 @@ function fetchDataUrl(source: { mailbox: string; googleId: string }, partId: str
   if (!url) {
     url = fetch(attachmentUrl({ ...source, partId })).then(async (res) => {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return readAsDataUrl(await res.blob());
+      return readAsDataUrl(await heicAsJpeg(await res.blob()));
     });
     // A failure is not kept, so the next open tries again.
     url.catch(() => fetched.delete(id));

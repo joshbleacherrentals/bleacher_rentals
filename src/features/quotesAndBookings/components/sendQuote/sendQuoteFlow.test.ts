@@ -125,6 +125,10 @@ describe("canSend", () => {
     expect(canSend({ recipients: ["a@x.com"], preview, withinLimits: false })).toBe(false);
     expect(canSend({ recipients: ["a@x.com"], preview, withinLimits: true })).toBe(true);
   });
+
+  it("is off while another office's template is being chosen", () => {
+    expect(canSend({ recipients: ["a@x.com"], preview, choosingTemplate: true })).toBe(false);
+  });
 });
 
 describe("runSend with added files", () => {

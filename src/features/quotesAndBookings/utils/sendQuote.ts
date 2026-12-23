@@ -14,9 +14,14 @@ export function parseSendKind(value: string | null | undefined): SendKind | null
   return null;
 }
 
-/** The query string that carries a send kind; empty for `quote`, so its URLs are unchanged. */
-function kindQuery(kind: SendKind, joiner: "?" | "&"): string {
-  return kind === "quote" ? "" : `${joiner}kind=${kind}`;
+/**
+ * The query string that carries a send kind; empty for `quote`, so its URLs are unchanged. A
+ * rejection also carries the office whose template was picked, when the quote has none of its own.
+ */
+function kindQuery(kind: SendKind, joiner: "?" | "&", templateOfficeId?: string | null): string {
+  if (kind === "quote") return "";
+  const office = templateOfficeId ? `&templateOffice=${encodeURIComponent(templateOfficeId)}` : "";
+  return `${joiner}kind=${kind}${office}`;
 }
 
 export type PreviewAttachment = {
@@ -28,6 +33,11 @@ export type PreviewAttachment = {
   sizeBytes?: number | null;
 };
 
+export type TemplateOfficeChoice = {
+  options: { id: string; name: string }[];
+  selectedId: string;
+};
+
 export type SendPreview =
   | {
       ok: true;
@@ -36,6 +46,8 @@ export type SendPreview =
       subject: string;
       htmlBody: string;
       attachments: PreviewAttachment[];
+      /** A rejection of a quote with no sales office: whose template this is, and the choices. */
+      templateOffices?: TemplateOfficeChoice | null;
     }
   | { ok: false; reason: string };
 
@@ -85,13 +97,17 @@ export async function postSendQuote(
   eventId: string,
   input: SendQuoteInput,
   kind: SendKind = "quote",
+  templateOfficeId?: string | null,
 ): Promise<{ ok: true } | { ok: false; message: string }> {
   try {
-    const res = await fetch(`/api/quotes/${eventId}/send${kindQuery(kind, "?")}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(input),
-    });
+    const res = await fetch(
+      `/api/quotes/${eventId}/send${kindQuery(kind, "?", templateOfficeId)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+      },
+    );
     if (res.ok) return { ok: true };
     if (res.status === 401) {
       return { ok: false, message: "Your session has expired. Please sign in again." };
@@ -107,10 +123,11 @@ export async function fetchSendPreview(
   eventId: string,
   recipientEmails: string[],
   kind: SendKind = "quote",
+  templateOfficeId?: string | null,
 ): Promise<SendPreview> {
   try {
     const res = await fetch(
-      `/api/quotes/${eventId}/send-preview?recipients=${encodeURIComponent(recipientEmails.join(","))}${kindQuery(kind, "&")}`,
+      `/api/quotes/${eventId}/send-preview?recipients=${encodeURIComponent(recipientEmails.join(","))}${kindQuery(kind, "&", templateOfficeId)}`,
     );
     if (!res.ok) return { ok: false, reason: `Could not load the email preview (${res.status}).` };
     return (await res.json()) as SendPreview;

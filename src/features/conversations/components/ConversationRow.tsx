@@ -4,6 +4,8 @@ import type { ComponentPropsWithRef } from "react";
 import Link from "next/link";
 import { DateTime } from "luxon";
 import type { ChatConversation } from "../hooks/useConversationList";
+import { BellOff, Pencil } from "lucide-react";
+import { useDraftPreview } from "../hooks/useDrafts";
 import { conversationKinds } from "../kinds";
 
 // The rest of a link's props pass through, so a wrapping `asChild` trigger (the right-click menu on
@@ -19,7 +21,8 @@ type Props = Omit<ComponentPropsWithRef<typeof Link>, "href" | "className" | "ch
 
 /**
  * One chat in a list, as on Messages → Internal and in the header's dropdown: unread in bold with a
- * blue edge, a mention in amber, the open chat in blue.
+ * blue edge, a mention in amber, the open chat in blue. A message left unsent shows as "Draft: …" in
+ * place of the time, but not on the open chat, where it is in the box.
  */
 export function ConversationRow({
   conversation,
@@ -31,6 +34,8 @@ export function ConversationRow({
 }: Props) {
   const kind = conversationKinds[conversation.kind];
   const KindIcon = kind.icon;
+  const savedDraft = useDraftPreview(conversation.conversationUuid);
+  const draft = isActive ? null : savedDraft;
   const timeLabel = DateTime.fromISO(conversation.latestMessageAt).toRelative() ?? "";
 
   return (
@@ -66,6 +71,12 @@ export function ConversationRow({
           />
         )}
         {conversation.title}
+        {conversation.isMuted && (
+          <BellOff
+            aria-label="Muted"
+            className="ml-1.5 inline-block size-3 -translate-y-px text-gray-400"
+          />
+        )}
       </p>
       <p className="text-xs text-gray-500 mt-0.5 truncate">
         {conversation.hasUnreadMention ? (
@@ -73,7 +84,14 @@ export function ConversationRow({
         ) : conversation.hasUnread ? (
           <span className="text-blue-600 font-medium">Unread · </span>
         ) : null}
-        {timeLabel || "Active chat"}
+        {draft ? (
+          <>
+            <Pencil aria-hidden className="mr-1 inline-block size-3 -translate-y-px" />
+            <span className="font-medium text-gray-700">Draft:</span> {draft}
+          </>
+        ) : (
+          timeLabel || "Active chat"
+        )}
       </p>
     </Link>
   );

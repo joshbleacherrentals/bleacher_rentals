@@ -15,19 +15,6 @@ export type SubjectPart = {
   hidden: number | null;
 };
 
-export type NewMessageNotification = {
-  senderUserUuid: string;
-  senderName: string;
-  messageBody: string;
-};
-
-export type MentionNotification = {
-  senderUserUuid: string;
-  senderName: string;
-  messageBody: string;
-  mentionedUserUuids: string[];
-};
-
 /**
  * One kind of conversation: the few things that differ between an event's chat and any other.
  * Everything else in `features/conversations` is the same for every kind.
@@ -38,6 +25,11 @@ export type ConversationKindAdapter<K extends ConversationKind = ConversationKin
   topic: string;
   /** The topic's icon: on the rail, the list's heading, and each row of the All list. */
   icon: LucideIcon;
+  /**
+   * What the chat belongs to, in one word: "Ticket", "Event". Required for every kind: it goes before the
+   * title wherever that stands alone, as in a pop-up, where a title can read like an error (`chatName`).
+   */
+  parentLabel: string;
   /** Shown when the parent has no title. */
   untitled: string;
   /** The line under the chat's heading. */
@@ -49,8 +41,4 @@ export type ConversationKindAdapter<K extends ConversationKind = ConversationKin
     db: Kysely<PowerSyncDB>,
     userUuid: string,
   ) => SelectQueryBuilder<PowerSyncDB, never, SubjectPart>;
-  /** Emails the users newly mentioned in a message. */
-  notifyMentions: (conversationUuid: string, notification: MentionNotification) => void;
-  /** Called after every message the user sends, for a kind that notifies on each one. */
-  notifyNewMessage?: (conversationUuid: string, notification: NewMessageNotification) => void;
 };

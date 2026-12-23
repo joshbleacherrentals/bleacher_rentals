@@ -5,6 +5,7 @@ import { AlertsDropDown } from "@/features/alerts/components/AlertsDropDown";
 import { CurrentSprintHeaderLink } from "@/app/roadmap/_lib/components/CurrentSprintHeaderLink";
 import { ProductDropDown } from "@/features/changelog/components/ProductDropDown";
 import { ChatNotificationsDropDown } from "@/features/conversations/components/ChatNotificationsDropDown";
+import { PopUpSetup } from "@/features/conversations/components/PopUpSetup";
 import { InboundLeadsWait } from "@/features/quotesAndBookings/components/InboundLeadsWait";
 import { SyncProgressBar } from "@/components/SyncProgressBar";
 import { useInternalChatCapabilities } from "@/features/conversations/hooks/useInternalChatCapabilities";
@@ -85,6 +86,7 @@ const Header = () => {
           </div>
         </div>
       </header>
+      {showChatNotifications && <PopUpSetup />}
     </>
   );
 };

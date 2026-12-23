@@ -42,7 +42,8 @@ import {
 import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
 import { buildPhotoInserts } from "./_lib/photoInserts";
 import { validateDamageReportForm, describePhotoLimit } from "./_lib/damageReportForm";
-import { optimizeDamagePhoto, isHeicFile } from "./_lib/compressPhoto";
+import { optimizeDamagePhoto } from "./_lib/compressPhoto";
+import { isHeicFile } from "@/lib/files/heic";
 
 const PHOTO_BUCKET = "damage-report-photos";
 const ACCEPTED_PHOTO_TYPES = [

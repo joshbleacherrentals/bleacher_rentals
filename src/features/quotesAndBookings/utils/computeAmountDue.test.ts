@@ -91,6 +91,21 @@ describe("computeAmountDue", () => {
     expect(result.defaultPayCents).toBe(269900);
   });
 
+  it("offers the next installment early when nothing is due yet", () => {
+    const result = due(
+      [
+        { id: "i1", dueDate: "2026-08-01", amountCents: 226000 },
+        { id: "i3", dueDate: "2027-03-01", amountCents: 100000 },
+        { id: "i2", dueDate: "2027-02-18", amountCents: 226000 },
+      ],
+      [payment(227000)],
+      552000,
+    );
+
+    expect(result.overdueOwedCents).toBe(0);
+    expect(result.defaultPayCents).toBe(225000);
+  });
+
   it("never asks for more than the remaining balance", () => {
     const result = due(
       [
