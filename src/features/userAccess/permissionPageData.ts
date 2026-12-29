@@ -558,6 +558,23 @@ export const PERMISSIONS: PermissionEntry[] = [
     },
   },
   {
+    label: "Dashboard Alert Marks",
+    description:
+      "The red “!” on the Dashboard grid and the list of problems it shows: a scheduling conflict, missing transportation, or bleachers that do not match what was sold.",
+    category: "Day to Day Operations",
+    roles: {
+      admin: read("Sees the marks of every alert, whoever it belongs to."),
+      account_manager: read(
+        "Sees the marks of every alert, whoever it belongs to. The alerts menu still lists only their own.",
+      ),
+      developer: none("Does not see the alert marks."),
+      viewer: none("Does not see the alert marks."),
+      driver: none("Drivers only have access to the Driver Mobile App."),
+      maintainer: none("Does not see the alert marks."),
+      accountant: none(ACCOUNTANT_NO_ACCESS_NOTE),
+    },
+  },
+  {
     label: "Deleted Bleachers on the Dashboard",
     description:
       "The Show deleted bleachers switch in the Dashboard's options, off until somebody turns it on. A deleted bleacher's row is greyed and read-only for everyone: it has no +/- or Swap button, no cell of it can be opened to write a note, no work tracker can be started on it with Ctrl/Cmd+click, and none can be dragged onto it. What is already on the row can still be opened.",
