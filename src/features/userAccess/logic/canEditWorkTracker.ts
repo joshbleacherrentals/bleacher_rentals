@@ -41,21 +41,28 @@ export function canEditWorkTracker(params: {
   return false;
 }
 
+/**
+ * Who may release a work tracker (and take the release back): an administrator, the lead of the
+ * bleacher's zone, or the lead of a zone that borrows the bleacher on the tracker's date.
+ */
 export function canReleaseWorkTracker(params: {
   isAdmin: boolean;
   zoneUuid: string | null | undefined;
+  /** Zones that borrow the bleacher through an accepted sub-rental on the tracker's date. */
+  borrowingZoneIds?: (string | null)[];
   leadZoneIds: string[];
   accountManagerZoneIds: string[];
 }): boolean {
   if (params.isAdmin) return true;
 
-  const role = getAmRoleForZone({
-    zoneUuid: params.zoneUuid,
-    leadZoneIds: params.leadZoneIds,
-    accountManagerZoneIds: params.accountManagerZoneIds,
-  });
-
-  return role === "lead";
+  return [params.zoneUuid, ...(params.borrowingZoneIds ?? [])].some(
+    (zoneUuid) =>
+      getAmRoleForZone({
+        zoneUuid,
+        leadZoneIds: params.leadZoneIds,
+        accountManagerZoneIds: params.accountManagerZoneIds,
+      }) === "lead",
+  );
 }
 
 /**

@@ -135,6 +135,9 @@ Dialogs, menus and popovers are at `z-50`. `MediaViewer` is at `z-[1300]` and to
 `z-[9999]`. Do not invent others; a portal placed later is already on top. The dashboard grid has its
 own rules: [HowToControlBorderZIndex.md](HowToControlBorderZIndex.md).
 
+A panel opened from the header goes inside `PopoverPortal` (`ui/popover`). On festive days the header
+is its own layer (`z-10`), and what stays inside it goes under the sticky parts of a page.
+
 ## Release pages
 
 - A release shows its changes with **examples made from code, not screenshots**: big changes first,
