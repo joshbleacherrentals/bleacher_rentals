@@ -558,6 +558,23 @@ export const PERMISSIONS: PermissionEntry[] = [
     },
   },
   {
+    label: "Dashboard Alert Marks",
+    description:
+      "The red “!” on the Dashboard grid and the list of problems it shows: a scheduling conflict, missing transportation, or bleachers that do not match what was sold.",
+    category: "Day to Day Operations",
+    roles: {
+      admin: read("Sees the marks of every alert, whoever it belongs to."),
+      account_manager: read(
+        "Sees the marks of every alert, whoever it belongs to. The alerts menu still lists only their own.",
+      ),
+      developer: none("Does not see the alert marks."),
+      viewer: none("Does not see the alert marks."),
+      driver: none("Drivers only have access to the Driver Mobile App."),
+      maintainer: none("Does not see the alert marks."),
+      accountant: none(ACCOUNTANT_NO_ACCESS_NOTE),
+    },
+  },
+  {
     label: "Deleted Bleachers on the Dashboard",
     description:
       "The Show deleted bleachers switch in the Dashboard's options, off until somebody turns it on. A deleted bleacher's row is greyed and read-only for everyone: it has no +/- or Swap button, no cell of it can be opened to write a note, no work tracker can be started on it with Ctrl/Cmd+click, and none can be dragged onto it. What is already on the row can still be opened.",
@@ -757,7 +774,7 @@ export const PERMISSIONS: PermissionEntry[] = [
         "should be able to create, update, delete, and edit any work trackers, regardless of who work tracker is assigned to. This includes the ability to reassign work trackers between drivers. In a week that has a QuickBooks bill the tracker is locked: Unlock to edit asks for a reason and opens it for one Save. The change is recorded and emailed to finance@bleacherrentals.com (right away, or by a daily job when the browser could not send it), and the week shows Bill needs update until Update Bill is pressed. Nobody can clear that mark by hand. Even an administrator cannot add a work tracker to such a week or move one into it. Its pickup and drop-off addresses are locked with it: when an event's or venue's address it shares is changed, the tracker keeps the address it was billed with.",
       ),
       account_manager: custom(
-        "Account managers should be able to create work trackers only on bleachers that they own. They should be able to view all work trackers. They cannot change, delete, release or move a work tracker of a week that has a QuickBooks bill, nor its addresses, nor add one to such a week.",
+        "Account managers should be able to create work trackers only on bleachers that they own. A bleacher lent to another zone (an accepted sub-rental) takes a new work tracker from the Dashboard, on the days of the sub-rental, only from an account manager of the zone that borrows it — being an account manager of the bleacher's own zone as well does not take that away. An account manager of the borrowing zone can also change that bleacher's work trackers dated inside the sub-rental. A work tracker is released by the lead of the bleacher's zone, and one dated inside a sub-rental also by the lead of the borrowing zone. Release All on a driver's week is open to every zone lead. They should be able to view all work trackers. They cannot change, delete, release or move a work tracker of a week that has a QuickBooks bill, nor its addresses, nor add one to such a week.",
       ),
       developer: none(
         "Unable to even access the pages where they can see work trackers, and developer is only meant to work on the developer roadmap.",

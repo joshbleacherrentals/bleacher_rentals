@@ -127,6 +127,49 @@ describe("canReleaseWorkTracker", () => {
       }),
     ).toBe(false);
   });
+
+  // The bleacher of zone-a is lent to zone-b on the tracker's date.
+  const lentToB = { isAdmin: false, zoneUuid: "zone-a", borrowingZoneIds: ["zone-b"] };
+
+  it("lead of the zone that borrows the bleacher can release", () => {
+    expect(
+      canReleaseWorkTracker({
+        ...lentToB,
+        leadZoneIds: ["zone-b"],
+        accountManagerZoneIds: ["zone-a", "zone-b"],
+      }),
+    ).toBe(true);
+  });
+
+  it("junior of the borrowing zone cannot release", () => {
+    expect(
+      canReleaseWorkTracker({
+        ...lentToB,
+        leadZoneIds: [],
+        accountManagerZoneIds: ["zone-b"],
+      }),
+    ).toBe(false);
+  });
+
+  it("lead of a zone that does not borrow the bleacher cannot release", () => {
+    expect(
+      canReleaseWorkTracker({
+        ...lentToB,
+        leadZoneIds: ["zone-c"],
+        accountManagerZoneIds: ["zone-c"],
+      }),
+    ).toBe(false);
+  });
+
+  it("lead of the bleacher's own zone can still release while it is lent out", () => {
+    expect(
+      canReleaseWorkTracker({
+        ...lentToB,
+        leadZoneIds: ["zone-a"],
+        accountManagerZoneIds: ["zone-a"],
+      }),
+    ).toBe(true);
+  });
 });
 
 // docs/specs/repair-work-tracker.md §4.4 (D4, D8, D12, D16): what the maintainer is shown.

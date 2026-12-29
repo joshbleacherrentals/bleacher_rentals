@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { MessageCircle } from "lucide-react";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverContent, PopoverPortal, PopoverTrigger } from "@/components/ui/popover";
 import { useConversationList } from "../hooks/useConversationList";
 import { useRemoveExpiredDrafts } from "../hooks/useDrafts";
 import { useClerkSupabaseClient } from "@/utils/supabase/useClerkSupabaseClient";
@@ -64,77 +64,79 @@ export function ChatNotificationsDropDown() {
         </button>
       </PopoverTrigger>
 
-      <PopoverContent
-        align="end"
-        sideOffset={8}
-        collisionPadding={8}
-        // Down to the bottom of the window (Radix's room below the trigger), scrolling inside.
-        style={{ height: "var(--radix-popover-content-available-height)" }}
-        className="p-0 w-[420px] overflow-hidden flex flex-col shadow-lg"
-      >
-        <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200 bg-white flex-shrink-0">
-          <span className="text-sm font-semibold text-gray-900">
-            Chat messages{" "}
-            {hasUnread && (
-              <span className={hasUnreadMention ? "text-red-500" : "text-yellow-600"}>
-                ({unreadChatCount}
-                {hasUnreadMention
-                  ? ` · ${unreadMentionCount} mention${unreadMentionCount === 1 ? "" : "s"}`
-                  : ""}
-                )
-              </span>
-            )}
-          </span>
-          <Link
-            href="/messages/internal"
-            onClick={() => setOpen(false)}
-            className="text-xs font-medium text-blue-600 hover:underline"
-          >
-            Open Messages
-          </Link>
-        </div>
-
-        <div className="flex items-center gap-1 px-4 py-2 border-b border-gray-200 flex-shrink-0">
-          <div className="flex flex-1 gap-1">
-            {(["all", "unread"] as const).map((filter) => (
-              <button
-                key={filter}
-                type="button"
-                aria-pressed={readFilter === filter}
-                onClick={() => setReadFilter(filter)}
-                className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                  readFilter === filter
-                    ? "bg-blue-50 text-blue-700"
-                    : "text-gray-600 hover:bg-gray-100"
-                }`}
-              >
-                {filter === "all" ? "All" : "Unread"}
-              </button>
-            ))}
+      <PopoverPortal>
+        <PopoverContent
+          align="end"
+          sideOffset={8}
+          collisionPadding={8}
+          // Down to the bottom of the window (Radix's room below the trigger), scrolling inside.
+          style={{ height: "var(--radix-popover-content-available-height)" }}
+          className="p-0 w-[420px] overflow-hidden flex flex-col shadow-lg"
+        >
+          <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200 bg-white flex-shrink-0">
+            <span className="text-sm font-semibold text-gray-900">
+              Chat messages{" "}
+              {hasUnread && (
+                <span className={hasUnreadMention ? "text-red-500" : "text-yellow-600"}>
+                  ({unreadChatCount}
+                  {hasUnreadMention
+                    ? ` · ${unreadMentionCount} mention${unreadMentionCount === 1 ? "" : "s"}`
+                    : ""}
+                  )
+                </span>
+              )}
+            </span>
+            <Link
+              href="/messages/internal"
+              onClick={() => setOpen(false)}
+              className="text-xs font-medium text-blue-600 hover:underline"
+            >
+              Open Messages
+            </Link>
           </div>
-          <ChatAlertSettings />
-        </div>
 
-        <div className="overflow-y-auto flex-1 min-h-0">
-          {shown.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-12 text-gray-400">
-              <MessageCircle className="size-8" strokeWidth={1.5} />
-              <p className="mt-2 text-sm">
-                {readFilter === "unread" ? "No unread chats" : "No chats yet"}
-              </p>
+          <div className="flex items-center gap-1 px-4 py-2 border-b border-gray-200 flex-shrink-0">
+            <div className="flex flex-1 gap-1">
+              {(["all", "unread"] as const).map((filter) => (
+                <button
+                  key={filter}
+                  type="button"
+                  aria-pressed={readFilter === filter}
+                  onClick={() => setReadFilter(filter)}
+                  className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                    readFilter === filter
+                      ? "bg-blue-50 text-blue-700"
+                      : "text-gray-600 hover:bg-gray-100"
+                  }`}
+                >
+                  {filter === "all" ? "All" : "Unread"}
+                </button>
+              ))}
             </div>
-          ) : (
-            shown.map((conversation) => (
-              <ConversationRow
-                key={conversation.conversationUuid}
-                conversation={conversation}
-                showKindIcon
-                onOpen={() => setOpen(false)}
-              />
-            ))
-          )}
-        </div>
-      </PopoverContent>
+            <ChatAlertSettings />
+          </div>
+
+          <div className="overflow-y-auto flex-1 min-h-0">
+            {shown.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-12 text-gray-400">
+                <MessageCircle className="size-8" strokeWidth={1.5} />
+                <p className="mt-2 text-sm">
+                  {readFilter === "unread" ? "No unread chats" : "No chats yet"}
+                </p>
+              </div>
+            ) : (
+              shown.map((conversation) => (
+                <ConversationRow
+                  key={conversation.conversationUuid}
+                  conversation={conversation}
+                  showKindIcon
+                  onOpen={() => setOpen(false)}
+                />
+              ))
+            )}
+          </div>
+        </PopoverContent>
+      </PopoverPortal>
     </Popover>
   );
 }

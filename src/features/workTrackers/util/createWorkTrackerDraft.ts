@@ -47,23 +47,24 @@ export function checkWorkTrackerOpenAccess(input: WorkTrackerAccessInput): WorkT
       accountManagerZoneIds: perms.accountManagerZoneIds,
     });
 
-  // Blocked if the owned bleacher is subrented out on this date.
-  const subrented =
-    ownedByAM &&
-    (bleacher?.acceptedSubrentalBlocks ?? []).some(
-      (r) => date >= r.eventStart.substring(0, 10) && date <= r.eventEnd.substring(0, 10),
-    );
-
-  if (subrented) {
-    return { allowed: false, messages: ["This bleacher is subrented out on this date."] };
-  }
-
   const hasSubrentalAccess = hasSubrentalAccessForDate({
     bleacherUuid,
     date,
     accountManagerZoneIds: perms.accountManagerZoneIds,
     allBleachers,
   });
+
+  // An owned bleacher that is subrented out is blocked, unless the zone borrowing it on this date
+  // is the AM's too — the same rule as adding it to an event.
+  const subrented =
+    ownedByAM &&
+    (bleacher?.acceptedSubrentalBlocks ?? []).some(
+      (r) => date >= r.eventStart.substring(0, 10) && date <= r.eventEnd.substring(0, 10),
+    );
+
+  if (subrented && !hasSubrentalAccess) {
+    return { allowed: false, messages: ["This bleacher is subrented out on this date."] };
+  }
 
   if (!ownedByAM && !hasSubrentalAccess) {
     return {

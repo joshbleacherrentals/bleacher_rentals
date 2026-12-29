@@ -88,6 +88,42 @@ describe("checkWorkTrackerOpenAccess", () => {
     });
   });
 
+  // An AM of both the bleacher's zone and the borrowing zone has the borrower's access.
+  it("lets an AM create on their own bleacher subrented into another of their zones", () => {
+    const window = { eventStart: "2026-07-01", eventEnd: "2026-07-10" };
+    const result = checkWorkTrackerOpenAccess({
+      bleacherUuid: "bleacher-1",
+      date: "2026-07-04",
+      workTrackerUuid: null,
+      perms: am(["zone-a", "zone-b"]),
+      allBleachers: [
+        bleacher({ acceptedSubrentalBlocks: [window] }),
+        bleacher({ isSubrentalRow: true, zoneUuid: "zone-b", acceptedSubrentalAccess: [window] }),
+      ],
+    });
+    expect(result).toEqual({ allowed: true });
+  });
+
+  it("blocks that AM on the days another zone, not theirs, borrows the bleacher", () => {
+    const july = { eventStart: "2026-07-01", eventEnd: "2026-07-10" };
+    const august = { eventStart: "2026-08-01", eventEnd: "2026-08-10" };
+    const result = checkWorkTrackerOpenAccess({
+      bleacherUuid: "bleacher-1",
+      date: "2026-07-04",
+      workTrackerUuid: null,
+      perms: am(["zone-a", "zone-b"]),
+      allBleachers: [
+        bleacher({ acceptedSubrentalBlocks: [july, august] }),
+        bleacher({ isSubrentalRow: true, zoneUuid: "zone-c", acceptedSubrentalAccess: [july] }),
+        bleacher({ isSubrentalRow: true, zoneUuid: "zone-b", acceptedSubrentalAccess: [august] }),
+      ],
+    });
+    expect(result).toEqual({
+      allowed: false,
+      messages: ["This bleacher is subrented out on this date."],
+    });
+  });
+
   it("lets an AM create on a bleacher subrented into their zone for that date", () => {
     const result = checkWorkTrackerOpenAccess({
       bleacherUuid: "bleacher-1",

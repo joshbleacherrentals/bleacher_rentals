@@ -66,8 +66,10 @@ import {
   canReleaseWorkTracker,
 } from "@/features/userAccess/logic/canEditWorkTracker";
 import { usePermissionsStore } from "@/features/userAccess/state/usePermissionsStore";
-import { hasSubrentalAccessForDate } from "@/features/userAccess/logic/hasSubrentalAccessForDate";
-import { useDashboardBleachersStore } from "@/features/dashboard/state/useDashboardBleachersStore";
+import {
+  buildCoveringSubrentalsQuery,
+  type RawCoveringSubrentalRow,
+} from "@/features/subrentals/db/coveringSubrentals";
 // import { requestReview, REVIEW_REQUESTED_TITLE } from "@/features/alerts/requestReview";
 import { createSuccessToast } from "@/components/toasts/SuccessToast";
 import { db } from "@/components/providers/SystemProvider";
@@ -632,7 +634,6 @@ export default function WorkTrackerModal({
   });
 
   const perms = usePermissionsStore();
-  const allDashboardBleachers = useDashboardBleachersStore((s) => s.data);
 
   const bleacherZoneCompiled = useMemo(() => {
     const effectiveId = workTracker?.bleacher_uuid ?? "__none__";
@@ -643,6 +644,22 @@ export default function WorkTrackerModal({
     expect<{ zone_uuid: string | null }>(),
   );
   const bleacherZoneUuid = bleacherZoneRows?.[0]?.zone_uuid ?? null;
+
+  // Zones that borrow this bleacher on the tracker's date. Read here rather than from the Dashboard
+  // rows, which are empty when the window is opened from another page.
+  const borrowingCompiled = useMemo(
+    () =>
+      buildCoveringSubrentalsQuery(
+        [workTracker?.bleacher_uuid ?? "__none__"],
+        workTracker?.date?.substring(0, 10) ?? "",
+      ),
+    [workTracker?.bleacher_uuid, workTracker?.date],
+  );
+  const { data: borrowingRows } = useTypedQuery(
+    borrowingCompiled,
+    expect<RawCoveringSubrentalRow>(),
+  );
+  const borrowingZoneIds = (borrowingRows ?? []).map((row) => row.zoneUuid);
 
   const roleCanEdit = permissions.canCreateUser
     ? canEditWorkTracker({
@@ -657,12 +674,7 @@ export default function WorkTrackerModal({
       }) ||
       // AM with subrental access to this bleacher on the work tracker date
       (permissions.isAccountManager &&
-        hasSubrentalAccessForDate({
-          bleacherUuid: workTracker?.bleacher_uuid ?? null,
-          date: workTracker?.date ?? null,
-          accountManagerZoneIds: perms.accountManagerZoneIds,
-          allBleachers: allDashboardBleachers,
-        }))
+        borrowingZoneIds.some((zone) => !!zone && perms.accountManagerZoneIds.includes(zone)))
     : false;
 
   // A maintainer edits and releases a Repair / Maintenance tracker, and no other type
@@ -693,6 +705,7 @@ export default function WorkTrackerModal({
     canReleaseWorkTracker({
       isAdmin: permissions.isAdmin,
       zoneUuid: bleacherZoneUuid,
+      borrowingZoneIds,
       leadZoneIds: perms.leadZoneIds,
       accountManagerZoneIds: perms.accountManagerZoneIds,
     }) || canMaintainerReleaseWorkTracker({ isMaintainer: permissions.isMaintainer, isRepairType });
