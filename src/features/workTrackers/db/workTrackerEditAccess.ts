@@ -1,5 +1,9 @@
 import { db } from "@/components/providers/SystemProvider";
 import { expect, typedGetAll } from "@/lib/powersync/typedQuery";
+import {
+  buildCoveringSubrentalsQuery,
+  type RawCoveringSubrentalRow,
+} from "@/features/subrentals/db/coveringSubrentals";
 import { useDashboardBleachersStore } from "@/features/dashboard/state/useDashboardBleachersStore";
 import { hasSubrentalAccessForDate } from "@/features/userAccess/logic/hasSubrentalAccessForDate";
 import {
@@ -46,6 +50,14 @@ export async function fetchWorkTrackerEditContext(
   return rows[0] ?? null;
 }
 
+/** Zones that borrow the bleacher through an accepted sub-rental on this day. */
+async function fetchBorrowingZoneIds(bleacherUuid: string | null, date: string | null) {
+  if (!bleacherUuid || !date) return [];
+  const query = buildCoveringSubrentalsQuery([bleacherUuid], date.substring(0, 10));
+  const rows = await typedGetAll(query, expect<RawCoveringSubrentalRow>());
+  return rows.map((row) => row.zoneUuid);
+}
+
 export async function canEditWorkTrackerByUuid(workTrackerUuid: string): Promise<boolean> {
   const context = await fetchWorkTrackerEditContext(workTrackerUuid);
   if (!context) return false;
@@ -58,8 +70,9 @@ export async function canEditWorkTrackerByUuid(workTrackerUuid: string): Promise
   const perms = usePermissionsStore.getState();
   if (perms.isAdmin) return true;
 
-  if (context.status === "released" && !canReleaseWorkTrackerForZone(context.zone_uuid)) {
-    return false;
+  if (context.status === "released") {
+    const borrowingZoneIds = await fetchBorrowingZoneIds(context.bleacher_uuid, context.date);
+    if (!canReleaseWorkTrackerForZone(context.zone_uuid, borrowingZoneIds)) return false;
   }
 
   const canEdit = canEditWorkTracker({
@@ -85,11 +98,15 @@ export async function canEditWorkTrackerByUuid(workTrackerUuid: string): Promise
   });
 }
 
-export function canReleaseWorkTrackerForZone(zoneUuid: string | null | undefined): boolean {
+function canReleaseWorkTrackerForZone(
+  zoneUuid: string | null | undefined,
+  borrowingZoneIds: (string | null)[],
+): boolean {
   const perms = usePermissionsStore.getState();
   return canReleaseWorkTracker({
     isAdmin: perms.isAdmin,
     zoneUuid,
+    borrowingZoneIds,
     leadZoneIds: perms.leadZoneIds,
     accountManagerZoneIds: perms.accountManagerZoneIds,
   });
