@@ -4,6 +4,7 @@ import type { Transaction } from "@powersync/web";
 import { toast } from "sonner";
 import { ErrorToast } from "@/components/toasts/ErrorToast";
 import { db } from "@/components/providers/SystemProvider";
+import { buildCoveringSubrentalsQuery } from "@/features/subrentals/db/coveringSubrentals";
 import {
   typedExecuteBatch,
   typedGetAll,
@@ -94,22 +95,7 @@ export function buildBleacherZonesQuery(
     .compile();
 }
 
-export type RawCoveringSubrentalRow = { bleacherUuid: string | null; zoneUuid: string | null };
-/** Accepted sub-rentals of these bleachers whose days include `day`. */
-export function buildCoveringSubrentalsQuery(
-  bleacherUuids: readonly string[],
-  day: string,
-): CompiledQuery<RawCoveringSubrentalRow> {
-  return db
-    .selectFrom("SubrentalEvents as sr")
-    .select(["sr.bleacher_uuid as bleacherUuid", "sr.requested_zone_uuid as zoneUuid"])
-    .where("sr.status", "=", "accepted")
-    .where("sr.bleacher_uuid", "in", [...bleacherUuids])
-    .where("sr.event_start", "<=", day)
-    .where("sr.event_end", ">=", day)
-    .orderBy("sr.id")
-    .compile();
-}
+export { buildCoveringSubrentalsQuery };
 
 export type RawOpenReportRow = {
   id: string;
